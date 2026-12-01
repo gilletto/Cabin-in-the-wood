@@ -1,0 +1,121 @@
+// Parti comuni dei kernel del fuoco (incluso da ogni sim_*.glsl).
+// Tutto è in unità di griglia: celle cubiche, secondi. La conversione da metri
+// la fa fire_sim.gd una volta sola.
+
+layout(local_size_x = 4, local_size_y = 4, local_size_z = 4) in;
+
+// 128 byte, identico in ogni kernel (Godot verifica la dimensione esatta).
+layout(push_constant, std430) uniform Params {
+	ivec4 size; // xyz griglia, w = numero emettitori
+	ivec4 info; // x = numero ostacoli, y = passo, z = flag, w = -
+	vec4 p0;    // dt, tempo, galleggiamento (celle/s² per unità T), vorticità (eps)
+	vec4 p1;    // velocità di combustione, calore rilasciato, raffreddamento T^4, fuliggine prodotta
+	vec4 p2;    // dissipazione velocità, fumo, peso del fumo (celle/s²), dissipazione combustibile
+	vec4 p3;    // T di accensione, rimescolamento prodotti, tiraggio (celle/s), turbolenza (celle/s²)
+	vec4 p4;    // frequenza turbolenza (1/celle), velocità massima (celle/s), ossigeno consumato, spinta emettitori (celle/s)
+	vec4 p5;    // combustibile emesso (/s), fumo emesso (/s), T emettitori, raffreddamento per mescolamento (1/s)
+} pc;
+// info.z e info.w portano due float (bit a bit): non c'è più posto nei 128 byte.
+// info.z = frequenza della seconda ottava di turbolenza (1/celle), info.w = aria laterale della stanza (celle/s).
+
+// Flag dell'ostacolo (canale g della maschera): bit 0..5 vicini solidi -x +x -y +y -z +z, bit 6 cella solida.
+const uint F_SOLID = 64u;
+
+bool outside(ivec3 p) {
+	return any(lessThan(p, ivec3(0))) || any(greaterThanEqual(p, pc.size.xyz));
+}
+
+// Bordi aperti: sopra (canna fumaria) e davanti (bocca del camino, +z). Gli altri sono pareti.
+bool open_boundary(ivec3 p) {
+	return p.y >= pc.size.y || p.z >= pc.size.z;
+}
+
+float hash13(vec3 p) {
+	p = fract(p * 0.1031);
+	p += dot(p, p.zyx + 31.32);
+	return fract((p.x + p.y) * p.z);
+}
+
+float vnoise(vec3 x) {
+	vec3 i = floor(x);
+	vec3 f = fract(x);
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(mix(hash13(i), hash13(i + vec3(1, 0, 0)), f.x),
+					mix(hash13(i + vec3(0, 1, 0)), hash13(i + vec3(1, 1, 0)), f.x), f.y),
+			mix(mix(hash13(i + vec3(0, 0, 1)), hash13(i + vec3(1, 0, 1)), f.x),
+					mix(hash13(i + vec3(0, 1, 1)), hash13(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+}
+
+// Hash intero dei vertici del reticolo (mescolatore di "lowbias32"): uniforme e senza
+// periodi corti, a differenza di hash13 sui reticoli grandi. Un solo uint per vertice,
+// spezzato in tre componenti: le moltiplicazioni intere costano sulle iGPU.
+vec3 grad3(ivec3 p) {
+	uvec3 q = uvec3(p);
+	uint h = q.x * 0x8da6b343u + q.y * 0xd8163841u + q.z * 0xcb1ab31fu;
+	h ^= h >> 16u;
+	h *= 0x7feb352du;
+	h ^= h >> 15u;
+	h *= 0x846ca68bu;
+	h ^= h >> 16u;
+	return vec3(uvec3(h, h >> 11u, h >> 22u) & uvec3(2047u, 2047u, 1023u))
+			* vec3(2.0 / 2047.0, 2.0 / 2047.0, 2.0 / 1023.0) - 1.0;
+}
+
+// Rumore a gradiente con derivate analitiche (Quilez): x = valore, yzw = gradiente.
+// shift sposta il reticolo di un numero intero di celle: un campo nuovo e indipendente
+// senza perdere precisione (i float grandi tremerebbero).
+vec4 gnoised(vec3 x, ivec3 shift) {
+	vec3 fl = floor(x);
+	ivec3 i = ivec3(fl) + shift;
+	vec3 f = x - fl;
+	vec3 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+	vec3 du = 30.0 * f * f * (f * (f - 2.0) + 1.0);
+	vec3 ga = grad3(i);
+	vec3 gb = grad3(i + ivec3(1, 0, 0));
+	vec3 gc = grad3(i + ivec3(0, 1, 0));
+	vec3 gd = grad3(i + ivec3(1, 1, 0));
+	vec3 ge = grad3(i + ivec3(0, 0, 1));
+	vec3 gf = grad3(i + ivec3(1, 0, 1));
+	vec3 gg = grad3(i + ivec3(0, 1, 1));
+	vec3 gh = grad3(i + ivec3(1, 1, 1));
+	float va = dot(ga, f);
+	float vb = dot(gb, f - vec3(1.0, 0.0, 0.0));
+	float vc = dot(gc, f - vec3(0.0, 1.0, 0.0));
+	float vd = dot(gd, f - vec3(1.0, 1.0, 0.0));
+	float ve = dot(ge, f - vec3(0.0, 0.0, 1.0));
+	float vf = dot(gf, f - vec3(1.0, 0.0, 1.0));
+	float vg = dot(gg, f - vec3(0.0, 1.0, 1.0));
+	float vh = dot(gh, f - vec3(1.0, 1.0, 1.0));
+	float k7 = -va + vb + vc - vd + ve - vf - vg + vh;
+	float val = va + u.x * (vb - va) + u.y * (vc - va) + u.z * (ve - va) + u.x * u.y * (va - vb - vc + vd)
+			+ u.y * u.z * (va - vc - ve + vg) + u.z * u.x * (va - vb - ve + vf) + k7 * u.x * u.y * u.z;
+	vec3 der = ga + u.x * (gb - ga) + u.y * (gc - ga) + u.z * (ge - ga) + u.x * u.y * (ga - gb - gc + gd)
+			+ u.y * u.z * (ga - gc - ge + gg) + u.z * u.x * (ga - gb - ge + gf)
+			+ (-ga + gb + gc - gd + ge - gf - gg + gh) * u.x * u.y * u.z
+			+ du * (vec3(vb, vc, ve) - va + u.yzx * vec3(va - vb - vc + vd, va - vc - ve + vg, va - vb - ve + vf)
+			+ u.zxy * vec3(va - vb - ve + vf, va - vb - vc + vd, va - vc - ve + vg) + u.yzx * u.zxy * k7);
+	return vec4(val, der);
+}
+
+// Il tempo come quarta dimensione: due campi indipendenti (reticoli spostati con l'indice
+// dell'intervallo) sfumati con pesi cos/sin, quindi varianza costante: le forme nascono e
+// muoiono invece di scorrere su un nastro. tau = tempo * velocità di evoluzione.
+vec4 gnoised_t(vec3 x, float tau, int chan) {
+	float k = floor(tau);
+	float f = tau - k;
+	f = f * f * (3.0 - 2.0 * f);
+	int ki = int(k);
+	ivec3 base = ivec3(chan * 7919, chan * 4801, chan * 2671);
+	vec4 a = gnoised(x, base + ivec3(ki * 1031, ki * 2063, ki * 4099));
+	vec4 b = gnoised(x, base + ivec3((ki + 1) * 1031, (ki + 1) * 2063, (ki + 1) * 4099));
+	return a * cos(f * 1.5707963) + b * sin(f * 1.5707963);
+}
+
+// Campo a divergenza nulla e media zero da due soli rumori: grad(a) x grad(b) =
+// rot(a grad b) (il trucco di Bridson con 2 canali invece di 3). Gradienti nello spazio
+// del rumore (adimensionali).
+vec3 curl_noise_t(vec3 x, float tau, int oct) {
+	vec3 ga = gnoised_t(x, tau, oct * 2).yzw;
+	vec3 gb = gnoised_t(x + vec3(31.4, 0.0, 17.9), tau + 0.43, oct * 2 + 1).yzw;
+	return cross(ga, gb);
+}

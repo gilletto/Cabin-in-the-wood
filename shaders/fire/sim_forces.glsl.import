@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://c1a7bysyglxsd"
+path="res://.godot/imported/sim_forces.glsl-2a19e06b80a32db713ba384808894703.res"
+
+[deps]
+
+source_file="res://shaders/fire/sim_forces.glsl"
+dest_files=["res://.godot/imported/sim_forces.glsl-2a19e06b80a32db713ba384808894703.res"]
+
+[params]
+

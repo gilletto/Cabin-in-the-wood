@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://b8evn7ymfmfot"
+path="res://.godot/imported/sim_occupancy.glsl-aa7a0aecd079c59f69cfe1132609193f.res"
+
+[deps]
+
+source_file="res://shaders/fire/sim_occupancy.glsl"
+dest_files=["res://.godot/imported/sim_occupancy.glsl-aa7a0aecd079c59f69cfe1132609193f.res"]
+
+[params]
+

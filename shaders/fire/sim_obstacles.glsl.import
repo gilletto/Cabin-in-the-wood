@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://b7uhi7o7ss4ui"
+path="res://.godot/imported/sim_obstacles.glsl-555f9896b31be54d97be2839766cf889.res"
+
+[deps]
+
+source_file="res://shaders/fire/sim_obstacles.glsl"
+dest_files=["res://.godot/imported/sim_obstacles.glsl-555f9896b31be54d97be2839766cf889.res"]
+
+[params]
+

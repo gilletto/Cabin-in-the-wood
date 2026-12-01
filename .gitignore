@@ -1,0 +1,4 @@
+.godot/
+*.tmp
+# registrazioni originali dei suoni del camino (31 MB): restano solo sul disco
+assets/audio/fire/originali/

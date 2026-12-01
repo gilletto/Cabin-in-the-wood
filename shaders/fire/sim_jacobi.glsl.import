@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://cvlegcq2bktcw"
+path="res://.godot/imported/sim_jacobi.glsl-3631b82feb0b712a8b9ee46ae9cb2a34.res"
+
+[deps]
+
+source_file="res://shaders/fire/sim_jacobi.glsl"
+dest_files=["res://.godot/imported/sim_jacobi.glsl-3631b82feb0b712a8b9ee46ae9cb2a34.res"]
+
+[params]
+

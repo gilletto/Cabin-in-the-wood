@@ -1,0 +1,157 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/workbench.gd" id="1_wb"]
+[ext_resource type="Script" path="res://scripts/bench_camera.gd" id="2_cam"]
+[ext_resource type="Script" path="res://scripts/wood/wood_piece.gd" id="3_wood"]
+[ext_resource type="Script" path="res://scripts/tools/tool_controller.gd" id="4_tools"]
+[ext_resource type="Script" path="res://scripts/fx/chip_system.gd" id="5_chips"]
+[ext_resource type="Script" path="res://scripts/ui/hud.gd" id="6_hud"]
+[ext_resource type="Script" path="res://scripts/fx/sfx.gd" id="7_sfx"]
+[ext_resource type="Shader" path="res://shaders/planks.gdshader" id="8_planks"]
+
+[sub_resource type="Environment" id="Environment_bench"]
+background_mode = 1
+background_color = Color(0.11, 0.085, 0.07, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.86, 0.74, 0.6, 1)
+ambient_light_energy = 0.5
+tonemap_mode = 4
+ssao_enabled = true
+ssao_radius = 0.25
+ssao_intensity = 1.6
+glow_enabled = true
+glow_intensity = 0.25
+
+[sub_resource type="ShaderMaterial" id="Mat_table"]
+shader = ExtResource("8_planks")
+shader_parameter/plank_width = 0.125
+shader_parameter/light_color = Color(0.43, 0.31, 0.2, 1)
+shader_parameter/dark_color = Color(0.27, 0.18, 0.11, 1)
+shader_parameter/seed = 1.0
+
+[sub_resource type="ShaderMaterial" id="Mat_leg"]
+shader = ExtResource("8_planks")
+shader_parameter/plank_width = 1.0
+shader_parameter/plank_offset = 0.5
+shader_parameter/light_color = Color(0.4, 0.29, 0.19, 1)
+shader_parameter/dark_color = Color(0.25, 0.17, 0.1, 1)
+shader_parameter/seed = 4.0
+
+[sub_resource type="ShaderMaterial" id="Mat_floor"]
+shader = ExtResource("8_planks")
+shader_parameter/plank_width = 0.16
+shader_parameter/light_color = Color(0.33, 0.27, 0.22, 1)
+shader_parameter/dark_color = Color(0.21, 0.16, 0.12, 1)
+shader_parameter/seed = 7.0
+
+[sub_resource type="ShaderMaterial" id="Mat_wall"]
+shader = ExtResource("8_planks")
+shader_parameter/plank_width = 0.14
+shader_parameter/light_color = Color(0.5, 0.42, 0.34, 1)
+shader_parameter/dark_color = Color(0.36, 0.28, 0.21, 1)
+shader_parameter/seed = 11.0
+
+[sub_resource type="BoxMesh" id="Mesh_top"]
+material = SubResource("Mat_table")
+size = Vector3(1.6, 0.06, 0.75)
+
+[sub_resource type="BoxShape3D" id="Shape_top"]
+size = Vector3(1.6, 0.06, 0.75)
+
+[sub_resource type="BoxMesh" id="Mesh_leg"]
+material = SubResource("Mat_leg")
+size = Vector3(0.87, 0.075, 0.075)
+
+[sub_resource type="PlaneMesh" id="Mesh_floor"]
+material = SubResource("Mat_floor")
+size = Vector2(8, 8)
+
+[sub_resource type="WorldBoundaryShape3D" id="Shape_floor"]
+
+[sub_resource type="PlaneMesh" id="Mesh_wall"]
+material = SubResource("Mat_wall")
+size = Vector2(2.6, 4)
+
+[node name="Workbench" type="Node3D"]
+script = ExtResource("1_wb")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_bench")
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.6, 0.515, -0.613, 0, 0.766, 0.644, 0.8, -0.386, 0.46, -2, 3, 1.5)
+light_color = Color(1, 0.92, 0.8, 1)
+light_energy = 1.6
+shadow_enabled = true
+directional_shadow_mode = 1
+directional_shadow_split_1 = 0.35
+directional_shadow_max_distance = 3.0
+
+[node name="Lamp" type="OmniLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.55, 1.5, -0.3)
+light_color = Color(1, 0.76, 0.5, 1)
+light_energy = 0.9
+omni_range = 2.5
+
+[node name="Camera" type="Camera3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.788, 0.616, 0, -0.616, 0.788, 0, 1.27, 0.32)
+current = true
+fov = 55.0
+near = 0.01
+script = ExtResource("2_cam")
+
+[node name="Floor" type="StaticBody3D" parent="."]
+
+[node name="Mesh" type="MeshInstance3D" parent="Floor"]
+mesh = SubResource("Mesh_floor")
+
+[node name="Shape" type="CollisionShape3D" parent="Floor"]
+shape = SubResource("Shape_floor")
+
+[node name="Wall" type="MeshInstance3D" parent="."]
+transform = Transform3D(0, 0, 1, 1, 0, 0, 0, 1, 0, 0, 1.3, -0.6)
+mesh = SubResource("Mesh_wall")
+
+[node name="Table" type="StaticBody3D" parent="."]
+
+[node name="Top" type="MeshInstance3D" parent="Table"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0)
+mesh = SubResource("Mesh_top")
+
+[node name="TopShape" type="CollisionShape3D" parent="Table"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0)
+shape = SubResource("Shape_top")
+
+[node name="Leg1" type="MeshInstance3D" parent="Table"]
+transform = Transform3D(0, -1, 0, 1, 0, 0, 0, 0, 1, -0.72, 0.435, -0.3)
+mesh = SubResource("Mesh_leg")
+
+[node name="Leg2" type="MeshInstance3D" parent="Table"]
+transform = Transform3D(0, -1, 0, 1, 0, 0, 0, 0, 1, 0.72, 0.435, -0.3)
+mesh = SubResource("Mesh_leg")
+
+[node name="Leg3" type="MeshInstance3D" parent="Table"]
+transform = Transform3D(0, -1, 0, 1, 0, 0, 0, 0, 1, -0.72, 0.435, 0.3)
+mesh = SubResource("Mesh_leg")
+
+[node name="Leg4" type="MeshInstance3D" parent="Table"]
+transform = Transform3D(0, -1, 0, 1, 0, 0, 0, 0, 1, 0.72, 0.435, 0.3)
+mesh = SubResource("Mesh_leg")
+
+[node name="WoodPiece" type="AnimatableBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.02, 0)
+collision_layer = 2
+collision_mask = 0
+script = ExtResource("3_wood")
+
+[node name="Chips" type="Node3D" parent="."]
+script = ExtResource("5_chips")
+
+[node name="Tools" type="Node3D" parent="."]
+script = ExtResource("4_tools")
+
+[node name="Sfx" type="Node" parent="."]
+script = ExtResource("7_sfx")
+
+[node name="HUD" type="CanvasLayer" parent="."]
+script = ExtResource("6_hud")

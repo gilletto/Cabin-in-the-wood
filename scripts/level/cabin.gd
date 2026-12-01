@@ -1,0 +1,1218 @@
+extends Node3D
+## La casetta: si cammina in prima persona; vicino al banco E = lavora il legno
+## (il banco esistente), vicino al camino E = modalità camino, sulla sedia
+## E = siediti a guardare il fuoco. Gestisce le modalità, le transizioni morbide
+## della telecamera, l'ambiente serale, la qualità grafica (F4), lo stile grafico
+## (F6, vedi look_presets.gd) e i test (--casetta, --camino, --looks; qualsiasi
+## altro flag "--" va al banco, come prima).
+
+const CabinBuilder := preload("res://scripts/level/cabin_builder.gd")
+const Player := preload("res://scripts/level/player.gd")
+const CabinHud := preload("res://scripts/level/cabin_hud.gd")
+const LookPresets := preload("res://scripts/level/look_presets.gd")
+const WorkbenchScript := preload("res://scripts/workbench.gd")
+const SKY_SHADER := preload("res://shaders/level/dusk_sky.gdshader")
+const FIREPLACE_SCENE := "res://scenes/fireplace.tscn"
+
+enum Mode { WALK, BENCH, FIRE, SEATED, TRANSIT }
+const MODE_NAMES := ["cammino", "banco", "camino", "seduto", "transizione"]
+
+## Flag della riga di comando che appartengono alla casetta; tutti gli altri
+## "--qualcosa" sono test del banco e fanno partire subito la modalità banco.
+const OWN_FLAGS := ["--camino", "--casetta", "--senza-camino", "--looks"]
+const OWN_PREFIXES := ["--shots=", "--tempo=", "--look="]
+
+const QUALITY_NAMES := ["Bassa", "Media", "Alta"]
+const TIME_SCALES := [1.0, 3.0, 10.0, 30.0]
+const SPAWN := Vector3(2.0, 0.0, 4.5)
+const BENCH_STAND := Vector3(0.0, 0.0, 0.95)
+const FIREPLACE_XFORM := Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(-4.0, 0.0, 3.0))
+const TRANSITION_TIME := 0.6
+const WALK_FOV := 72.0
+const FIRE_FOV := 58.0
+const SEAT_FOV := 64.0
+const INTERACT_DIST := 2.2
+const SEAT_YAW_LIMIT := 75.0
+const SEAT_PITCH_LIMIT := 40.0
+## Tasti letti di continuo dal banco (Input.is_key_pressed): il banco si
+## riaccende solo quando sono tutti rilasciati, se no E farebbe girare il pezzo.
+const LATCH_KEYS := [KEY_E, KEY_Q, KEY_W, KEY_A, KEY_S, KEY_D, KEY_Z]
+const AMBIENT_EVENING := 0.26
+
+@onready var wb: Node3D = $Workbench
+@onready var player: Player = $Player
+@onready var hud: CabinHud = $CabinHUD
+
+var mode := Mode.WALK
+var fireplace: Node3D = null
+var view_cam: Camera3D
+var quality := 1
+var time_index := 0
+
+var _env_walk: Environment
+var _env_view: Environment
+var _bench_env: Environment
+var _shell: Dictionary = {}
+var _sun: DirectionalLight3D
+var _sun_energy := 1.6
+var _bench_latch := false
+var _target: Area3D = null
+var _perf_timer := 0.0
+var _shots_dir := ""
+var _mouse_released := false
+## Stili grafici (F6): qui per tutta la casetta, banco compreso.
+var looks: LookPresets
+
+# transizione della telecamera in corso
+var _trans_active := false
+var _trans_from := Transform3D()
+var _trans_to := Transform3D()
+var _trans_fov := Vector2(70.0, 70.0)
+var _trans_env := Vector2.ZERO ## miscela verso l'ambiente del banco (0 = sera, 1 = banco)
+var _trans_sun := Vector2.ZERO ## energia del Sole all'inizio e alla fine
+var _trans_t := 0.0
+var _trans_dur := TRANSITION_TIME
+var _trans_done := Callable()
+
+# seduti sulla sedia
+var _seat_base := Transform3D()
+var _seat_yaw0 := 0.0
+var _seat_pitch0 := 0.0
+var _seat_look := Vector2.ZERO ## obiettivo (yaw, pitch) in radianti rispetto alla posa della sedia
+var _seat_look_s := Vector2.ZERO
+var _seat_time := 0.0
+
+
+func _ready() -> void:
+	_sun = wb.get_node_or_null("Sun") as DirectionalLight3D
+	if _sun != null:
+		_sun_energy = _sun.light_energy
+		# il Sole del banco non deve vedere la casetta come ostacolo (il soffitto
+		# coprirebbe il tavolo): le mesh della casetta stanno sul layer 2
+		if "shadow_caster_mask" in _sun:
+			_sun.set("shadow_caster_mask", 0xFFFFF & ~CabinBuilder.SHELL_LAYER)
+	var wenv := wb.get_node_or_null("WorldEnvironment") as WorldEnvironment
+	if wenv != null:
+		_bench_env = wenv.environment
+	# il pavimento e la parete del banco li sostituisce la casetta (resta la collisione)
+	var floor_mesh := wb.get_node_or_null("Floor/Mesh") as Node3D
+	if floor_mesh != null:
+		floor_mesh.visible = false
+	var wall := wb.get_node_or_null("Wall") as Node3D
+	if wall != null:
+		wall.visible = false
+	_shell = CabinBuilder.build(self)
+	_make_bench_area()
+	_make_environments()
+	view_cam = Camera3D.new()
+	view_cam.name = "ViewCam"
+	view_cam.environment = _env_view
+	view_cam.near = 0.03
+	view_cam.fov = WALK_FOV
+	add_child(view_cam)
+	player.eyes.environment = _env_walk
+	player.eyes.fov = WALK_FOV
+	player.eyes.near = 0.04
+	_spawn_fireplace()
+	var q: Variant = wb.get("quality")
+	quality = int(q) if q != null else 1
+	_apply_quality(quality)
+	# dopo il camino: così trova anche le sue pietre e la sedia
+	looks = LookPresets.new()
+	looks.quality = quality
+	looks.setup(self)
+	_apply_look(LookPresets.start_index_from_args(), false)
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--shots="):
+			_shots_dir = a.trim_prefix("--shots=")
+	var foreign := _foreign_flags()
+	if not foreign.is_empty():
+		# test del banco (--views, --spoon, ...): subito al banco, come la scena di prima
+		print("Casetta: flag del banco %s -> modalità banco" % [foreign])
+		_enter_bench_immediate()
+		return
+	_set_bench_processing(false)
+	_set_bench_visuals(false)
+	player.place(SPAWN, 0.0)
+	player.look_toward(Vector3(-1.0, 1.1, 2.6))
+	_to_walk()
+	if "--casetta" in OS.get_cmdline_user_args():
+		_casetta_test.call_deferred()
+	elif "--camino" in OS.get_cmdline_user_args():
+		_camino_test.call_deferred()
+	elif "--looks" in OS.get_cmdline_user_args():
+		_looks_test.call_deferred()
+	else:
+		hud.set_fade(1.0)
+		hud.fade_to(0.0, 1.4)
+
+
+func _foreign_flags() -> Array[String]:
+	var out: Array[String] = []
+	for a in OS.get_cmdline_user_args():
+		if not a.begins_with("--") or a in OWN_FLAGS:
+			continue
+		var own := false
+		for p: String in OWN_PREFIXES:
+			if a.begins_with(p):
+				own = true
+		if not own:
+			out.append(a)
+	return out
+
+
+# --- Costruzione ----------------------------------------------------------------------
+
+func _make_bench_area() -> void:
+	var a := Area3D.new()
+	a.name = "BenchArea"
+	a.collision_layer = 32
+	a.collision_mask = 0
+	a.monitoring = false
+	a.monitorable = true
+	a.add_to_group("interact_bench")
+	a.set_meta("prompt", "E — Lavora al banco")
+	var cs := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	# attorno al tavolo; davanti si ferma a z = 0.45, prima di dove arriva il giocatore
+	box.size = Vector3(1.75, 1.3, 1.1)
+	cs.shape = box
+	cs.position = Vector3(0.0, 0.65, -0.1)
+	a.add_child(cs)
+	add_child(a)
+
+
+## Ambiente serale per la telecamera del giocatore (quella del banco tiene il
+## suo WorldEnvironment): luce ambiente bassa e calda, AgX, SSAO, bagliore solo
+## per ciò che è più luminoso del bianco (braci, fiamme), cielo del crepuscolo
+## dalle finestre. Niente riflessi del cielo: siamo al chiuso.
+func _make_environments() -> void:
+	var e := Environment.new()
+	e.background_mode = Environment.BG_SKY
+	var sky := Sky.new()
+	var sm := ShaderMaterial.new()
+	sm.shader = SKY_SHADER
+	sky.sky_material = sm
+	sky.radiance_size = Sky.RADIANCE_SIZE_32
+	e.sky = sky
+	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	e.ambient_light_color = Color(0.62, 0.5, 0.4)
+	e.ambient_light_energy = AMBIENT_EVENING
+	e.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
+	e.tonemap_mode = Environment.TONE_MAPPER_AGX
+	e.tonemap_exposure = 1.05
+	e.ssao_enabled = true
+	e.ssao_radius = 0.6
+	e.ssao_intensity = 1.6
+	e.ssao_power = 1.4
+	e.glow_enabled = true
+	e.glow_intensity = 0.7
+	e.glow_strength = 1.0
+	e.glow_bloom = 0.0
+	# soglia sopra il bianco (le braci arancio vive arrivano a ~2-4) e tetto alla
+	# luminanza: le fiamme (HDR fino a decine) danno un alone morbido invece di
+	# allargarsi in una macchia bianca che cancella lingue e ciocchi
+	e.glow_hdr_threshold = 1.5
+	e.glow_hdr_scale = 2.0
+	e.glow_hdr_luminance_cap = 8.0
+	e.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN
+	# niente livello 1 (il più stretto impasta la forma), alone sui livelli larghi
+	for i in 7:
+		e.set_glow_level(i, [0.0, 0.0, 1.0, 0.85, 0.6, 0.25, 0.0][i])
+	e.volumetric_fog_enabled = false
+	e.volumetric_fog_density = 0.012
+	e.volumetric_fog_albedo = Color(0.85, 0.8, 0.75)
+	e.volumetric_fog_length = 9.0
+	e.volumetric_fog_ambient_inject = 0.0
+	e.adjustment_enabled = true
+	e.adjustment_saturation = 1.06
+	e.adjustment_contrast = 1.03
+	_env_walk = e
+	_env_view = e.duplicate() as Environment
+
+
+func _spawn_fireplace() -> void:
+	if "--senza-camino" in OS.get_cmdline_user_args():
+		print("Casetta: --senza-camino, niente camino")
+		return
+	if not ResourceLoader.exists(FIREPLACE_SCENE):
+		print("Casetta: scenes/fireplace.tscn non c'è ancora, niente camino")
+		return
+	var ps := load(FIREPLACE_SCENE) as PackedScene
+	if ps == null:
+		push_warning("Casetta: impossibile caricare " + FIREPLACE_SCENE)
+		return
+	fireplace = ps.instantiate() as Node3D
+	if fireplace == null:
+		return
+	fireplace.name = "Fireplace"
+	fireplace.transform = FIREPLACE_XFORM
+	add_child(fireplace)
+	if fireplace.has_signal("notice"):
+		fireplace.connect("notice", func(text: String) -> void: hud.toast(text))
+
+
+# --- Banco: accensione e spegnimento senza mai fermare il nodo radice ---------------
+# (gli scarti di legno sono figli del banco: col nodo DISABLED resterebbero
+# congelati a mezz'aria)
+
+func _set_bench_processing(on: bool) -> void:
+	for n: Node in [wb, wb.get_node_or_null("Tools"), wb.get_node_or_null("Camera")]:
+		if n == null:
+			continue
+		n.set_process(on)
+		n.set_process_unhandled_input(on)
+		n.set_process_input(on)
+
+
+func _set_bench_visuals(on: bool) -> void:
+	var bh := wb.get_node_or_null("HUD") as CanvasLayer
+	if bh != null:
+		bh.visible = on
+	var tools := wb.get_node_or_null("Tools") as Node3D
+	if tools != null:
+		# l'anteprima degli attrezzi si disegna senza test di profondità: si vedrebbe attraverso i muri
+		tools.visible = on
+
+
+## Chiude i gesti lasciati a metà prima di spegnere il banco.
+func _bench_cleanup() -> void:
+	var tools := wb.get_node_or_null("Tools")
+	if tools != null and tools.has_method("is_busy") and tools.call("is_busy"):
+		var ptr: Variant = tools.get("_pointer")
+		tools.call("release", ptr if ptr is Vector2 else Vector2.ZERO)
+	for p: String in ["_rotating", "_alt_rotating", "_panning"]:
+		if p in wb:
+			wb.set(p, false)
+	if tools != null and "fine" in tools:
+		tools.set("fine", false)
+
+
+func _bench_camera() -> Camera3D:
+	return wb.get_node_or_null("Camera") as Camera3D
+
+
+func _enter_bench_immediate() -> void:
+	mode = Mode.BENCH
+	_reset_time_speed()
+	player.set_active(false)
+	var cam := _bench_camera()
+	if cam != null:
+		cam.make_current()
+	_set_bench_visuals(true)
+	_set_bench_processing(true)
+	_bench_latch = false
+	if _sun != null:
+		_sun.visible = true
+		_sun.light_energy = _sun_energy
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	hud.visible = false
+
+
+func _enter_bench() -> void:
+	var cam := _bench_camera()
+	if cam == null:
+		return
+	_reset_time_speed()
+	var from := player.eyes.global_transform
+	var from_fov := player.eyes.fov
+	player.set_active(false)
+	player.place(BENCH_STAND, 0.0, deg_to_rad(-22.0))
+	if _sun != null:
+		_sun.light_energy = 0.0
+		_sun.visible = true
+	_start_transition(from, from_fov, cam.global_transform, cam.fov, Vector2(0.0, 1.0), Vector2(0.0, _sun_energy), _bench_arrived)
+
+
+func _bench_arrived() -> void:
+	var cam := _bench_camera()
+	if cam != null:
+		cam.make_current()
+	_set_bench_visuals(true)
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	Input.warp_mouse(get_viewport().get_visible_rect().size * 0.5)
+	_bench_latch = true
+	mode = Mode.BENCH
+	hud.set_crosshair(false)
+	hud.set_prompt("")
+	hud.set_hints("")
+	hud.set_status("")
+	hud.toast("Esc: torna nella stanza", 3.0)
+
+
+func _exit_bench() -> void:
+	var cam := _bench_camera()
+	_bench_cleanup()
+	_set_bench_processing(false)
+	_set_bench_visuals(false)
+	_bench_latch = false
+	# il banco può aver cambiato qualità con F4: la casetta si allinea
+	var q: Variant = wb.get("quality")
+	if q != null and int(q) != quality:
+		quality = int(q)
+		_apply_quality(quality)
+	player.place(BENCH_STAND, 0.0, deg_to_rad(-22.0))
+	var from := cam.global_transform if cam != null else player.eye_transform()
+	var fov := cam.fov if cam != null else WALK_FOV
+	_start_transition(from, fov, player.eye_transform(), WALK_FOV, Vector2(1.0, 0.0), Vector2(_sun_energy, 0.0), _to_walk)
+
+
+# --- Camino e sedia -----------------------------------------------------------------
+
+## Centro del focolare (coordinate del mondo), per orientare lo sguardo.
+func _fire_center() -> Vector3:
+	var local := Vector3(0.0, 0.45, 0.3)
+	if fireplace != null:
+		return fireplace.global_transform * local
+	return FIREPLACE_XFORM * local
+
+
+func _enter_fire() -> void:
+	if fireplace == null:
+		return
+	var to: Transform3D
+	if fireplace.has_method("get_view_transform"):
+		to = fireplace.call("get_view_transform")
+	else:
+		to = Transform3D(Basis(), fireplace.global_transform * Vector3(0.0, 0.85, 1.15)).looking_at(_fire_center(), Vector3.UP)
+	var from := player.eyes.global_transform
+	var from_fov := player.eyes.fov
+	if mode == Mode.SEATED:
+		from = view_cam.global_transform
+		from_fov = view_cam.fov
+	player.set_active(false)
+	var fov := FIRE_FOV
+	if fireplace.has_method("get_view_fov"):
+		fov = float(fireplace.call("get_view_fov"))
+	_start_transition(from, from_fov, to, fov, Vector2.ZERO, Vector2.ZERO, _fire_arrived)
+
+
+func _fire_arrived() -> void:
+	mode = Mode.FIRE
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	hud.set_crosshair(false)
+	hud.set_prompt("")
+	if fireplace != null and fireplace.has_method("enter_station"):
+		fireplace.call("enter_station", view_cam)
+	_update_hints()
+
+
+func _exit_fire() -> void:
+	if fireplace != null and fireplace.has_method("exit_station"):
+		fireplace.call("exit_station")
+	hud.set_tooltip("", Vector2.ZERO)
+	var eye := _stand_at_fireplace()
+	_start_transition(view_cam.global_transform, view_cam.fov, eye, WALK_FOV, Vector2.ZERO, Vector2.ZERO, _to_walk)
+
+
+## Posiziona il giocatore davanti al focolare (dove dice il camino) e restituisce la posa degli occhi.
+func _stand_at_fireplace() -> Transform3D:
+	var st: Transform3D
+	if fireplace != null and fireplace.has_method("get_stand_transform"):
+		st = fireplace.call("get_stand_transform")
+	else:
+		st = FIREPLACE_XFORM * Transform3D(Basis(), Vector3(0.0, 0.0, 1.35))
+	var pos := Vector3(st.origin.x, 0.0, st.origin.z)
+	if not _capsule_free(pos):
+		# un passo indietro verso il centro della stanza finché c'è posto
+		var away := (Vector3(0.0, 0.0, 2.7) - pos)
+		away.y = 0.0
+		away = away.normalized()
+		for i in 6:
+			pos += away * 0.15
+			if _capsule_free(pos):
+				break
+	_place_facing(pos, _fire_center(), -14.0)
+	return player.eye_transform()
+
+
+func _enter_seated() -> void:
+	if fireplace == null or not fireplace.has_method("get_seat_transform"):
+		return
+	var from := player.eyes.global_transform
+	var from_fov := player.eyes.fov
+	if mode == Mode.FIRE:
+		if fireplace.has_method("exit_station"):
+			fireplace.call("exit_station")
+		hud.set_tooltip("", Vector2.ZERO)
+		from = view_cam.global_transform
+		from_fov = view_cam.fov
+	player.set_active(false)
+	_seat_base = fireplace.call("get_seat_transform")
+	var fwd := -_seat_base.basis.z
+	_seat_yaw0 = atan2(-fwd.x, -fwd.z)
+	_seat_pitch0 = asin(clampf(fwd.normalized().y, -1.0, 1.0))
+	_seat_look = Vector2.ZERO
+	_seat_look_s = Vector2.ZERO
+	_start_transition(from, from_fov, _seat_pose(0.0), SEAT_FOV, Vector2.ZERO, Vector2.ZERO, _seat_arrived)
+
+
+func _seat_arrived() -> void:
+	mode = Mode.SEATED
+	_seat_time = 0.0
+	_capture_mouse()
+	hud.set_crosshair(true)
+	hud.set_prompt("")
+	_update_hints()
+
+
+## Posa della telecamera da seduti: sguardo libero entro i limiti + respiro lento.
+func _seat_pose(t: float) -> Transform3D:
+	var b := Basis(Vector3.UP, _seat_yaw0 + _seat_look_s.x) * Basis(Vector3.RIGHT, _seat_pitch0 + _seat_look_s.y)
+	var breath := sin(t * TAU / 4.6)
+	var o := _seat_base.origin + Vector3.UP * breath * 0.005 + b.z * breath * 0.003
+	b = b * Basis(Vector3.RIGHT, sin(t * TAU / 4.6 + 0.8) * 0.0025)
+	return Transform3D(b, o)
+
+
+func _stand_up() -> void:
+	var o := Vector3(_seat_base.origin.x, 0.0, _seat_base.origin.z)
+	var b := _seat_base.basis
+	var right := Vector3(b.x.x, 0.0, b.x.z).normalized()
+	var back := Vector3(b.z.x, 0.0, b.z.z).normalized()
+	var spot := o + back * 0.85
+	for c: Vector3 in [o + right * 0.62, o - right * 0.62, o + back * 0.7, o + (right + back) * 0.5, o + (back - right) * 0.5]:
+		if _capsule_free(c):
+			spot = c
+			break
+	_place_facing(spot, _fire_center(), -12.0)
+	_start_transition(view_cam.global_transform, view_cam.fov, player.eye_transform(), WALK_FOV, Vector2.ZERO, Vector2.ZERO, _to_walk)
+
+
+func _place_facing(pos: Vector3, look_point: Vector3, pitch_deg: float) -> void:
+	var d := look_point - pos
+	player.place(pos, atan2(-d.x, -d.z), deg_to_rad(pitch_deg))
+
+
+## C'è posto per il giocatore in piedi in quel punto? (pareti, tavolo, focolare, sedia)
+func _capsule_free(pos: Vector3) -> bool:
+	if pos.x < CabinBuilder.X0 + 0.35 or pos.x > CabinBuilder.X1 - 0.35 or pos.z < CabinBuilder.Z0 + 0.35 or pos.z > CabinBuilder.Z1 - 0.35:
+		return false
+	var shape_node := player.get_node_or_null("Shape") as CollisionShape3D
+	if shape_node == null or shape_node.shape == null:
+		return true
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = shape_node.shape
+	q.transform = Transform3D(Basis(), pos + Vector3.UP * (shape_node.position.y + 0.03))
+	q.collision_mask = 1
+	q.exclude = [player.get_rid()]
+	return get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty()
+
+
+## Cattura il mouse e scarta i primi movimenti: al passaggio a "catturato"
+## Godot può mandare un salto grande del cursore che girerebbe la visuale.
+func _capture_mouse() -> void:
+	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		player.ignore_motion(0.12)
+
+
+func _to_walk() -> void:
+	mode = Mode.WALK
+	_reset_time_speed()
+	player.eyes.make_current()
+	player.set_active(true)
+	if _sun != null:
+		_sun.visible = false
+		_sun.light_energy = _sun_energy
+	_mouse_released = false
+	_capture_mouse()
+	hud.visible = true
+	hud.set_crosshair(true)
+	_update_hints()
+
+
+# --- Transizioni della telecamera ---------------------------------------------------
+
+func _start_transition(from: Transform3D, from_fov: float, to: Transform3D, to_fov: float,
+		env_blend: Vector2, sun: Vector2, done: Callable) -> void:
+	view_cam.global_transform = from
+	view_cam.fov = from_fov
+	view_cam.make_current()
+	_trans_from = from
+	_trans_to = to
+	_trans_fov = Vector2(from_fov, to_fov)
+	_trans_env = env_blend
+	_trans_sun = sun
+	_trans_t = 0.0
+	# viaggi lunghi un po' più lenti, spostamenti piccoli più rapidi
+	var dist := from.origin.distance_to(to.origin)
+	_trans_dur = clampf(TRANSITION_TIME * (0.7 + dist * 0.25), 0.45, 0.9)
+	_trans_done = done
+	_trans_active = true
+	mode = Mode.TRANSIT
+	hud.set_crosshair(false)
+	hud.set_prompt("")
+	_blend_env(env_blend.x)
+
+
+func _update_transition(delta: float) -> void:
+	_trans_t = minf(_trans_t + delta / _trans_dur, 1.0)
+	var e := _trans_t * _trans_t * (3.0 - 2.0 * _trans_t) # ease in-out
+	var xf := _trans_from.interpolate_with(_trans_to, e)
+	view_cam.global_transform = xf.orthonormalized()
+	view_cam.fov = lerpf(_trans_fov.x, _trans_fov.y, e)
+	_blend_env(lerpf(_trans_env.x, _trans_env.y, e))
+	if _sun != null and _sun.visible:
+		_sun.light_energy = lerpf(_trans_sun.x, _trans_sun.y, e)
+	if _trans_t >= 1.0:
+		_trans_active = false
+		view_cam.global_transform = _trans_to
+		if _trans_done.is_valid():
+			_trans_done.call()
+
+
+## Avvicina l'ambiente della telecamera di passaggio a quello del banco (k = 1),
+## così all'arrivo il cambio di telecamera non fa "scattare" la luce.
+func _blend_env(k: float) -> void:
+	if _bench_env == null:
+		return
+	# (dall'ambiente serale di adesso: lo stile grafico può averlo cambiato)
+	_env_view.ambient_light_energy = lerpf(_env_walk.ambient_light_energy, _bench_env.ambient_light_energy, k)
+	_env_view.ambient_light_color = _env_walk.ambient_light_color.lerp(_bench_env.ambient_light_color, k)
+	_env_view.glow_intensity = lerpf(_env_walk.glow_intensity, _bench_env.glow_intensity, k)
+
+
+# --- Ciclo --------------------------------------------------------------------------
+
+func _process(delta: float) -> void:
+	if _trans_active:
+		_update_transition(delta)
+	match mode:
+		Mode.BENCH:
+			if _bench_latch and not _any_latch_key():
+				_bench_latch = false
+				_set_bench_processing(true)
+		Mode.SEATED:
+			_seat_time += delta
+			_seat_look_s = _seat_look_s.lerp(_seat_look, 1.0 - exp(-delta * 10.0))
+			view_cam.global_transform = _seat_pose(_seat_time)
+		Mode.FIRE:
+			if fireplace != null and fireplace.has_method("tooltip_text"):
+				hud.set_tooltip(str(fireplace.call("tooltip_text")), get_viewport().get_mouse_position())
+	_perf_timer += delta
+	if _perf_timer >= 0.25:
+		_perf_timer = 0.0
+		_update_status()
+		if hud.perf_visible():
+			hud.set_perf(_perf_text())
+
+
+func _physics_process(_delta: float) -> void:
+	if mode == Mode.WALK and player.active:
+		_update_target()
+
+
+func _any_latch_key() -> bool:
+	for k: int in LATCH_KEYS:
+		if Input.is_key_pressed(k as Key) or Input.is_physical_key_pressed(k as Key):
+			return true
+	return false
+
+
+## Cosa c'è sotto il mirino: raggio dagli occhi contro le aree interattive
+## (layer 32); i muri e il tavolo (layer 1) lo fermano.
+func _update_target() -> void:
+	var cam := player.eyes
+	var from := cam.global_position
+	var to := from - cam.global_transform.basis.z * INTERACT_DIST
+	var q := PhysicsRayQueryParameters3D.create(from, to, 1 | 32, [player.get_rid()])
+	q.collide_with_areas = true
+	q.collide_with_bodies = true
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	var area: Area3D = null
+	if not hit.is_empty() and hit["collider"] is Area3D:
+		var a := hit["collider"] as Area3D
+		if a.is_in_group("interact_bench") or a.is_in_group("interact_fireplace") or a.is_in_group("interact_chair"):
+			area = a
+	_target = area
+	if area == null:
+		hud.set_prompt("")
+		hud.set_crosshair(not _mouse_released, false)
+		return
+	var text := str(area.get_meta("prompt", "E — Interagisci"))
+	if area.is_in_group("interact_fireplace") and fireplace != null and fireplace.has_method("is_lit") and not fireplace.call("is_lit"):
+		text += "     F — Accendi il fuoco"
+	hud.set_prompt(text)
+	hud.set_crosshair(not _mouse_released, true)
+
+
+func _interact() -> void:
+	if _target == null:
+		return
+	if _target.is_in_group("interact_bench"):
+		_enter_bench()
+	elif _target.is_in_group("interact_fireplace"):
+		_enter_fire()
+	elif _target.is_in_group("interact_chair"):
+		_enter_seated()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	var key := event as InputEventKey
+	var pressed := key != null and key.pressed and not key.echo
+	if pressed and key.keycode == KEY_F6:
+		# in tutte le modalità, anche al banco (il banco dentro la casetta non lo gestisce)
+		_apply_look(looks.current + 1, true)
+		get_viewport().set_input_as_handled()
+		return
+	if mode == Mode.TRANSIT:
+		if pressed and key.keycode == KEY_F3:
+			hud.toggle_perf()
+		return
+	if mode == Mode.BENCH:
+		# il resto lo gestisce il banco (anche F3 e F4)
+		if pressed and key.keycode == KEY_ESCAPE:
+			_exit_bench()
+		return
+	if pressed and key.keycode == KEY_F3:
+		hud.toggle_perf()
+		return
+	if pressed and key.keycode == KEY_F4:
+		_cycle_quality()
+		return
+	match mode:
+		Mode.WALK:
+			_walk_input(event, key, pressed)
+		Mode.FIRE:
+			if pressed and key.keycode == KEY_ESCAPE:
+				_exit_fire()
+				return
+			var used := false
+			if fireplace != null and fireplace.has_method("station_input"):
+				used = bool(fireplace.call("station_input", event))
+			if not used and pressed:
+				_fire_keys(key)
+		Mode.SEATED:
+			if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and player.motion_ok():
+				var rel := (event as InputEventMouseMotion).relative * player.mouse_sensitivity
+				_seat_look.x = clampf(_seat_look.x - rel.x, -deg_to_rad(SEAT_YAW_LIMIT), deg_to_rad(SEAT_YAW_LIMIT))
+				_seat_look.y = clampf(_seat_look.y - rel.y, -deg_to_rad(SEAT_PITCH_LIMIT), deg_to_rad(SEAT_PITCH_LIMIT))
+			elif pressed and (key.keycode == KEY_E or key.keycode == KEY_ESCAPE):
+				_stand_up()
+			elif pressed:
+				_fire_keys(key)
+			elif event is InputEventMouseButton and (event as InputEventMouseButton).pressed and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+				_capture_mouse()
+
+
+func _walk_input(event: InputEvent, key: InputEventKey, pressed: bool) -> void:
+	if event is InputEventMouseButton and (event as InputEventMouseButton).pressed and _mouse_released:
+		_mouse_released = false
+		_capture_mouse()
+		_update_hints()
+		return
+	if not pressed:
+		return
+	match key.keycode:
+		KEY_ESCAPE:
+			# libera il mouse (per uscire dalla finestra); un clic lo riprende
+			_mouse_released = Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
+			if _mouse_released:
+				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+			else:
+				_capture_mouse()
+			_update_hints()
+		KEY_E:
+			_interact()
+		KEY_F:
+			if _target != null and _target.is_in_group("interact_fireplace"):
+				_ignite()
+
+
+## F e 1-4 nelle modalità del fuoco (se il camino non li ha già usati).
+func _fire_keys(key: InputEventKey) -> void:
+	if key.keycode == KEY_F:
+		_ignite()
+	elif key.keycode >= KEY_1 and key.keycode <= KEY_4:
+		_set_time_index(key.keycode - KEY_1)
+
+
+func _ignite() -> void:
+	if fireplace != null and fireplace.has_method("ignite"):
+		fireplace.call("ignite")
+
+
+## Il tempo accelerato vale solo davanti al fuoco (FUOCO e seduti): lasciando il
+## camino torna x1, se no la catasta lasciata lì brucerebbe 30 volte più in
+## fretta mentre si lavora al banco (dove l'HUD della casetta non si vede).
+func _reset_time_speed() -> void:
+	if fireplace == null or not ("time_scale" in fireplace):
+		return
+	if float(fireplace.get("time_scale")) > 1.0:
+		_set_time_index(0)
+
+
+func _set_time_index(i: int) -> void:
+	time_index = clampi(i, 0, TIME_SCALES.size() - 1)
+	if fireplace != null and fireplace.has_method("set_time_scale"):
+		fireplace.call("set_time_scale", TIME_SCALES[time_index])
+	hud.toast("Tempo x%d" % int(TIME_SCALES[time_index]))
+
+
+# --- Qualità, stile, stato, aiuti ---------------------------------------------------
+
+## Stile grafico (F6): ambiente, luci e materiali di casetta, banco e camino.
+## La qualità (F4) resta padrona degli interruttori costosi; lo stile cambia solo
+## colori, intensità e texture.
+func _apply_look(i: int, with_toast: bool) -> void:
+	looks.apply(i)
+	if "look_name" in wb:
+		wb.set("look_name", looks.current_name())
+	if with_toast:
+		var text := "Stile grafico: " + looks.current_name()
+		# entrando al banco con i test l'HUD della casetta è nascosto: si usa quello del banco
+		if hud.visible or not wb.has_method("show_toast"):
+			hud.toast(text)
+		else:
+			wb.call("show_toast", text)
+
+
+func _cycle_quality() -> void:
+	quality = (quality + 1) % QUALITY_NAMES.size()
+	if wb.has_method("set_quality"):
+		wb.call("set_quality", quality)
+	_apply_quality(quality)
+	hud.toast("Qualità grafica: %s" % QUALITY_NAMES[quality])
+
+
+## Parte della qualità che riguarda la casetta (il banco regola la risoluzione
+## e le ombre del Sole): occlusione ambientale, nebbia volumetrica, ombre della
+## lanterna, e il camino.
+func _apply_quality(q: int) -> void:
+	for e: Environment in [_env_walk, _env_view]:
+		if e == null:
+			continue
+		# l'occlusione ambientale costa ~8 ms sulla scheda integrata a tutto schermo:
+		# nella casetta solo in Alta (le pareti hanno già l'ombra tra i tronchi nello shader)
+		e.ssao_enabled = q >= 2
+		e.volumetric_fog_enabled = q >= 2
+	for l: Light3D in _shell.get("shadow_lights", []):
+		l.shadow_enabled = q >= 1
+	if fireplace != null and fireplace.has_method("set_quality"):
+		fireplace.call("set_quality", q)
+	# in Bassa gli stili con le foto leggono solo il colore (niente normal map)
+	if looks != null:
+		looks.set_quality(q)
+
+
+func _update_hints() -> void:
+	match mode:
+		Mode.WALK:
+			if _mouse_released:
+				hud.set_hints("Clic nella finestra per riprendere")
+			else:
+				hud.set_hints("WASD: cammina   Maiusc: corri   Mouse: guardati intorno\nE: interagisci   Esc: libera il mouse   F3: prestazioni   F4: qualità   F6: stile")
+		Mode.FIRE:
+			var t := ""
+			if fireplace != null and fireplace.has_method("hints_text"):
+				t = str(fireplace.call("hints_text"))
+			if t == "":
+				t = "F: accendi   1-4: velocità del tempo\nEsc: torna nella stanza"
+			hud.set_hints(t + "\nF3: prestazioni · F4: qualità · F6: stile")
+		Mode.SEATED:
+			var t := ""
+			if fireplace != null and fireplace.has_method("hints_text"):
+				t = str(fireplace.call("hints_text", "seated"))
+			if t == "":
+				t = "F: accendi il fuoco   1-4: velocità del tempo   E / Esc: alzati"
+			hud.set_hints("Mouse: guardati intorno   F6: stile\n" + t)
+		_:
+			hud.set_hints("")
+
+
+func _update_status() -> void:
+	if mode == Mode.BENCH or mode == Mode.TRANSIT:
+		return
+	var t := ""
+	if fireplace != null and fireplace.has_method("status_text"):
+		var lit: bool = fireplace.call("is_lit") if fireplace.has_method("is_lit") else true
+		if mode != Mode.WALK or lit:
+			t = str(fireplace.call("status_text"))
+	hud.set_status(t)
+	if mode == Mode.FIRE:
+		_update_hints()
+
+
+func _perf_text() -> String:
+	var vp := get_viewport().get_viewport_rid()
+	return "FPS %d   frame %.1f ms   scheda video %.1f ms   CPU %.1f ms\nchiamate %d   oggetti %d   qualità %s   modalità %s" % [
+		Engine.get_frames_per_second(), 1000.0 / maxf(Engine.get_frames_per_second(), 1.0),
+		RenderingServer.viewport_get_measured_render_time_gpu(vp), RenderingServer.viewport_get_measured_render_time_cpu(vp),
+		Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),
+		Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME), QUALITY_NAMES[quality], MODE_NAMES[mode]]
+
+
+# --- Test: godot --path . res://scenes/cabin.tscn -- --casetta --shots=<cartella> ----
+
+func _casetta_test() -> void:
+	print("CASETTA: inizio (camino presente: %s)" % (fireplace != null))
+	player.mouse_sensitivity = 0.0 # il mouse vero non deve muovere le pose del test
+	await _wait(1.0)
+	var poses := [
+		["casetta_01_ingresso", SPAWN, Vector3(-1.0, 1.1, 2.6)],
+		["casetta_02_verso_camino", Vector3(0.4, 0.0, 3.6), Vector3(-3.8, 0.9, 3.0)],
+		["casetta_03_verso_banco", Vector3(1.4, 0.0, 3.0), Vector3(0.0, 0.95, 0.0)],
+		["casetta_04_porta", Vector3(-1.2, 0.0, 2.4), Vector3(2.5, 1.1, 6.0)],
+		["casetta_05_angolo", Vector3(3.4, 0.0, 0.1), Vector3(-3.0, 0.9, 4.6)],
+		["casetta_06_lanterna", Vector3(-0.6, 0.0, 5.0), Vector3(0.9, 2.2, 3.9)],
+		["casetta_07_finestra_est", Vector3(2.2, 0.0, 2.6), Vector3(4.0, 1.4, 2.75)],
+		["casetta_07b_finestra_dritta", Vector3(3.0, 0.0, 2.75), Vector3(4.0, 1.65, 2.75)],
+	]
+	for p: Array in poses:
+		player.place(p[1], 0.0)
+		player.look_toward(p[2])
+		await _wait(0.6)
+		await _shot(p[0])
+	# camminata vera contro il tavolo: la collisione deve fermare il giocatore
+	player.place(Vector3(0.0, 0.0, 2.4), 0.0, deg_to_rad(-25.0))
+	player.scripted_input = Vector2(0.0, 1.0)
+	var t0 := player.global_position
+	await _wait(0.5)
+	print("CASETTA velocità al passo: %.2f m/s (attesa %.1f)" % [Vector2(player.velocity.x, player.velocity.z).length(), player.walk_speed])
+	await _wait(2.2)
+	player.scripted_input = Vector2.ZERO
+	await _wait(0.4)
+	print("CASETTA collisione col banco: z = %.3f (bordo del tavolo 0.375 + raggio 0.28 = 0.655), percorsi %.2f m" % [
+		player.global_position.z, t0.distance_to(player.global_position)])
+	print("CASETTA mirino sul banco: '%s'" % _target_prompt())
+	await _shot("casetta_08_mirino_banco")
+	# corsa
+	player.place(Vector3(3.3, 0.0, 5.4), PI * 0.5)
+	player.scripted_input = Vector2(0.0, 1.0)
+	player.scripted_run = true
+	await _wait(1.2)
+	print("CASETTA velocità di corsa: %.2f m/s (attesa %.1f)" % [Vector2(player.velocity.x, player.velocity.z).length(), player.run_speed])
+	player.scripted_input = Vector2.ZERO
+	player.scripted_run = false
+	await _wait(0.5)
+	# banco: entra, controlla che il banco si accenda solo a tasti rilasciati, esci
+	player.place(Vector3(0.0, 0.0, 1.0), 0.0, deg_to_rad(-30.0))
+	await _wait(0.3)
+	_interact()
+	await _until_mode(Mode.BENCH, 3.0)
+	await _wait(0.4)
+	print("CASETTA banco: modalità=%s, banco attivo=%s, attrezzi attivi=%s, HUD banco=%s, Sole=%s" % [
+		MODE_NAMES[mode], wb.is_processing(), wb.get_node("Tools").is_processing(), (wb.get_node("HUD") as CanvasLayer).visible,
+		_sun.visible if _sun != null else false])
+	await _shot("casetta_09_banco")
+	_exit_bench()
+	await _until_mode(Mode.WALK, 3.0)
+	await _wait(0.3)
+	print("CASETTA uscita dal banco: modalità=%s, banco attivo=%s, Sole=%s, giocatore z=%.2f" % [
+		MODE_NAMES[mode], wb.is_processing(), _sun.visible if _sun != null else false, player.global_position.z])
+	await _shot("casetta_10_dopo_banco")
+	if fireplace != null:
+		player.place(Vector3(-2.2, 0.0, 3.0), 0.0)
+		_place_facing(Vector3(-2.2, 0.0, 3.0), _fire_center(), -20.0)
+		await _wait(0.6)
+		print("CASETTA mirino sul camino: '%s'" % _target_prompt())
+		await _shot("casetta_11_mirino_camino")
+		if _target != null and _target.is_in_group("interact_fireplace"):
+			_interact()
+			await _until_mode(Mode.FIRE, 3.0)
+			await _wait(0.6)
+			print("CASETTA camino: modalità=%s, mouse=%d" % [MODE_NAMES[mode], Input.mouse_mode])
+			await _shot("casetta_12_camino")
+			_exit_fire()
+			await _until_mode(Mode.WALK, 3.0)
+		var chairs := get_tree().get_nodes_in_group("interact_chair")
+		if not chairs.is_empty():
+			var c := (chairs[0] as Node3D).global_position
+			var spot := Vector3(c.x + 1.1, 0.0, c.z + 0.4)
+			_place_facing(spot, Vector3(c.x, 0.6, c.z), -25.0)
+			await _wait(0.6)
+			print("CASETTA mirino sulla sedia: '%s'" % _target_prompt())
+			if _target != null and _target.is_in_group("interact_chair"):
+				_interact()
+				await _until_mode(Mode.SEATED, 3.0)
+				await _wait(0.8)
+				await _shot("casetta_13_seduto")
+				_stand_up()
+				await _until_mode(Mode.WALK, 3.0)
+				print("CASETTA in piedi dopo la sedia: (%.2f, %.2f)" % [player.global_position.x, player.global_position.z])
+				await _wait(0.4)
+				await _shot("casetta_14_alzato")
+	else:
+		print("CASETTA: niente camino, salto le prove del camino e della sedia")
+	# prestazioni per qualità, dalla posa d'ingresso (dopo la compilazione degli shader)
+	player.place(SPAWN, 0.0)
+	player.look_toward(Vector3(-1.0, 1.1, 2.6))
+	for i in 3:
+		_cycle_quality()
+		await _wait(2.5)
+		var vp := get_viewport().get_viewport_rid()
+		print("CASETTA qualità %s: FPS %d, scheda video %.1f ms, CPU %.1f ms, chiamate %d" % [QUALITY_NAMES[quality],
+			Engine.get_frames_per_second(), RenderingServer.viewport_get_measured_render_time_gpu(vp),
+			RenderingServer.viewport_get_measured_render_time_cpu(vp), Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)])
+		await _shot("casetta_15_qualita_%s" % QUALITY_NAMES[quality])
+	await _perf_breakdown()
+	print("CASETTA: fine")
+	get_tree().quit()
+
+
+## Quanto costa ogni parte della scena sulla scheda video (qualità Media).
+func _perf_breakdown() -> void:
+	quality = 0
+	_cycle_quality() # -> Media
+	var vp := get_viewport().get_viewport_rid()
+	var measure := func(label: String) -> void:
+		# il minimo su molti frame: altri programmi possono usare la stessa scheda video
+		await _wait(1.0)
+		var best := INF
+		var acc := 0.0
+		for i in 40:
+			await get_tree().process_frame
+			var g := RenderingServer.viewport_get_measured_render_time_gpu(vp)
+			best = minf(best, g)
+			acc += g
+		print("PERF %-28s scheda video min %.1f ms, media %.1f ms" % [label, best, acc / 40.0])
+	await measure.call("tutto (Media)")
+	_env_walk.ssao_enabled = false
+	await measure.call("senza SSAO")
+	_env_walk.glow_enabled = false
+	await measure.call("senza SSAO e bagliore")
+	var lan: Light3D = _shell.get("lantern")
+	lan.shadow_enabled = false
+	await measure.call("+ lanterna senza ombre")
+	var plain := StandardMaterial3D.new()
+	var saved := {}
+	for n in (_shell["root"] as Node).find_children("*", "MeshInstance3D", true, false):
+		var mi := n as MeshInstance3D
+		saved[mi] = mi.material_override
+		mi.material_override = plain
+	await measure.call("+ materiali semplici")
+	for mi: MeshInstance3D in saved:
+		mi.material_override = saved[mi]
+	_env_walk.ssao_enabled = true
+	_env_walk.glow_enabled = true
+	lan.shadow_enabled = true
+
+
+func _target_prompt() -> String:
+	if _target == null:
+		return "(niente)"
+	return str(_target.get_meta("prompt", "?"))
+
+
+# --- Test: godot --path . res://scenes/cabin.tscn -- --camino --shots=<cartella> [--tempo=10]
+
+func _camino_test() -> void:
+	var tempo := 10.0
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--tempo="):
+			tempo = maxf(a.trim_prefix("--tempo=").to_float(), 1.0)
+	print("CAMINO: inizio, tempo x%.0f" % tempo)
+	player.mouse_sensitivity = 0.0 # il mouse vero non deve muovere le pose del test
+	await _wait(0.8)
+	_place_facing(Vector3(-0.4, 0.0, 3.3), _fire_center(), -12.0)
+	await _wait(0.6)
+	await _shot("camino_00_stanza")
+	if fireplace == null:
+		print("CAMINO: scenes/fireplace.tscn non c'è ancora: fine")
+		get_tree().quit()
+		return
+	_place_facing(Vector3(-2.3, 0.0, 3.0), _fire_center(), -20.0)
+	_enter_fire()
+	await _until_mode(Mode.FIRE, 3.0)
+	await _wait(0.8)
+	await _shot("camino_01_vista_camino")
+	await _stack_logs()
+	await _wait(2.0)
+	if fireplace.has_method("logs"):
+		print("CAMINO: ciocchi nel camino: %d" % (fireplace.call("logs") as Array).size())
+	await _shot("camino_02_catasta")
+	_fire_report("prima di accendere", 0.0)
+	_ignite()
+	if fireplace.has_method("set_time_scale"):
+		fireplace.call("set_time_scale", tempo)
+	var shots := {3: "camino_03_accensione", 8: "camino_04_fiamme", 12: "camino_05_vivace"}
+	for sec in range(1, 13):
+		await _wait(1.0)
+		if sec % 4 == 0:
+			_fire_report("dopo %d s" % sec, sec * tempo)
+			_print_frame_cost("postazione")
+		if shots.has(sec):
+			await _shot(shots[sec])
+	_enter_seated()
+	await _until_mode(Mode.SEATED, 3.0)
+	await _wait(1.0)
+	_print_frame_cost("seduto")
+	await _shot("camino_06_seduto")
+	_seat_look = Vector2(deg_to_rad(28.0), deg_to_rad(10.0))
+	await _wait(1.2)
+	await _shot("camino_07_seduto_sguardo")
+	_seat_look = Vector2.ZERO
+	# qualità Alta: nebbia volumetrica illuminata dal fuoco
+	var q0 := quality
+	while quality != 2:
+		_cycle_quality()
+	await _wait(2.0)
+	await _shot("camino_08_seduto_alta")
+	while quality != q0:
+		_cycle_quality()
+	for sec in range(1, 21):
+		await _wait(1.0)
+		if sec % 5 == 0:
+			_fire_report("seduto, dopo %d s" % sec, (15 + sec) * tempo)
+	await _shot("camino_09_seduto_dopo")
+	_stand_up()
+	await _until_mode(Mode.WALK, 3.0)
+	await _wait(0.5)
+	await _shot("camino_10_in_piedi")
+	print("CAMINO: fine")
+	get_tree().quit()
+
+
+## Catasta classica nel camino, sempre uguale (test --camino e --looks):
+## due legnetti sulla griglia di traverso alle sbarre (paralleli alle sbarre ci
+## cadrebbero in mezzo), due ciocchi paralleli a ~3.5 cm l'uno dall'altro, un
+## legnetto nella fessura, un quarto di traverso sopra e un legnetto accanto.
+## I ciocchi vicini si scaldano a vicenda e le fiamme di sotto lambiscono quello
+## sopra: con vuoti larghi o tutti paralleli il fuoco muore con l'accendifuoco.
+## Griglia: piano 0.18 m, barre fino a 0.255, z 0.10..0.47 (centro 0.30).
+func _stack_logs() -> void:
+	if not (fireplace.has_method("take_log_from_bag") and fireplace.has_method("place_log")):
+		print("CAMINO: il camino non ha ancora take_log_from_bag/place_log")
+		return
+	var zc := 0.30
+	var put := func(kind: String, pos: Vector3, yaw: float) -> Node3D:
+		var lg: Variant = fireplace.call("take_log_from_bag", kind)
+		if not (lg is Node3D):
+			print("CAMINO: la sacca non ha dato un ciocco (%s)" % kind)
+			return null
+		fireplace.call("place_log", lg, pos, yaw, 0.0)
+		print("CAMINO: messo %s" % _log_desc(lg))
+		return lg
+	put.call("legnetto", Vector3(0.0, 0.29, zc - 0.015), 0.0)
+	await _wait(0.6)
+	put.call("legnetto", Vector3(0.0, 0.29, zc + 0.02), 0.0)
+	await _wait(0.6)
+	# i due ciocchi di base: distanza dai raggi veri, ~3.5 cm d'aria tra loro
+	var a: Variant = fireplace.call("take_log_from_bag", "mezzo")
+	var b: Variant = fireplace.call("take_log_from_bag", "tondo")
+	var ra: float = a.call("radius_avg") if a is Object and a.has_method("radius_avg") else 0.05
+	var rb: float = b.call("radius_avg") if b is Object and b.has_method("radius_avg") else 0.05
+	var span := ra + rb + 0.035
+	for pair: Array in [[a, zc - span * 0.5], [b, zc + span * 0.5]]:
+		if pair[0] is Node3D:
+			fireplace.call("place_log", pair[0], Vector3(0.0, 0.36, pair[1]), 0.0, 0.0)
+			print("CAMINO: messo %s" % _log_desc(pair[0]))
+			await _wait(0.8)
+	put.call("legnetto", Vector3(0.0, 0.42, zc), 0.0)
+	await _wait(0.6)
+	put.call("quarto", Vector3(0.0, 0.55, zc), 90.0)
+	await _wait(0.8)
+	put.call("legnetto", Vector3(0.09, 0.6, zc), 90.0)
+	await _wait(0.9)
+
+
+## Costo del fotogramma con il fuoco acceso (scheda video e CPU, qualità attuale).
+func _print_frame_cost(where: String) -> void:
+	var vp := get_viewport().get_viewport_rid()
+	var comb: Node = fireplace.get_node_or_null("Combustion") if fireplace != null else null
+	var tick: Variant = comb.get("avg_tick_ms") if comb != null else null
+	print("CAMINO costo (%s, %s): FPS %d, scheda video %.1f ms, CPU %.1f ms, combustione %.2f ms/tick" % [where,
+			QUALITY_NAMES[quality], Engine.get_frames_per_second(), RenderingServer.viewport_get_measured_render_time_gpu(vp),
+			RenderingServer.viewport_get_measured_render_time_cpu(vp), float(tick) if tick != null else -1.0])
+
+
+func _fire_report(phase: String, game_s: float) -> void:
+	var line := "CAMINO [%s, ~%.0f s di gioco]" % [phase, game_s]
+	if fireplace.has_method("status_text"):
+		line += " stato: " + str(fireplace.call("status_text"))
+	print(line)
+	var comb := fireplace.get_node_or_null("Combustion")
+	if comb != null and comb.has_method("debug_text"):
+		print(str(comb.call("debug_text")))
+
+
+func _log_desc(lg: Variant) -> String:
+	if lg is Object and (lg as Object).get("params") is Dictionary:
+		var p: Dictionary = (lg as Object).get("params")
+		return "%s %s" % [p.get("species", "?"), p.get("kind", "?")]
+	return str(lg)
+
+
+# --- Test: godot --path . res://scenes/cabin.tscn -- --looks --shots=<cartella> -----
+# Confronto degli stili grafici: le stesse foto con ogni stile (0..3), una dopo
+# l'altra per ogni inquadratura, così fuoco e pezzo sono uguali in tutte:
+# a) la stanza dall'ingresso verso banco e camino, b) il camino (acceso),
+# c) il pezzo grezzo al banco (faccia sopra + corteccia), d) dopo qualche passata.
+
+func _looks_test() -> void:
+	print("STILI: inizio (camino presente: %s)" % (fireplace != null))
+	var start := looks.current
+	player.mouse_sensitivity = 0.0 # il mouse vero non deve muovere le pose del test
+	hud.set_fade(0.0)
+	await _wait(1.0)
+	if fireplace != null:
+		await _stack_logs()
+		_ignite()
+		# qualche secondo veloce perché le fiamme prendano, poi tempo normale
+		if fireplace.has_method("set_time_scale"):
+			fireplace.call("set_time_scale", 8.0)
+		await _wait(6.0)
+		if fireplace.has_method("set_time_scale"):
+			fireplace.call("set_time_scale", 1.0)
+	hud.visible = false # foto pulite: niente mirino né suggerimenti
+	var views := [
+		["a_casetta", SPAWN, Vector3(-1.0, 1.1, 2.6)],
+		["b_camino", Vector3(-1.5, 0.0, 3.0), Vector3(-3.9, 0.8, 3.0)],
+	]
+	for v: Array in views:
+		player.place(v[1], 0.0)
+		player.look_toward(v[2])
+		for i in LookPresets.NAMES.size():
+			await _looks_shot(i, v[0])
+	_enter_bench_immediate()
+	var bench_hud := wb.get_node_or_null("HUD") as CanvasLayer
+	if bench_hud != null:
+		bench_hud.visible = false
+	var bench := wb as WorkbenchScript
+	bench.looks_pose()
+	await _wait(0.8)
+	for i in LookPresets.NAMES.size():
+		await _looks_shot(i, "c_banco")
+	await bench.looks_carve()
+	bench.looks_pose()
+	await _wait(0.8)
+	for i in LookPresets.NAMES.size():
+		await _looks_shot(i, "d_intaglio")
+	_apply_look(0, false)
+	print("STILI: %s; valori diversi dall'inizio con lo stile 0: %d (deve essere 0)" % [looks.summary(), looks.count_differences()])
+	_apply_look(start, false)
+	print("STILI: fine")
+	get_tree().quit()
+
+
+func _looks_shot(i: int, shot_name: String) -> void:
+	_apply_look(i, false)
+	await _wait(1.0) # luci, texture e shader si assestano
+	print("STILI foto %s, stile %d (%s)" % [shot_name, i, looks.current_name()])
+	await _shot("look%d_%s" % [i, shot_name])
+
+
+func _until_mode(m: Mode, timeout: float) -> void:
+	var t := 0.0
+	while mode != m and t < timeout:
+		await get_tree().process_frame
+		t += get_process_delta_time()
+	if mode != m:
+		print("TEST: modalità %s non raggiunta (ora %s)" % [MODE_NAMES[m], MODE_NAMES[mode]])
+
+
+func _wait(seconds: float) -> void:
+	await get_tree().create_timer(seconds).timeout
+
+
+func _shot(shot_name: String) -> void:
+	if _shots_dir == "":
+		return
+	await RenderingServer.frame_post_draw
+	var img := get_viewport().get_texture().get_image()
+	# la cartella può non esserci ancora (prima esecuzione con un --shots nuovo)
+	DirAccess.make_dir_recursive_absolute(_shots_dir)
+	var path := _shots_dir.path_join(shot_name + ".png")
+	img.save_png(path)
+	print("screenshot: ", path)

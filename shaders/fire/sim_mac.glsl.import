@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://btthqd13nk0of"
+path="res://.godot/imported/sim_mac.glsl-cc8b6879d00df789884c796e12c43ca2.res"
+
+[deps]
+
+source_file="res://shaders/fire/sim_mac.glsl"
+dest_files=["res://.godot/imported/sim_mac.glsl-cc8b6879d00df789884c796e12c43ca2.res"]
+
+[params]
+

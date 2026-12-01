@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://f1n0yxpeog48"
+path="res://.godot/imported/sim_advect.glsl-62bf2b37d0f5fe79a1c6a7a6ef77d411.res"
+
+[deps]
+
+source_file="res://shaders/fire/sim_advect.glsl"
+dest_files=["res://.godot/imported/sim_advect.glsl-62bf2b37d0f5fe79a1c6a7a6ef77d411.res"]
+
+[params]
+
