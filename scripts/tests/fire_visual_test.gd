@@ -643,6 +643,11 @@ func _run() -> void:
 		var x3 := -1.05 + 3 * 0.3
 		_look(o + Vector3(x3 + 0.03, 0.16, -0.24), o + Vector3(x3, 0.04, -0.44), 35.0)
 		await _shot("stadio_brace_vicino")
+		# crepe da vicinissimo: brace, brace con cenere, carbone spento
+		for si: int in [3, 4, 5]:
+			var xs := -1.05 + si * 0.3
+			_look(o + Vector3(xs + 0.02, 0.1, -0.33), o + Vector3(xs, 0.04, -0.44), 30.0)
+			await _shot("crepe_vicino_%d_%s" % [si, STAGES[si]])
 	if _wants("focolare"):
 		_show("focolare")
 		var o: Vector3 = groups["focolare"].global_position

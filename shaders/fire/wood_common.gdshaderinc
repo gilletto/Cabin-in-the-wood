@@ -267,16 +267,26 @@ void wc_jit_cells(float u, float seed, float period, out float idx, out float f,
 	float km = period > 0.0 ? mod(k, period) : k;
 	float kl = period > 0.0 ? mod(k - 1.0, period) : k - 1.0;
 	float kh = period > 0.0 ? mod(k + 1.0, period) : k + 1.0;
+	float kh2 = period > 0.0 ? mod(k + 2.0, period) : k + 2.0;
+	// bordo j in j + jitter(j), jitter entro ±0,35: il punto u sta tra i bordi
+	// k e k+1, oppure prima del bordo k, oppure dopo il bordo k+1 (quando quel
+	// bordo cade prima di k+1). L'ultimo caso va trattato a parte, altrimenti
+	// f esce da 0..1 e la "crepa" diventa una fascia piena larga mezzo blocco.
 	float b0 = k + 0.7 * (wc_hash13(vec3(km, seed, 1.0)) - 0.5);
+	float b1 = k + 1.0 + 0.7 * (wc_hash13(vec3(kh, seed, 1.0)) - 0.5);
 	float lo;
 	float hi;
 	if (u < b0) {
-		hi = b0;
 		lo = k - 1.0 + 0.7 * (wc_hash13(vec3(kl, seed, 1.0)) - 0.5);
+		hi = b0;
 		idx = kl;
+	} else if (u >= b1) {
+		lo = b1;
+		hi = k + 2.0 + 0.7 * (wc_hash13(vec3(kh2, seed, 1.0)) - 0.5);
+		idx = kh;
 	} else {
 		lo = b0;
-		hi = k + 1.0 + 0.7 * (wc_hash13(vec3(kh, seed, 1.0)) - 0.5);
+		hi = b1;
 		idx = km;
 	}
 	w = hi - lo;
@@ -286,30 +296,37 @@ void wc_jit_cells(float u, float seed, float period, out float idx, out float f,
 // Crettatura del carbone ("pelle di coccodrillo"). Il legno carbonizzato si
 // ritira più di traverso che lungo la fibra: si apre in colonne parallele
 // all'asse, poi ogni colonna si spezza di traverso con un passo suo, sfalsato
-// rispetto alle vicine (blocchi a mattoncino irregolari, non un nido d'ape).
+// rispetto alle vicine (blocchi rettangolari irregolari, non un nido d'ape).
+// Le crepe trasversali sono le più aperte, quelle lungo la fibra più sottili.
 // Sulle facce esterne le colonne girano attorno al midollo, sugli spacchi
 // crescono col raggio, sulle teste diventano crepe radiali + qualche anello.
 // crk 0..1: le crepe si aprono una a una e si allargano col carbone; una parte
 // resta chiusa anche a carbone pieno.
-// Ritorna la distanza in metri dal bordo della crepa più vicina (< 0 = dentro),
-// grad = direzione (locale) in cui la distanza cresce, bid = caso per blocco.
+// Ritorna la distanza in metri dal bordo della crepa più vicina (< 0 = dentro).
+// Fuori: grad = direzione (locale) in cui cresce quella distanza, bid = caso per
+// blocco, e_l/e_t e g_l/g_t = distanza e direzione dalla crepa lungo la fibra e
+// da quella trasversale (servono al rilievo bombato senza pieghe sulle diagonali),
+// hw = semi-larghezza della crepa più vicina (m) per il profilo della crepa.
 float wc_char_cracks(vec3 p, vec3 n, vec2 pith, float radius, float side, float endf, float crk,
-		float seed, out vec3 grad, out float bid) {
+		float seed, out vec3 grad, out float bid, out float e_l, out float e_t, out vec3 g_l,
+		out vec3 g_t, out float hw) {
 	vec2 d = p.yz - pith;
 	float r = max(length(d), 1e-4);
 	float ang = atan(d.y, d.x);
 	vec2 wn = vec2(wc_fbm2(p * vec3(25.0, 45.0, 45.0) + seed), wc_fbm2(p * vec3(30.0, 55.0, 55.0) + seed + 7.0)) - 0.5;
-	// deriva lenta delle colonne lungo il ciocco (±1.7 colonne): i bordi delle
-	// colonne serpeggiano e non si allineano in righe dritte per tutto il ciocco
-	float drift = (wc_fbm2(p * vec3(9.0, 16.0, 16.0) + seed * 1.7 + 3.0) - 0.5) * 3.4;
+	// le colonne serpeggiano poco (±0,5 colonne): abbastanza per non sembrare
+	// righe tirate, non tanto da diventare strisce oblique lungo il ciocco
+	float drift = (wc_fbm2(p * vec3(7.0, 16.0, 16.0) + seed * 1.7 + 3.0) - 0.5) * 1.0;
+	// larghezza delle colonne diversa da ciocco a ciocco (12-19 mm)
+	float cw = mix(0.012, 0.019, wc_hash13(vec3(seed, 4.1, 9.3)));
 	float u;
 	float colw;
 	vec3 du_dir;
 	float period = 0.0;
 	if (side > 0.5 && radius < 0.3) {
 		// faccia esterna (o testa): colonne attorno al midollo
-		float ncol = max(floor(TAU * radius / 0.017), 3.0);
-		u = (ang / TAU + 0.5) * ncol + wn.x * 0.5 + drift;
+		float ncol = max(floor(TAU * radius / cw), 3.0);
+		u = (ang / TAU + 0.5) * ncol + wn.x * 0.25 + drift;
 		colw = TAU * r / ncol;
 		du_dir = vec3(0.0, -d.y, d.x) / r;
 		period = ncol;
@@ -318,8 +335,8 @@ float wc_char_cracks(vec3 p, vec3 n, vec2 pith, float radius, float side, float 
 		vec2 t = vec2(-n.z, n.y);
 		float tl = length(t);
 		t = tl > 0.2 ? t / tl : vec2(1.0, 0.0);
-		u = dot(p.yz, t) / 0.017 + wn.x * 0.5 + drift;
-		colw = 0.017;
+		u = dot(p.yz, t) / cw + wn.x * 0.25 + drift;
+		colw = cw;
 		du_dir = vec3(0.0, t);
 	}
 	float ci;
@@ -327,9 +344,10 @@ float wc_char_cracks(vec3 p, vec3 n, vec2 pith, float radius, float side, float 
 	float wu;
 	wc_jit_cells(u, seed, period, ci, fu, wu);
 	float hc = wc_hash13(vec3(ci, seed, 3.7));
-	float lt = mix(0.012, 0.024, hc);
+	// blocchi lunghi da poco meno a poco più della larghezza della colonna
+	float lt = cw * mix(0.75, 1.35, hc);
 	// crepe trasversali un po' oblique, ogni colonna a modo suo
-	float vrow = p.x / lt + hc * 7.0 + wn.y * 0.6 + (fu - 0.5) * (hc - 0.5) * 0.9;
+	float vrow = p.x / lt + hc * 7.0 + wn.y * 0.45 + (fu - 0.5) * (hc - 0.5) * 0.7;
 	if (endf > 0.5) {
 		// testa: qualche anello che si stacca al posto delle crepe trasversali
 		lt = 0.013;
@@ -353,30 +371,39 @@ float wc_char_cracks(vec3 p, vec3 n, vec2 pith, float radius, float side, float 
 	float seg_l1 = wc_hash13(vec3(nu, lk + 1.0, seed + 1.0));
 	float seg_l = mix(seg_l0, seg_l1, lf);
 	float seg_t = wc_hash13(vec3(ci, fv < 0.5 ? bi : bi + 1.0, seed + 2.0));
-	float open_l = mix(clamp((crk * 0.8 - seg_l0) * 6.0, 0.0, 1.0), clamp((crk * 0.8 - seg_l1) * 6.0, 0.0, 1.0), lf);
-	float open_t = clamp((crk * 0.92 - seg_t - 0.04) * 6.0, 0.0, 1.0);
+	// lungo la fibra se ne apre solo una parte: le colonne restano unite a tratti
+	// e i blocchi non diventano strisce lunghe quanto il ciocco
+	float open_l = mix(clamp((crk * 0.62 - seg_l0) * 6.0, 0.0, 1.0), clamp((crk * 0.62 - seg_l1) * 6.0, 0.0, 1.0), lf);
+	float open_t = clamp((crk * 0.95 - seg_t * 0.85 - 0.04) * 6.0, 0.0, 1.0);
 	if (endf > 0.5) {
 		open_t *= 0.35;
 	}
-	// semi-larghezze: crepe da ~0.15 a ~1.5 mm
-	float wl = 0.00006 + 0.00026 * crk * (0.3 + seg_l);
-	float wt = 0.00008 + 0.0004 * crk * (0.3 + seg_t);
+	// semi-larghezze: sottili all'inizio (0,03-0,05 mm), col carbone profondo
+	// fino a ~0,3 mm lungo la fibra e ~0,6 mm di traverso (crepe di 1-1,5 mm)
+	float wl = 0.00003 + 0.0002 * crk * crk * (0.3 + seg_l);
+	float wt = 0.00005 + 0.00045 * crk * crk * (0.3 + seg_t);
 	// la crepa trasversale si assottiglia verso le estremità se lì non incontra
 	// una crepa lungo la fibra aperta (niente T tronche)
 	float tend = smoothstep(0.0, 0.35, min(fu, 1.0 - fu));
 	wt *= mix(0.25 + 0.75 * tend, 1.0, open_l);
-	// larghezza che cambia lungo la crepa e bordi frastagliati
+	// larghezza che cambia lungo la crepa e bordi frastagliati (in proporzione)
 	float wv2 = 0.45 + 1.1 * wc_vnoise(p * vec3(70.0, 90.0, 90.0) + seed);
-	float jag = (wc_vnoise(p * 650.0 + seed * 3.0) - 0.5) * 0.0005;
+	float jag = (wc_vnoise(p * 900.0 + seed * 3.0) - 0.5);
+	float hl = wl * open_l * wv2;
+	float ht = wt * open_t * wv2;
 	// crepa chiusa = nessun bordo (spinge via la distanza)
-	float el = dl - wl * open_l * wv2 + (1.0 - open_l) * 0.012 + jag;
-	float et = dt - wt * open_t * wv2 + (1.0 - open_t) * 0.012 + jag;
-	if (el < et) {
-		grad = du_dir * (fu < 0.5 ? 1.0 : -1.0);
-		return el;
+	e_l = dl - hl + (1.0 - open_l) * 0.012 + jag * (0.00006 + hl * 0.5);
+	e_t = dt - ht + (1.0 - open_t) * 0.012 + jag * (0.00006 + ht * 0.5);
+	g_l = du_dir * (fu < 0.5 ? 1.0 : -1.0);
+	g_t = endf > 0.5 ? vec3(0.0, d.x, d.y) / r * (fv < 0.5 ? 1.0 : -1.0) : vec3(fv < 0.5 ? 1.0 : -1.0, 0.0, 0.0);
+	if (e_l < e_t) {
+		grad = g_l;
+		hw = max(hl, 1e-6);
+		return e_l;
 	}
-	grad = endf > 0.5 ? vec3(0.0, d.x, d.y) / r * (fv < 0.5 ? 1.0 : -1.0) : vec3(fv < 0.5 ? 1.0 : -1.0, 0.0, 0.0);
-	return et;
+	grad = g_t;
+	hw = max(ht, 1e-6);
+	return e_t;
 }
 
 // Normale perturbata da un gradiente di rilievo (spazio locale): toglie la

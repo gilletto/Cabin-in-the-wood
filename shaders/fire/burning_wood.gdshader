@@ -102,6 +102,7 @@ void fragment() {
 	// ---- fessure radiali di stagionatura: dal bordo verso il midollo,
 	// più aperte vicino alle teste; sulla corteccia diventano crepe lungo X ----
 	float checks = 0.0;
+	float checks_core = 0.0; // fondo della fessura: l'unica parte che brilla
 	float xa = p.x - log_x0;
 	float to_end = min(xa, log_length - xa);
 	float end_open = max(exp(-max(to_end, 0.0) / 0.07), 0.2);
@@ -117,6 +118,7 @@ void fragment() {
 		float depth01 = clamp((r - r_in) / max(log_radius - r_in, 1e-3), 0.0, 1.0);
 		float w = 0.0014 * depth01 * end_open * check_amount * (0.6 + 0.6 * h.z);
 		checks = max(checks, 1.0 - smoothstep(w * 0.4, w + px * 0.7, da));
+		checks_core = max(checks_core, 1.0 - smoothstep(w * 0.12, w * 0.3 + px * 0.7, da));
 	}
 
 	// ---- quanto è carbonizzato qui (serve prima: sotto il carbone pieno
@@ -221,54 +223,75 @@ void fragment() {
 		float ring = fract(r * ring_density);
 		late_amt = smoothstep(0.6, 0.9, ring) * (1.0 - smoothstep(0.95, 1.0, ring));
 	}
-	// ---- carbone: quasi nero, con un riflesso satinato e le fibre ancora leggibili ----
-	float cf = black > 0.0 ? wc_vnoise(sp * vec3(30.0, 500.0, 500.0)) : 0.5;
-	vec3 char_col = vec3(0.032, 0.029, 0.027) * (0.7 + 0.6 * cf);
+	// ---- carbone: nero-grafite, con un riflesso satinato e le fibre ancora leggibili ----
+	float cf = black > 0.0 ? wc_vnoise(sp * vec3(30.0, 260.0, 260.0)) : 0.5;
+	vec3 char_col = vec3(0.034, 0.032, 0.031) * (0.8 + 0.4 * cf);
 	char_col *= 1.0 + 0.35 * (late_amt - 0.5) * endf;
-	float crack = 0.0;
-	float hb = 1.0;
+	float crack = 0.0;    // copertura della crepa nel pixel (0..1)
+	float prof = 0.0;     // posizione nella crepa: 0 sul bordo, 1 nel mezzo (in fondo)
+	float hb = 1.0;       // altezza del blocco (0 sul bordo, 1 sul dorso)
+	float rim = 0.0;      // spigolo del blocco
 	float cell = 0.5;
 	float edge = 1.0;     // distanza dalla crepa, in metri
-	float fis = 0.0;
 	float bid = 0.5;
 	if (crk > 0.001) {
 		vec3 g;
+		float el;
+		float et;
+		vec3 gl;
+		vec3 gt;
+		float hw;
 		float side = step(0.45, abs(facing)) + bark;
-		edge = wc_char_cracks(p, n, pith_yz, log_radius, side, endf, crk, seed, g, bid);
+		edge = wc_char_cracks(p, n, pith_yz, log_radius, side, endf, crk, seed, g, bid, el, et, gl, gt, hw);
 		cell = bid;
 		float aa = px * 0.8;
 		crack = 1.0 - smoothstep(-aa, aa, edge);
-		// fessure sottili lungo la fibra sul dorso dei blocchi (carbone profondo)
-		// (isolinee di un rumore quasi costante lungo X: righe dritte e corte)
-		float fz = wc_vnoise(sp * vec3(5.0, 230.0, 230.0) + 9.0);
-		float fw = 0.02 + px * 230.0 * 0.4;
-		fis = (1.0 - smoothstep(0.0, fw, abs(fz - 0.5))) * smoothstep(0.6, 1.0, c) * 0.5;
-		fis *= smoothstep(0.45, 0.7, wc_vnoise(sp * vec3(45.0, 60.0, 60.0)));
-		// blocchi bombati, ognuno alla sua altezza: il rilievo cresce col carbone
-		float tb = clamp(edge / 0.005, 0.0, 1.0);
-		hb = tb * tb * (3.0 - 2.0 * tb);
+		prof = clamp(-edge / hw, 0.0, 1.0);
+		// lontano la crepa è più sottile del pixel: il pixel vede la media tra
+		// fondo vivo e pareti, non solo la parete fredda
+		prof = mix(0.6, prof, clamp(hw * 2.0 / max(px, 1e-6), 0.0, 1.0));
 		float lod = 1.0 - smoothstep(0.0015, 0.004, px);
-		hgrad += 0.0012 * crk * (6.0 * tb * (1.0 - tb) / 0.005) * g * lod;
-		// superficie del blocco ruvida, non un cuscino liscio
+		// blocchi bombati: il dorso è il prodotto di due rampe (dalla crepa lungo
+		// la fibra e da quella trasversale), così gli angoli si arrotondano e sulle
+		// diagonali non ci sono pieghe; il rilievo cresce col carbone
+		const float RB = 0.005;
+		float tl = clamp(el / RB, 0.0, 1.0);
+		float tt = clamp(et / RB, 0.0, 1.0);
+		float sl = tl * tl * (3.0 - 2.0 * tl);
+		float st2 = tt * tt * (3.0 - 2.0 * tt);
+		hb = sl * st2;
+		float dsl = 6.0 * tl * (1.0 - tl) / RB;
+		float dst = 6.0 * tt * (1.0 - tt) / RB;
+		hgrad += 0.001 * crk * (dsl * st2 * gl + sl * dst * gt) * lod;
+		// ogni blocco un po' inclinato a modo suo (non tutti alla stessa quota)
+		vec3 tilt = wc_hash33(vec3(bid * 91.0, seed, 7.0)) - 0.5;
+		hgrad += 0.12 * crk * tilt * hb * lod;
+		// spigolo: solo una fascia stretta lungo la crepa, e non su tutti i blocchi
+		// né per tutta la lunghezza (altrimenti sembrano piastrelle con la fuga)
+		rim = (1.0 - smoothstep(0.0, 0.0008, min(el, et))) * (1.0 - crack);
+		rim *= smoothstep(0.35, 0.7, wc_vnoise(sp * vec3(40.0, 70.0, 70.0) + bid * 5.0));
+		// dorso del blocco: grana fine e opaca, non un cuscino liscio
 		if (fine > 0.01) {
 			vec3 mq = sp * vec3(260.0, 420.0, 420.0);
 			float m0 = wc_vnoise(mq);
-			hgrad += 0.25 * crk * fine * vec3(wc_vnoise(mq + vec3(0.6, 0.0, 0.0)) - m0,
+			hgrad += 0.2 * crk * fine * vec3(wc_vnoise(mq + vec3(0.6, 0.0, 0.0)) - m0,
 					wc_vnoise(mq + vec3(0.0, 0.6, 0.0)) - m0, wc_vnoise(mq + vec3(0.0, 0.0, 0.6)) - m0);
 		}
-		crack = max(crack * mix(1.0, 0.4, 1.0 - lod), fis * lod * 0.6);
-		fis *= lod;
-		char_col *= 0.8 + 0.4 * bid;
+		crack *= mix(1.0, 0.4, 1.0 - lod);
+		char_col *= 0.85 + 0.3 * bid;
 	}
-	vec3 crack_col = vec3(0.006, 0.005, 0.005);
+	// pareti della crepa: quasi nere (il fondo lo accende l'incandescenza)
+	vec3 crack_col = vec3(0.005, 0.0045, 0.0045);
 	char_col = mix(char_col, crack_col, crack * crk);
 	col = mix(col, char_col, black);
-	rough = mix(rough, mix(0.5, 1.0, crack), black);
-	float spec = mix(0.45, 0.35, black);
+	// il carbone ha un riflesso satinato sui dorsi; le crepe sono opache
+	rough = mix(rough, mix(0.55, 1.0, crack), black);
+	float spec = mix(0.45, 0.4, black);
 
-	// ---- incandescenza: crepe più calde dei dorsi, che "respirano" ----
-	// (l'aria che entra nelle crepe tiene vivo il carbone lì dentro; i dorsi
-	// cedono calore alla stanza e si scuriscono a chiazze che scorrono)
+	// ---- incandescenza: in fondo alle crepe la brace è viva e "respira" ----
+	// (l'aria che entra nelle crepe tiene vivo il carbone lì dentro; le pareti
+	// della crepa sono più fredde, i dorsi cedono calore alla stanza e si
+	// scuriscono a chiazze che scorrono)
 	vec3 emis = vec3(0.0);
 	if (inc > 0.003) {
 		float t_base = 450.0 + 450.0 * inc;
@@ -279,40 +302,49 @@ void fragment() {
 		float t_eff = t_base + 35.0 * breath * (0.4 + 0.6 * crk) + 110.0 * (air - 0.5) + 100.0 * pulse;
 		// appena sopra i 450 °C: nessun bagliore (il bordo resta morbido)
 		t_eff *= smoothstep(0.0, 0.06, inc);
-		float in_crack = max(max(crack * crk - fis * 0.3, 0.0), checks);
-		// i blocchi non sono tutti alla stessa temperatura; i bordi vicino alle
-		// crepe ricevono aria e calore dalla crepa e brillano di più del centro
-		float near = exp(-max(edge, 0.0) / 0.0012) * crk;
-		// in fondo alla crepa la brace è viva, le pareti sono più scure
-		float core = smoothstep(0.0, 0.0005, -edge);
-		float t_crack = t_eff + 20.0 + 90.0 * core;
-		// a carbone pieno i dorsi sono neri o rosso cupo contro le crepe vive
-		float t_top = t_eff - (150.0 + 130.0 * inc) * crk + 100.0 * (bid - 0.5) * crk + 40.0 * near
-				+ 150.0 * (air2 - 0.5) * crk;
-		emis = wc_ember_emission(t_crack) * in_crack + wc_ember_emission(t_top) * (1.0 - in_crack);
+		// lungo la crepa la brace non è uniforme: tratti vivi e tratti spenti
+		float along = wc_vnoise(sp * vec3(55.0, 75.0, 75.0) + vec3(0.0, TIME * 0.08, 0.0));
+		float t_crack = t_eff + 40.0 + 160.0 * (along - 0.45) + 120.0 * prof;
+		// la parete vicino al bordo è più fredda del fondo
+		float wall = 1.0 - smoothstep(0.3, 0.95, prof);
+		float t_in = t_crack - 320.0 * wall * wall;
+		// a carbone pieno i dorsi sono neri o rosso cupo contro le crepe vive;
+		// lo spigolo vicino alla crepa prende un po' di calore
+		// lo spigolo vicino alla crepa viva prende calore dalla crepa e brilla
+		float near = exp(-max(edge, 0.0) / 0.002) * crk;
+		float t_top = t_eff - (160.0 + 140.0 * inc) * crk + 60.0 * (bid - 0.5) * crk + 170.0 * near
+				+ 100.0 * (air2 - 0.5) * crk;
+		float in_crack = max(crack * crk, checks_core);
+		emis = wc_ember_emission(t_in) * in_crack + wc_ember_emission(t_top) * (1.0 - in_crack);
 		// il calore ammorbidisce: il carbone che brilla non ha più riflessi
 		rough = mix(rough, 1.0, smoothstep(0.2, 0.6, inc));
 	}
 
-	// ---- cenere: scaglie grigie sui dorsi, le crepe restano scure ----
-	// (la cenere la fa la brace che cova; dove la fiamma lambisce il carbone
-	// il gas la porta via: il carbone in fiamme resta nero)
+	// ---- cenere: grigia sugli spigoli dei blocchi e a scaglie sui dorsi ----
+	// (la cenere la fa la brace che cova, prima di tutto sugli spigoli, che sono
+	// i più esposti all'aria; dove la fiamma lambisce il carbone il gas la porta
+	// via: il carbone in fiamme resta nero; le crepe restano scure)
 	float ash_mask = 0.0;
-	if (ash > 0.003) {
-		float an = wc_fbm2(sp * vec3(40.0, 90.0, 90.0) + 2.0);
+	float rim_ash = rim * crk * black * (0.25 + 0.75 * smoothstep(0.0, 0.5, ash)) * (1.0 - 0.6 * inc);
+	if (ash > 0.003 || rim_ash > 0.003) {
+		float an = wc_fbm2(sp * vec3(140.0, 240.0, 240.0) + 2.0);
 		// scaglie: anche a cenere piena tra l'una e l'altra si vede il carbone
-		float flk = wc_vnoise(sp * vec3(120.0, 260.0, 260.0) + 4.0);
-		float a = ash * 0.85 + (an - 0.5) * 0.55 + (flk - 0.5) * 0.35 + 0.2 * (hb - 0.5) * crk - 0.35 * crack * crk;
+		float flk = wc_vnoise(sp * vec3(180.0, 320.0, 320.0) + 4.0);
+		// velo abbastanza uniforme sui dorsi (più spesso al centro del blocco),
+		// con poche variazioni: a pois sembrerebbe muffa
+		float a = ash * 0.9 + (an - 0.5) * 0.25 + (flk - 0.5) * 0.18 + 0.2 * (hb - 0.5) * crk - 0.5 * crack * crk;
 		ash_mask = smoothstep(0.35, 0.9, a) * smoothstep(0.0, 0.12, ash);
-		ash_mask *= 1.0 - 0.8 * fl.r;
-		// grigio cenere, non bianco: sotto 20 kW di luce il bianco brucerebbe
-		vec3 ash_col = mix(vec3(0.22, 0.215, 0.205), vec3(0.48, 0.47, 0.45), wc_vnoise(sp * 700.0) * 0.5 + an * 0.5);
+		ash_mask = max(ash_mask, smoothstep(0.1, 0.6, rim_ash * (0.6 + 0.8 * flk)) * 0.4);
+		ash_mask *= (1.0 - 0.8 * fl.r) * (1.0 - crack * crk);
+		// grigio cenere freddo, non bianco e non marrone: sotto 20 kW di luce il
+		// bianco brucerebbe e il caldo della luce basta a scaldarlo
+		vec3 ash_col = mix(vec3(0.24, 0.24, 0.245), vec3(0.50, 0.50, 0.50), wc_vnoise(sp * 700.0) * 0.5 + an * 0.5);
 		col = mix(col, ash_col, ash_mask);
 		rough = mix(rough, 1.0, ash_mask);
 		spec = mix(spec, 0.25, ash_mask);
 		// la cenere copre il bagliore ma, sottile, lo lascia trasparire rosato
 		emis *= mix(1.0, 0.06, ash_mask);
-		hgrad *= 1.0 - 0.6 * ash_mask;
+		hgrad *= 1.0 - 0.5 * ash_mask;
 	}
 
 	// ---- umido: più scuro, più lucido; linfa che bolle sulle teste ----
@@ -368,8 +400,8 @@ void fragment() {
 	SPECULAR = spec;
 	// evidenziazione quando il ciocco è sotto il cursore o in mano: un bordo
 	// caldo e discreto, che non si confonde con le braci
-	float rim = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
-	vec3 hl = vec3(1.0, 0.68, 0.36) * (rim * (0.45 * hover + 0.3 * held) + 0.025 * max(hover, held));
+	float view_rim = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
+	vec3 hl = vec3(1.0, 0.68, 0.36) * (view_rim * (0.45 * hover + 0.3 * held) + 0.025 * max(hover, held));
 	// dove la fiamma lambisce il ciocco la superficie ne è illuminata da
 	// vicinissimo (più di quanto faccia la luce del camino da lontano)
 	float lick = fl.r * (0.55 + 0.45 * wc_vnoise(sp * 30.0 + vec3(0.0, -TIME * 3.0, 0.0)));

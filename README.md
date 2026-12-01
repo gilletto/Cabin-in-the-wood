@@ -313,8 +313,6 @@ Rimandato su richiesta, da riprendere:
   sulle pagine Freesound. L'attizzatoio ancora non suona quando si attizza (va collegato in
   `fire_station.gd`); manca un suono di accensione (`camino_soffio_*.wav` verrebbe usato da solo).
   Peso: ~26 MB di WAV + 31 MB di originali (si possono convertire in OGG).
-- **Crepe del carbone**: più sottili, bagliore in fondo alla crepa, blocchi bombati, cenere sugli
-  spigoli (`shaders/fire/wood_common.gdshaderinc`, `wc_char_cracks`).
 - **Brace nei ciocchi**: manca una fase affidabile in cui il ciocco resta intero e cova; oggi il
   carbone cade nel letto di braci.
 - **Cedimento**: la prova `collapse` riesce 2 volte su 4.
