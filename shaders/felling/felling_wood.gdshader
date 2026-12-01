@@ -20,6 +20,11 @@ uniform float radius_base = 0.25;        // raggio a y = band_y0
 uniform float radius_top = 0.2;          // raggio a y = band_y1
 uniform float band_y0 = 0.3;
 uniform float band_y1 = 1.3;
+// profilo vero del tronco del modello (felling_tree.gd): raggio per angolo (u) e
+// quota (v), centro per quota; se use_profile = 0 si usa il cono radius_base/top
+uniform sampler2D prof_radius : filter_linear, repeat_enable;
+uniform sampler2D prof_center : filter_linear, repeat_disable;
+uniform float use_profile = 0.0;
 uniform float bark_thickness = 0.012;
 uniform float inner_bark = 0.005;        // corteccia interna (libro): fascia scura
 uniform float sapwood = 0.035;
@@ -69,9 +74,9 @@ void vertex() {
 	v_tree = (wood_to_tree * vec4(VERTEX, 1.0)).xyz;
 	v_tn = normalize((wood_to_tree * vec4(NORMAL, 0.0)).xyz);
 	v_wn = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
-	vec2 c = center0 + lean * v_tree.y;
-	vec2 rd = normalize(v_tree.xz - c + vec2(1e-5));
-	// tangente lungo il giro del tronco, nel sistema della mesh
+	// tangente lungo il giro del tronco attorno all'asse del modello (come la
+	// corteccia del bosco, tree_bark.gdshaderinc): stessa luce sul rilievo
+	vec2 rd = normalize(v_tree.xz + vec2(1e-5));
 	vec3 t_tree = vec3(-rd.y, 0.0, rd.x);
 	mat3 inv = mat3(inverse(wood_to_tree));
 	TANGENT = normalize(inv * t_tree);
@@ -81,9 +86,19 @@ void vertex() {
 void fragment() {
 	vec3 p = v_tree;
 	vec2 c = center0 + lean * p.y;
+	float kv = 0.5;
+	if (use_profile > 0.5) {
+		float kf = clamp((p.y - band_y0) / max(band_y1 - band_y0, 0.01), 0.0, 1.0);
+		vec2 ksz = vec2(textureSize(prof_center, 0));
+		kv = (kf * (ksz.x - 1.0) + 0.5) / ksz.x;
+		c = texture(prof_center, vec2(kv, 0.5)).rg;
+	}
 	vec2 d = p.xz - c;
 	float r = length(d);
 	float R = radius_at(p.y);
+	if (use_profile > 0.5) {
+		R = texture(prof_radius, vec2(atan(d.y, d.x) / 6.2831853 + 0.5, kv)).r;
+	}
 	float depth = R - r; // quanto dentro il tronco (0 = superficie originale)
 	vec2 rd = d / max(r, 1e-4);
 	float radial = dot(normalize(v_tn), vec3(rd.x, 0.0, rd.y));

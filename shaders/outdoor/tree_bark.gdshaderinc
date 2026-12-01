@@ -37,8 +37,18 @@ void vertex() {
 	v_local = VERTEX;
 	v_scale = length(MODEL_MATRIX[1].xyz);
 	// i rami grossi si muovono meno delle foglie: niente tremolio
-	VERTEX += wind_offset(VERTEX, origin, tree_height, phase, bend, branch * 0.6, 0.0);
+	VERTEX += wind_offset(VERTEX, origin, tree_height, phase, bend, branch * 0.6, 0.0)
+		+ shake_offset(v_local, tree_height, phase, INSTANCE_CUSTOM.w);
 	v_wn = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+	// nella parte bassa (proiezione cilindrica) la tangente gira attorno all'asse,
+	// come nella fascia SDF: il rilievo della corteccia prende la luce allo stesso modo
+	vec3 pm = v_local * v_scale;
+	float rr = length(pm.xz);
+	if (pm.y < cyl_until - cyl_fade * 0.5 && rr < 0.5) {
+		vec2 rd = pm.xz / max(rr, 1e-4);
+		TANGENT = normalize(vec3(-rd.y, 0.0, rd.x));
+		BINORMAL = vec3(0.0, 1.0, 0.0);
+	}
 }
 
 void fragment() {

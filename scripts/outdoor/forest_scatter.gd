@@ -71,7 +71,32 @@ var stats := {}
 
 
 func build(parent: Node3D, t3d: Node3D, fields: Image, q: int) -> void:
-	var t0 := Time.get_ticks_msec()
+	begin(parent, t3d, fields, q)
+	for st: Array in steps(parent):
+		(st[1] as Callable).call()
+	finish_build()
+
+
+## Costruzione a passi (per la schermata di caricamento): begin(), poi ogni passo
+## di steps() (uno per fotogramma), poi finish_build().
+var _t_build := 0
+
+
+func steps(parent: Node3D) -> Array:
+	return [["Si piantano gli alberi", _place_trees], ["Crescono i giovani alberi", _place_young],
+		["Si sistemano le rocce", _place_rocks], ["Si posano le pietre del guado", _place_ford],
+		["Felci, erba e cespugli", _place_plants], ["Ceppi e tronchi caduti", _place_deadwood],
+		["Si radunano gli alberi", _build_groups], ["Tronchi e sassi solidi", _build_bodies.bind(parent)],
+		["Scorre il torrente", _build_water.bind(parent)], ["I confini del bosco", _build_bounds.bind(parent)]]
+
+
+func finish_build() -> void:
+	stats["ms"] = Time.get_ticks_msec() - _t_build
+	print("BOSCO: %s" % [stats])
+
+
+func begin(parent: Node3D, t3d: Node3D, fields: Image, q: int) -> void:
+	_t_build = Time.get_ticks_msec()
 	root = Node3D.new()
 	root.name = "Vegetazione"
 	parent.add_child(root)
@@ -82,18 +107,6 @@ func build(parent: Node3D, t3d: Node3D, fields: Image, q: int) -> void:
 	layout = Layout.new()
 	rng.seed = Layout.SEED + 99
 	_load_tree_meta()
-	_place_trees()
-	_place_young()
-	_place_rocks()
-	_place_ford()
-	_place_plants()
-	_place_deadwood()
-	_build_groups()
-	_build_bodies(parent)
-	_build_water(parent)
-	_build_bounds(parent)
-	stats["ms"] = Time.get_ticks_msec() - t0
-	print("BOSCO: %s" % [stats])
 
 
 func near_trees() -> float:
@@ -718,13 +731,13 @@ func _make_mmi(mesh: Mesh, xfs: Array, custom: Array, shadow: bool) -> MultiMesh
 ## Gli alberi lontani: fa le foto (impostori) e mette un quadrato per albero, un
 ## gruppo per pezzo di bosco. Gli alberi veri di quel pezzo diventano "figli di
 ## visibilità" del gruppo lontano: Godot mostra gli uni o l'altro, mai insieme.
-func bake_far(host: Node) -> void:
+func bake_far(host: Node, progress := Callable()) -> void:
 	var files: Array = []
 	for it: Array in _far_items:
 		if not files.has(it[0]):
 			files.append(it[0])
 	var imp := Impostors.new()
-	await imp.bake(host, files, _tree_mesh, func(f: String) -> Dictionary: return _tree_meta.get(f, {}))
+	await imp.bake(host, files, _tree_mesh, func(f: String) -> Dictionary: return _tree_meta.get(f, {}), progress)
 	var mat := ShaderMaterial.new()
 	mat.shader = IMPOSTOR
 	mat.set_shader_parameter("atlas", imp.atlas)
@@ -831,6 +844,19 @@ func instance_custom(i: int) -> Color:
 		if mmi != null:
 			return mmi.multimesh.get_instance_custom_data(near[1])
 	return Color(0, 0, 0, 0)
+
+
+## Scuote l'albero i (preso da un albero che cade): INSTANCE_CUSTOM.w = forza.
+func set_tree_shake(i: int, amount: float) -> void:
+	var near: Array = trees[i].get("near", [])
+	if near.is_empty() or not _groups.has(near[0]):
+		return
+	var mmi: MultiMeshInstance3D = _groups[near[0]].get("mmi")
+	if mmi == null:
+		return
+	var c := mmi.multimesh.get_instance_custom_data(near[1])
+	c.a = amount
+	mmi.multimesh.set_instance_custom_data(near[1], c)
 
 
 ## Rimette l'albero i nel disegno del bosco (se lo si era staccato senza colpirlo).

@@ -75,6 +75,19 @@ var _leaves: CPUParticles3D
 var _audio: AudioStreamPlayer3D
 var _sounds := {}
 var _creak_cool := 0.0
+var _leaf_mat: StandardMaterial3D
+var _dust: CPUParticles3D
+var _forest_hooked := false
+const LEAF_COLORS := {"faggio": Color(0.82, 0.45, 0.14), "quercia": Color(0.62, 0.45, 0.17),
+	"betulla": Color(0.94, 0.78, 0.24), "abete": Color(0.22, 0.28, 0.13)}
+
+
+## Foglie un po' diverse tra loro (variazione di chiarezza).
+func _leaf_ramp() -> Gradient:
+	var g := Gradient.new()
+	g.set_color(0, Color(0.75, 0.72, 0.7))
+	g.set_color(1, Color(1.1, 1.05, 1.0))
+	return g
 
 
 func _ready() -> void:
@@ -277,6 +290,9 @@ func _release() -> void:
 # --- Animazione ------------------------------------------------------------------------
 
 func _process(delta: float) -> void:
+	if not _forest_hooked and forest != null and forest.has_signal("tree_hit"):
+		_forest_hooked = true
+		forest.connect("tree_hit", _on_tree_hit)
 	if not enabled:
 		return
 	_creak_cool = maxf(_creak_cool - delta, 0.0)
@@ -410,6 +426,7 @@ func _impact() -> void:
 		ft.creaking.connect(_on_creak.bind(ft))
 		ft.fell.connect(_on_fell.bind(ft))
 		ft.landed.connect(_on_landed.bind(ft))
+		ft.chips_at.connect(func(pt: Vector3) -> void: _burst_chips(pt, Vector3.DOWN, 0.6, ft.species))
 
 
 func _on_hit_done(_info: Dictionary, _ft: FellingTree) -> void:
@@ -424,18 +441,63 @@ func _on_creak(level: float, ft: FellingTree) -> void:
 
 
 func _on_fell(report: Dictionary, ft: FellingTree) -> void:
-	_play("albero_scricchiolio", ft.global_position + Vector3.UP * 1.2, 2.0)
-	_play("albero_caduta", ft.global_position + Vector3.UP * 4.0, 2.0)
+	# la cerniera che si strappa, poi il fruscio della chioma che scende
+	_play("albero_scricchiolio", ft.global_position + Vector3.UP * 1.2, 4.0)
+	_play("foglie_fruscio", ft.global_position + Vector3.UP * ft.tree_height * 0.6, 0.0, 30.0)
 	message.emit("Cade!")
 	report_ready.emit(report)
 
 
+## Lo schianto: tonfo profondo, rami che si spezzano, foglie e polvere; la visuale
+## trema tanto più quanto si è vicini.
 func _on_landed(strength: float, ft: FellingTree) -> void:
-	var top: Vector3 = ft.global_position + ft.get_node("Fusto").global_transform.basis.y * ft.tree_height * 0.6 if ft.has_node("Fusto") else ft.global_position
-	_play("albero_tonfo", top, 4.0)
-	shake.emit(0.6 + strength * 0.8)
-	_leaves.global_position = top + Vector3.UP * 2.0
+	var at := ft.impact_point
+	var dist := _cam.global_position.distance_to(at)
+	var near_k := clampf(1.3 - dist / 30.0, 0.35, 1.3)
+	_play("albero_tonfo", at, 8.0, 40.0)
+	_play("albero_scricchiolio", at, 6.0, 40.0)
+	_play("albero_caduta", at, 2.0, 40.0)
+	_play("foglie_fruscio", at, 4.0, 30.0)
+	_flat_thump(near_k * strength)
+	shake.emit((0.8 + strength * 0.9) * near_k)
+	var cols: Array = FellingTree.WOOD_COLORS.get(ft.species, FellingTree.WOOD_COLORS["faggio"])
+	_leaf_mat.albedo_color = LEAF_COLORS.get(ft.species, Color(0.82, 0.45, 0.14))
+	_leaves.emission_sphere_radius = ft.crown_radius * 0.6
+	_leaves.global_position = at + Vector3.UP * 1.5
+	_leaves.amount = 220
 	_leaves.restart()
+	_dust.global_position = at
+	_dust.restart()
+	_burst_chips(at, Vector3.DOWN, 1.0, ft.species)
+	if cols.is_empty():
+		return
+
+
+## Un albero preso in pieno dal fusto che cade: schiocco dei rami e foglie.
+func _on_tree_hit(point: Vector3, strength: float) -> void:
+	_play("albero_scricchiolio", point, -2.0 + strength * 4.0, 30.0)
+	_play("foglie_fruscio", point, -2.0, 25.0)
+	var l := _leaves.duplicate() as CPUParticles3D
+	add_child(l)
+	l.global_position = point
+	l.amount = int(60 * strength) + 20
+	l.emitting = true
+	l.finished.connect(l.queue_free)
+
+
+## Il tonfo "nel petto": una parte non posizionale, così l'impatto si sente anche
+## se il punto è lontano o coperto (volume in base alla distanza).
+func _flat_thump(k: float) -> void:
+	if not _sounds.has("albero_tonfo"):
+		return
+	var list: Array = _sounds["albero_tonfo"]
+	var pl := AudioStreamPlayer.new()
+	pl.stream = list[randi() % list.size()]
+	pl.volume_db = linear_to_db(clampf(k, 0.05, 1.3)) - 2.0
+	pl.pitch_scale = 0.85
+	add_child(pl)
+	pl.play()
+	pl.finished.connect(pl.queue_free)
 
 
 # --- Effetti --------------------------------------------------------------------------
@@ -504,6 +566,7 @@ func _make_particles() -> void:
 	var lm := QuadMesh.new()
 	lm.size = Vector2(0.06, 0.05)
 	var lmat := StandardMaterial3D.new()
+	_leaf_mat = lmat
 	lmat.albedo_color = Color(0.82, 0.45, 0.14)
 	lmat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	lm.material = lmat
@@ -518,7 +581,41 @@ func _make_particles() -> void:
 	_leaves.angular_velocity_min = -200.0
 	_leaves.angular_velocity_max = 200.0
 	_leaves.color = Color(1, 1, 1)
+	_leaves.color_initial_ramp = _leaf_ramp()
 	add_child(_leaves)
+	# polvere e briciole di foglie secche sollevate dall'urto
+	_dust = CPUParticles3D.new()
+	_dust.top_level = true
+	_dust.emitting = false
+	_dust.one_shot = true
+	_dust.amount = 40
+	_dust.lifetime = 2.6
+	_dust.explosiveness = 0.9
+	_dust.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	_dust.emission_sphere_radius = 2.5
+	var dm := QuadMesh.new()
+	dm.size = Vector2(0.9, 0.9)
+	var dmat := StandardMaterial3D.new()
+	dmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	dmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	dmat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	dmat.vertex_color_use_as_albedo = true
+	dm.material = dmat
+	_dust.mesh = dm
+	_dust.direction = Vector3.UP
+	_dust.spread = 70.0
+	_dust.initial_velocity_min = 0.4
+	_dust.initial_velocity_max = 1.6
+	_dust.gravity = Vector3(0.0, 0.15, 0.0)
+	_dust.damping_min = 0.8
+	_dust.damping_max = 1.6
+	_dust.scale_amount_min = 0.8
+	_dust.scale_amount_max = 2.2
+	var g := Gradient.new()
+	g.set_color(0, Color(0.42, 0.33, 0.24, 0.35))
+	g.set_color(1, Color(0.42, 0.33, 0.24, 0.0))
+	_dust.color_ramp = g
+	add_child(_dust)
 
 
 func _burst_chips(point: Vector3, swing: Vector3, pw: float, sp: String) -> void:
@@ -554,7 +651,7 @@ func _load_sounds() -> void:
 	add_child(_audio)
 
 
-func _play(key: String, at: Vector3, db: float) -> void:
+func _play(key: String, at: Vector3, db: float, unit := 8.0) -> void:
 	if _audio == null or not _sounds.has(key):
 		return
 	var list: Array = _sounds[key]
@@ -564,7 +661,7 @@ func _play(key: String, at: Vector3, db: float) -> void:
 	p.stream = list[randi() % list.size()]
 	p.volume_db = db
 	p.pitch_scale = randf_range(0.94, 1.06)
-	p.unit_size = 8.0
+	p.unit_size = unit
 	p.top_level = true
 	add_child(p)
 	p.global_position = at

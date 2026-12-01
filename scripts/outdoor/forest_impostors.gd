@@ -14,7 +14,7 @@ var grid := Vector2(COLS, 1)
 
 
 ## files: i modelli usati; mesh_of: Callable(file) -> Mesh già con i materiali del bosco.
-func bake(host: Node, files: Array, mesh_of: Callable, meta_of: Callable) -> void:
+func bake(host: Node, files: Array, mesh_of: Callable, meta_of: Callable, progress := Callable()) -> void:
 	var rows := ceili(float(files.size()) / COLS)
 	grid = Vector2(COLS, rows)
 	var img := Image.create(COLS * CELL, rows * CELL, false, Image.FORMAT_RGBA8)
@@ -66,6 +66,8 @@ func bake(host: Node, files: Array, mesh_of: Callable, meta_of: Callable) -> voi
 		var cy := (i / COLS) * CELL
 		img.blit_rect(shot, Rect2i(0, 0, CELL, CELL), Vector2i(cx, cy))
 		cells[file] = {"index": i, "size": side}
+		if progress.is_valid():
+			progress.call(i + 1, files.size())
 	vp.queue_free()
 	img.generate_mipmaps()
 	atlas = ImageTexture.create_from_image(img)

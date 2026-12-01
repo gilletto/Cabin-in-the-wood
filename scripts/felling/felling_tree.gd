@@ -50,6 +50,11 @@ signal hit_done(info: Dictionary)
 signal creaking(level: float)
 signal fell(report: Dictionary)
 signal landed(strength: float)
+## Un pezzo di legno rimasto senza appoggio è saltato via (per i trucioli).
+signal chips_at(world_point: Vector3)
+## Il fusto ha toccato terra: dove (mondo), che direzione, quanto è lungo e largo
+## (per scuotere gli alberi presi in pieno).
+signal swept(base: Vector3, dir: Vector3, length: float, width: float)
 ## Il legno SDF si vede: il bosco può togliere la sua istanza (scambio invisibile).
 signal shown
 ## Il legno SDF è pronto (preparato in sottofondo), ma non ancora mostrato.
@@ -96,6 +101,11 @@ var _theta_land := 1.5
 var _lever := 6.0
 var _inertia := 60.0
 var _bounced := false
+var _impacts := 0
+var _roll := 0.0
+var _roll_goal := 0.0
+var impact_point := Vector3.ZERO ## dove la chioma ha toccato terra (mondo)
+var _bark_mat: StandardMaterial3D
 var _rest_t := 0.0
 
 
@@ -203,39 +213,70 @@ var _mesh_queue: Array = []
 const MESHES_PER_FRAME := 6
 
 
-## Raggio e asse del tronco misurati sulla mesh: si tagliano i triangoli della
-## corteccia con due piani orizzontali (y = 0,3 m e y = Y1) e si misura il
-## cerchio che ne esce (centro = media dei punti, raggio = distanza media). Vale
-## qualunque sia la forma del tronco (anelli storti, tronco inclinato); i pezzi
-## di ramo che toccano il piano (abeti) si scartano perché troppo lontani.
-## Così la fascia SDF combacia con il modello alla quota Y1.
+## Forma del tronco presa dal modello: lo si taglia con PROF_K piani orizzontali
+## fra Y0 e Y1 e per ogni sezione si registra, angolo per angolo (PROF_B settori),
+## la distanza del contorno dal centro: il poligono vero del modello (EZ-Tree ha
+## una decina di lati), non un cerchio. Fra due sezioni si interpola. Così la fascia
+## SDF combacia col modello anche agli spigoli; lo shader riceve lo stesso profilo
+## (texture) per capire dove sta la corteccia esterna.
+## I pezzi di ramo che toccano un piano (abeti) si scartano perché troppo lontani.
+const PROF_K := 12
+const PROF_B := 96
+var _prof_r := PackedFloat32Array() ## PROF_K * PROF_B raggi (metri)
+var _prof_c := PackedVector2Array() ## PROF_K centri (metri)
+
+
 func _measure_trunk(verts: PackedVector3Array, idx: PackedInt32Array) -> void:
-	var a: Variant = _slice_circle(verts, idx, Y0 / _scale)
-	var b: Variant = _slice_circle(verts, idx, Y1 / _scale)
-	if a == null or b == null:
-		radius_base = 0.25 * _scale
-		radius_top = 0.2 * _scale
-		return
-	var ca: Vector2 = (a as Array)[0] * _scale
-	var cb: Vector2 = (b as Array)[0] * _scale
-	var ra := float((a as Array)[1]) * _scale
-	var rb := float((b as Array)[1]) * _scale
-	radius_base = ra
-	radius_top = rb
-	lean = (cb - ca) / (Y1 - Y0)
-	center0 = ca - lean * Y0
+	_prof_r = PackedFloat32Array()
+	_prof_r.resize(PROF_K * PROF_B)
+	_prof_c = PackedVector2Array()
+	_prof_c.resize(PROF_K)
+	var ok := 0
+	for k in PROF_K:
+		var y := Y0 + (Y1 - Y0) * k / float(PROF_K - 1)
+		var sl: Variant = _slice_profile(verts, idx, y / _scale)
+		if sl == null:
+			continue
+		ok += 1
+		_prof_c[k] = (sl as Array)[0] * _scale
+		var rr: PackedFloat32Array = (sl as Array)[1]
+		for bi in PROF_B:
+			_prof_r[k * PROF_B + bi] = rr[bi] * _scale
+	if ok < PROF_K:
+		# una sezione non riuscita: si copia la vicina (o un cilindro, se mancano tutte)
+		for k in PROF_K:
+			if _prof_r[k * PROF_B] > 0.0:
+				continue
+			var src := -1
+			for d in range(1, PROF_K):
+				if k - d >= 0 and _prof_r[(k - d) * PROF_B] > 0.0:
+					src = k - d
+					break
+				if k + d < PROF_K and _prof_r[(k + d) * PROF_B] > 0.0:
+					src = k + d
+					break
+			for bi in PROF_B:
+				_prof_r[k * PROF_B + bi] = _prof_r[src * PROF_B + bi] if src >= 0 else 0.22 * _scale
+			_prof_c[k] = _prof_c[src] if src >= 0 else Vector2.ZERO
+	var r0 := 0.0
+	var r1 := 0.0
+	for bi in PROF_B:
+		r0 += _prof_r[bi]
+		r1 += _prof_r[(PROF_K - 1) * PROF_B + bi]
+	radius_base = r0 / PROF_B
+	radius_top = r1 / PROF_B
+	lean = (_prof_c[PROF_K - 1] - _prof_c[0]) / (Y1 - Y0)
+	center0 = _prof_c[0] - lean * Y0
 
 
-## Cerchio (centro, raggio) dove il piano y = yl taglia i triangoli vicini all'asse.
-func _slice_circle(verts: PackedVector3Array, idx: PackedInt32Array, yl: float) -> Variant:
+## Una sezione del modello a quota yl (unità del modello): [centro, raggi per settore].
+func _slice_profile(verts: PackedVector3Array, idx: PackedInt32Array, yl: float) -> Variant:
 	var pts: Array[Vector2] = []
 	for k in range(0, idx.size(), 3):
 		var p0 := verts[idx[k]]
 		var p1 := verts[idx[k + 1]]
 		var p2 := verts[idx[k + 2]]
-		var lo := minf(p0.y, minf(p1.y, p2.y))
-		var hi := maxf(p0.y, maxf(p1.y, p2.y))
-		if lo > yl or hi < yl:
+		if minf(p0.y, minf(p1.y, p2.y)) > yl or maxf(p0.y, maxf(p1.y, p2.y)) < yl:
 			continue
 		if Vector2(p0.x, p0.z).length() > 0.9:
 			continue
@@ -243,38 +284,75 @@ func _slice_circle(verts: PackedVector3Array, idx: PackedInt32Array, yl: float) 
 			var u: Vector3 = e[0]
 			var v: Vector3 = e[1]
 			if (u.y - yl) * (v.y - yl) <= 0.0 and absf(u.y - v.y) > 1e-6:
-				var t := (yl - u.y) / (v.y - u.y)
-				var q := u.lerp(v, t)
+				var q := u.lerp(v, (yl - u.y) / (v.y - u.y))
 				pts.append(Vector2(q.x, q.z))
 	if pts.size() < 6:
 		return null
-	# due passate: la seconda senza i punti troppo lontani (rami)
+	# centro senza i punti lontani (rami), poi i punti ordinati per angolo
 	var c := Vector2.ZERO
-	for p in pts:
-		c += p
+	for q in pts:
+		c += q
 	c /= pts.size()
 	var ds: Array[float] = []
-	for p in pts:
-		ds.append(p.distance_to(c))
+	for q in pts:
+		ds.append(q.distance_to(c))
 	ds.sort()
-	var med := ds[ds.size() / 2]
+	var lim := ds[ds.size() / 2] * 1.35
+	var keep: Array = []
 	var c2 := Vector2.ZERO
-	var n := 0
-	for p in pts:
-		if p.distance_to(c) <= med * 1.35:
-			c2 += p
-			n += 1
-	if n < 6:
+	for q in pts:
+		if q.distance_to(c) <= lim:
+			keep.append(q)
+			c2 += q
+	if keep.size() < 6:
 		return null
-	c2 /= n
-	var r := 0.0
-	var m := 0
-	for p in pts:
-		var d := p.distance_to(c2)
-		if d <= med * 1.35:
-			r += d
-			m += 1
-	return [c2, r / maxf(m, 1)]
+	c2 /= keep.size()
+	var ang: Array = []
+	for q: Vector2 in keep:
+		ang.append([atan2(q.y - c2.y, q.x - c2.x), q])
+	ang.sort_custom(func(x: Array, y: Array) -> bool: return x[0] < y[0])
+	var n := ang.size()
+	var rr := PackedFloat32Array()
+	rr.resize(PROF_B)
+	var j := 0
+	for bi in PROF_B:
+		var th := -PI + TAU * (bi + 0.5) / PROF_B
+		while j < n and float(ang[j][0]) < th:
+			j += 1
+		var pa: Vector2 = ang[(j - 1 + n) % n][1]
+		var pb: Vector2 = ang[j % n][1]
+		# raggio = dove il raggio dal centro taglia il lato pa-pb del poligono
+		var dir := Vector2(cos(th), sin(th))
+		var e := pb - pa
+		var den := dir.x * e.y - dir.y * e.x
+		var r := 0.0
+		if absf(den) > 1e-9:
+			var w := pa - c2
+			r = (w.x * e.y - w.y * e.x) / den
+		if r <= 0.0 or r > lim * 1.5:
+			r = ((pa - c2).length() + (pb - c2).length()) * 0.5
+		rr[bi] = r
+	return [c2, rr]
+
+
+## Centro e raggio del profilo a quota y (sistema dell'albero) e angolo th.
+func _prof_center(y: float) -> Vector2:
+	var f := clampf((y - Y0) / (Y1 - Y0), 0.0, 1.0) * (PROF_K - 1)
+	var k0 := mini(int(f), PROF_K - 2)
+	return _prof_c[k0].lerp(_prof_c[k0 + 1], f - k0)
+
+
+func _prof_radius(y: float, th: float) -> float:
+	var f := clampf((y - Y0) / (Y1 - Y0), 0.0, 1.0) * (PROF_K - 1)
+	var k0 := mini(int(f), PROF_K - 2)
+	var t := f - k0
+	var fb := (th + PI) / TAU * PROF_B - 0.5
+	var b0 := posmod(int(floor(fb)), PROF_B)
+	var b1 := (b0 + 1) % PROF_B
+	var tb: float = fb - floor(fb)
+	var ra := lerpf(_prof_r[k0 * PROF_B + b0], _prof_r[k0 * PROF_B + b1], tb)
+	var rb := lerpf(_prof_r[(k0 + 1) * PROF_B + b0], _prof_r[(k0 + 1) * PROF_B + b1], tb)
+	return lerpf(ra, rb, t)
 
 
 ## Punto dell'asse del tronco (midollo) alla quota y del sistema dell'albero, nel mondo.
@@ -291,10 +369,14 @@ func _radius_at(y: float) -> float:
 	return lerpf(radius_base, radius_top, clampf((y - Y0) / (Y1 - Y0), -0.6, 1.6))
 
 
-## Distanza firmata dal tronco intatto (negativa dentro).
+## Distanza firmata dal tronco intatto (negativa dentro): il profilo del modello.
 func _trunk_sdf(p: Vector3) -> float:
-	var c := center0 + lean * p.y
-	return Vector2(p.x - c.x, p.z - c.y).length() - _radius_at(p.y)
+	if _prof_r.is_empty():
+		var c0 := center0 + lean * p.y
+		return Vector2(p.x - c0.x, p.z - c0.y).length() - _radius_at(p.y)
+	var c := _prof_center(p.y)
+	var d := Vector2(p.x - c.x, p.z - c.y)
+	return d.length() - _prof_radius(p.y, atan2(d.y, d.x))
 
 
 func _make_wood_material(bark_src: ShaderMaterial) -> ShaderMaterial:
@@ -345,13 +427,12 @@ func _build_grid() -> void:
 		var pz := _origin.z + z * VOXEL
 		for y in _ny:
 			var py := _origin.y + y * VOXEL
-			var c := center0 + lean * py
-			var r := _radius_at(py)
+			var c := _prof_center(py)
 			for x in _nx:
 				var px := _origin.x + x * VOXEL
 				var dx := px - c.x
 				var dz := pz - c.y
-				g[k] = sqrt(dx * dx + dz * dz) - r
+				g[k] = sqrt(dx * dx + dz * dz) - _prof_radius(py, atan2(dz, dx))
 				k += 1
 	_sdf = g
 	var all: Array[Vector3i] = []
@@ -422,6 +503,16 @@ func _on_prepared() -> void:
 	# misure del tronco arrivate dal thread: anche lo shader le usa
 	for pname: String in ["lean", "center0", "radius_base", "radius_top"]:
 		_wood_mat.set_shader_parameter(pname, get(pname))
+	if not _prof_r.is_empty():
+		var ri := Image.create_from_data(PROF_B, PROF_K, false, Image.FORMAT_RF, _prof_r.to_byte_array())
+		var cdata := PackedFloat32Array()
+		for c in _prof_c:
+			cdata.append(c.x)
+			cdata.append(c.y)
+		var ci := Image.create_from_data(PROF_K, 1, false, Image.FORMAT_RGF, cdata.to_byte_array())
+		_wood_mat.set_shader_parameter("prof_radius", ImageTexture.create_from_image(ri))
+		_wood_mat.set_shader_parameter("prof_center", ImageTexture.create_from_image(ci))
+		_wood_mat.set_shader_parameter("use_profile", 1.0)
 	state = "in_piedi"
 	prepared.emit()
 	if _want_reveal:
@@ -863,6 +954,10 @@ func _split_job(split_y: float, held_pts: Array, hinge3: Vector3) -> void:
 					stump[k] = maxf(stump[k], VOXEL * 0.5)
 				else:
 					stem[k] = maxf(stem[k], VOXEL * 0.5)
+	# solo il legno collegato: il ceppo dal fondo, il fusto dalla cima; le schegge
+	# rimaste senza appoggio diventano trucioli che cadono
+	var loose := _keep_connected(stump, false)
+	loose.append_array(_keep_connected(stem, true))
 	var all: Array[Vector3i] = []
 	for cz in range(0, _nz - 1, CHUNK):
 		for cy in range(0, _ny - 1, CHUNK):
@@ -870,10 +965,56 @@ func _split_job(split_y: float, held_pts: Array, hinge3: Vector3) -> void:
 				all.append(Vector3i(cx, cy, cz))
 	var m_stem := _mesh_chunks(stem, all)
 	var m_stump := _mesh_chunks(stump, all)
-	_split_done.call_deferred(m_stem, m_stump, hinge3)
+	_split_done.call_deferred(m_stem, m_stump, hinge3, loose)
 
 
-func _split_done(m_stem: Dictionary, m_stump: Dictionary, hinge3: Vector3) -> void:
+## Tiene solo il legno collegato al fondo (ceppo) o alla cima (fusto) della griglia,
+## seguendo i voxel pieni vicini (6 direzioni). Il resto si toglie; restituisce
+## qualche punto dei pezzi tolti (per i trucioli).
+func _keep_connected(g: PackedFloat32Array, from_top: bool) -> PackedVector3Array:
+	var n := _nx * _ny * _nz
+	var layer := _nx * _ny
+	var seen := PackedByteArray()
+	seen.resize(n)
+	var q := PackedInt32Array()
+	q.resize(n)
+	var head := 0
+	var tail := 0
+	var ys := _ny - 1 if from_top else 0
+	for z in _nz:
+		for x in _nx:
+			var k := x + ys * _nx + z * layer
+			if g[k] < 0.0:
+				seen[k] = 1
+				q[tail] = k
+				tail += 1
+	while head < tail:
+		var k := q[head]
+		head += 1
+		var x := k % _nx
+		var y := (k / _nx) % _ny
+		var z := k / layer
+		for nb: int in [k - 1 if x > 0 else -1, k + 1 if x < _nx - 1 else -1,
+				k - _nx if y > 0 else -1, k + _nx if y < _ny - 1 else -1,
+				k - layer if z > 0 else -1, k + layer if z < _nz - 1 else -1]:
+			if nb >= 0 and seen[nb] == 0 and g[nb] < 0.0:
+				seen[nb] = 1
+				q[tail] = nb
+				tail += 1
+	var loose := PackedVector3Array()
+	var cnt := 0
+	for k in n:
+		if g[k] < 0.0 and seen[k] == 0:
+			g[k] = VOXEL * 0.5
+			cnt += 1
+			if cnt % 60 == 1 and loose.size() < 12:
+				loose.append(_origin + Vector3(k % _nx, (k / _nx) % _ny, k / layer) * VOXEL)
+	return loose
+
+
+func _split_done(m_stem: Dictionary, m_stump: Dictionary, hinge3: Vector3, loose: PackedVector3Array) -> void:
+	for lp in loose:
+		chips_at.emit(global_transform * lp)
 	for c: Vector3i in _chunks:
 		(_chunks[c] as Node).queue_free()
 	_chunks.clear()
@@ -971,7 +1112,7 @@ func _process(delta: float) -> void:
 	if _stem == null:
 		return
 	if state == "cade":
-		var g := 9.81
+		var g := 9.81 * 1.3 # la chioma pesa in alto: cade più deciso del bastone ideale
 		var acc := g * _lever * sin(_theta) / _inertia
 		# la cerniera frena un po' all'inizio (si piega, non si spezza subito)
 		var hinge_brake := 0.6 * exp(-_theta * 6.0)
@@ -979,17 +1120,82 @@ func _process(delta: float) -> void:
 		_theta += _omega * delta
 		if _theta >= _theta_land:
 			_theta = _theta_land
-			if not _bounced:
-				_bounced = true
-				landed.emit(clampf(_omega / 1.5, 0.3, 1.0))
+			_impacts += 1
+			if _impacts == 1:
+				_on_first_impact(_omega)
+				_omega = -_omega * 0.26 # rimbalza sui rami
+			elif _impacts == 2 and absf(_omega) > 0.05:
 				_omega = -_omega * 0.12
 			else:
 				_omega = 0.0
 				state = "a_terra"
 				_settle()
-		_stem.basis = Basis(_fall_axis, _theta)
+		# la chioma che si schiaccia fa ruotare un po' il fusto attorno al suo asse
+		_roll = lerpf(_roll, _roll_goal, 1.0 - exp(-delta * 5.0))
+		_stem.basis = Basis(_fall_axis, _theta) * Basis(Vector3.UP, _roll)
 	elif state == "a_terra":
-		set_process(false)
+		_roll = lerpf(_roll, _roll_goal, 1.0 - exp(-delta * 5.0))
+		_stem.basis = Basis(_fall_axis, _theta) * Basis(Vector3.UP, _roll)
+		if absf(_roll - _roll_goal) < 0.001:
+			set_process(false)
+
+
+## Il primo colpo a terra: forza, punto d'impatto, rami spezzati, alberi presi in pieno.
+func _on_first_impact(omega: float) -> void:
+	var hinge := _stem.position
+	var b := Basis(_fall_axis, _theta)
+	var cy := (crown_base + tree_height) * 0.5 - hinge.y
+	impact_point = global_transform * (hinge + b * Vector3(0.0, cy, 0.0))
+	_roll_goal = randf_range(-0.12, 0.12)
+	var strength := clampf(omega / 1.2, 0.5, 1.4)
+	landed.emit(strength)
+	var base := global_transform * hinge
+	var top := global_transform * (hinge + b * Vector3(0.0, tree_height - hinge.y, 0.0))
+	var dir := top - base
+	swept.emit(base, dir.normalized(), dir.length(), crown_radius)
+	_spawn_branches(impact_point, int(clampf(crown_radius * 1.6, 5.0, 12.0)), strength)
+
+
+## Rami spezzati dall'urto: bastoni con la fisica, che saltano via dalla chioma e
+## restano a terra (un giorno: legna da raccogliere).
+func _spawn_branches(at: Vector3, n: int, strength: float) -> void:
+	if _bark_mat == null:
+		_bark_mat = StandardMaterial3D.new()
+		_bark_mat.albedo_texture = _wood_mat.get_shader_parameter("bark_albedo")
+		_bark_mat.normal_enabled = _wood_mat.get_shader_parameter("bark_normal") != null
+		_bark_mat.normal_texture = _wood_mat.get_shader_parameter("bark_normal")
+		_bark_mat.uv1_scale = Vector3(0.3, 2.0, 1.0)
+		_bark_mat.roughness = 0.9
+	var parent := get_parent()
+	for i in n:
+		var rb := RigidBody3D.new()
+		rb.collision_layer = 4
+		rb.collision_mask = 1
+		var r := randf_range(0.02, 0.055)
+		var length := randf_range(0.35, 1.3)
+		rb.mass = clampf(r * r * length * 2000.0, 0.5, 8.0)
+		var mi := MeshInstance3D.new()
+		var cm := CylinderMesh.new()
+		cm.top_radius = r * 0.7
+		cm.bottom_radius = r
+		cm.height = length
+		cm.radial_segments = 6
+		cm.rings = 1
+		mi.mesh = cm
+		mi.material_override = _bark_mat
+		rb.add_child(mi)
+		var cs := CollisionShape3D.new()
+		var cap := CapsuleShape3D.new()
+		cap.radius = r
+		cap.height = maxf(length, r * 2.0 + 0.01)
+		cs.shape = cap
+		rb.add_child(cs)
+		parent.add_child(rb)
+		var off := Vector3(randf_range(-1.0, 1.0), randf_range(0.2, 1.2), randf_range(-1.0, 1.0)) * crown_radius * 0.5
+		rb.global_position = at + off
+		rb.rotation = Vector3(randf() * TAU, randf() * TAU, randf() * TAU)
+		rb.linear_velocity = (Vector3(randf_range(-1.0, 1.0), randf_range(0.6, 1.6), randf_range(-1.0, 1.0))).normalized() * randf_range(1.5, 4.5) * strength
+		rb.angular_velocity = Vector3(randf_range(-8, 8), randf_range(-8, 8), randf_range(-8, 8))
 
 
 ## Il fusto a terra: collisione semplice (capsula lungo il tronco).

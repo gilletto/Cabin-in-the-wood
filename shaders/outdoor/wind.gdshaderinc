@@ -30,3 +30,14 @@ vec3 wind_offset(vec3 v, vec3 world_origin, float height, float phase, float ben
 	}
 	return off;
 }
+
+// Un albero scosso (preso da un albero che cade): INSTANCE_CUSTOM.w da 1 a 0 in
+// pochi secondi; oscillazione forte in alto che si spegne.
+vec3 shake_offset(vec3 v, float height, float phase, float shake) {
+	if (shake <= 0.0) {
+		return vec3(0.0);
+	}
+	float hn = clamp(v.y / max(height, 0.1), 0.0, 1.2);
+	float a = shake * hn * hn * 0.9;
+	return vec3(sin(TIME * 7.0 + phase) * a, sin(TIME * 11.0 + phase) * a * 0.2, cos(TIME * 6.1 + phase) * a);
+}

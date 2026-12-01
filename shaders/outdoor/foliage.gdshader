@@ -52,6 +52,7 @@ void vertex() {
 	float r = length((v - crown_center) * vec3(1.0, 1.4, 1.0)) / max(tree_height * 0.4, 1.0);
 	v_ao = clamp(0.55 + 0.6 * r, 0.55, 1.0);
 	VERTEX += wind_offset(v, origin, tree_height, phase, bend, branch, flutter);
+	VERTEX += shake_offset(v, tree_height, phase, INSTANCE_CUSTOM.w);
 	v_var = rnd;
 	v_zone = hash13(floor(v * 0.45) + vec3(rnd * 37.0));
 }

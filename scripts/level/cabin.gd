@@ -17,6 +17,7 @@ const FIREPLACE_SCENE := "res://scenes/fireplace.tscn"
 const FOREST_SCENE := "res://scenes/bosco.tscn"
 const OutdoorLight := preload("res://scripts/outdoor/outdoor_light.gd")
 const AxeScript := preload("res://scripts/felling/axe.gd")
+const LoadingScreen := preload("res://scripts/ui/loading_screen.gd")
 const FellingTreeScript := preload("res://scripts/felling/felling_tree.gd")
 const WOOD_SHADER := preload("res://shaders/felling/felling_wood.gdshader")
 ## Il ceppo da spacco con l'ascia piantata, accanto alla porta (fuori).
@@ -762,28 +763,31 @@ func _interact() -> void:
 		_update_hints()
 
 
-## Avvio normale: schermo nero con "Preparazione del bosco… n/m" finché il bosco
-## non ha preparato gli alberi vicini alla casetta, poi la dissolvenza.
+## Avvio normale: la schermata di caricamento (barra, fase, frasi d'attesa) finché
+## il bosco non è pronto, poi la dissolvenza.
 func _start_after_loading() -> void:
 	if forest == null or not forest.has_signal("loaded") or bool(forest.get("loading_done")):
 		hud.fade_to(0.0, 1.4)
 		return
-	var layer := CanvasLayer.new()
-	layer.layer = 100
-	add_child(layer)
-	var label := Label.new()
-	label.set_anchors_preset(Control.PRESET_FULL_RECT)
-	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	label.add_theme_font_size_override("font_size", 22)
-	label.add_theme_color_override("font_color", Color(0.92, 0.86, 0.76))
-	label.text = "Preparazione del bosco…"
-	layer.add_child(label)
-	forest.connect("loading_progress", func(done: int, total: int) -> void:
-		label.text = "Preparazione del bosco…  %d / %d" % [done, total])
+	var screen: CanvasLayer = LoadingScreen.new()
+	add_child(screen)
+	forest.connect("loading_step", func(f: float, phase: String) -> void:
+		if is_instance_valid(screen):
+			screen.call("set_progress", f, phase))
+	if _shots_dir != "":
+		# per controllare la schermata: una foto a metà caricamento
+		get_tree().create_timer(2.5).timeout.connect(func() -> void: _shot("caricamento"))
 	await forest.loaded
-	layer.queue_free()
-	hud.fade_to(0.0, 1.4)
+	screen.call("finish", 0.8)
+	hud.set_fade(0.0)
+
+
+## Nei test: aspetta che il bosco sia pronto (o qualche secondo se non c'è).
+func _forest_ready() -> void:
+	if forest != null and forest.has_signal("loaded") and not bool(forest.get("loading_done")):
+		await forest.loaded
+	else:
+		await _wait(1.0)
 
 
 ## L'ascia si vede e funziona solo camminando (non al banco, al camino, seduti).
@@ -1426,7 +1430,7 @@ func _bosco_test() -> void:
 	hud.set_fade(0.0)
 	hud.visible = false
 	_door_open = true
-	await _wait(5.0)
+	await _forest_ready()
 	var views := [
 		["01_dentro_verso_porta", Vector3(1.2, 1.6, 2.4), Vector3(2.6, 1.2, 8.0)],
 		["02_soglia_verso_sud", Vector3(2.5, 1.45, 7.4), Vector3(8.0, 0.6, 24.0)],
@@ -1484,7 +1488,7 @@ func _abbatti_test() -> void:
 	print("ABBATTI: inizio (specie cercata: %s)" % want)
 	hud.set_fade(0.0)
 	player.mouse_sensitivity = 0.0
-	await _wait(5.0) # bosco, impostori
+	await _forest_ready()
 	var sc: Variant = forest.get("scatter")
 	if sc == null:
 		print("ABBATTI: niente bosco")
@@ -1624,7 +1628,7 @@ var TEST_TILT := 0.0
 func _ascia_test() -> void:
 	hud.set_fade(0.0)
 	player.mouse_sensitivity = 0.0
-	await _wait(5.0)
+	await _forest_ready()
 	var sc: Variant = forest.get("scatter")
 	var trees: Array = sc.get("trees")
 	var best := -1
@@ -1677,7 +1681,7 @@ const STRIKE_WAIT := 0.2
 func _prepara_test() -> void:
 	hud.set_fade(0.0)
 	player.mouse_sensitivity = 0.0
-	await _wait(5.0)
+	await _forest_ready()
 	var spot := Vector3(-58.0, 0.0, 62.0)
 	spot.y = _ground_y(spot.x, spot.z)
 	player.place(spot, 0.0)

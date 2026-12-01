@@ -10,6 +10,8 @@ const FIELDS := "res://scenes/bosco/campi.res"
 ## Caricamento: alberi vicini alla casetta preparati per l'ascia (fatti, totale).
 signal loading_progress(done: int, total: int)
 signal loaded
+## Avanzamento complessivo del caricamento (0..1) e la fase in corso.
+signal loading_step(fraction: float, phase: String)
 
 var quality := 1
 var loading_done := false
@@ -29,11 +31,21 @@ func _ready() -> void:
 		return
 	var q: Variant = get_parent().get("quality") if get_parent() != null else null
 	quality = int(q) if q != null else 1
+	# un fotogramma prima di cominciare: la schermata di caricamento fa in tempo ad apparire
+	await get_tree().process_frame
 	scatter = Scatter.new()
-	scatter.build(self, terrain, fields, quality)
+	scatter.begin(self, terrain, fields, quality)
+	var st: Array = scatter.steps(self)
+	for k in st.size():
+		loading_step.emit(0.45 * k / st.size(), str(st[k][0]))
+		await get_tree().process_frame
+		(st[k][1] as Callable).call()
+	scatter.finish_build()
 	scatter.set_look(look)
 	# gli alberi lontani (impostori): servono qualche fotogramma per le "foto"
-	await scatter.bake_far(self)
+	loading_step.emit(0.45, "Si fotografano gli alberi lontani")
+	await scatter.bake_far(self, func(done: int, total: int) -> void:
+		loading_step.emit(0.45 + 0.2 * done / maxf(total, 1.0), "Si fotografano gli alberi lontani"))
 	scatter.set_look(look)
 	# le copie dei modelli per l'ascia (lettura dalla scheda video, duplicazione):
 	# ora, all'avvio, un modello per fotogramma; in gioco resta solo il lavoro leggero
@@ -41,8 +53,9 @@ func _ready() -> void:
 	for t: Dictionary in scatter.trees:
 		if not t.get("young", false) and not files.has(t["file"]):
 			files.append(t["file"])
-	for f: String in files:
-		FellingTree._model_cache(f, scatter.tree_mesh(f))
+	for fi in files.size():
+		loading_step.emit(0.65 + 0.1 * fi / maxf(files.size(), 1.0), "Si preparano i modelli per l'ascia")
+		FellingTree._model_cache(files[fi], scatter.tree_mesh(files[fi]))
 		await get_tree().process_frame
 	await _preload_near_cabin()
 	loading_done = true
@@ -55,6 +68,8 @@ func _process(delta: float) -> void:
 	if terrain == null:
 		return
 	_update_preparation(delta)
+	if not _shaking.is_empty():
+		_update_shaking(delta)
 	var cam := get_viewport().get_camera_3d()
 	if cam != null and cam != _cam:
 		_cam = cam
@@ -120,8 +135,48 @@ func _ensure_tree(i: int) -> FellingTree:
 	# l'istanza del bosco sparisce solo quando il legno si vede, e torna se si nasconde
 	ft.shown.connect(func() -> void: scatter.hide_tree(i))
 	ft.fell.connect(func(_r: Dictionary) -> void: scatter.set_trunk_collision(i, false))
+	ft.swept.connect(_on_swept.bind(i))
 	felling[i] = ft
 	return ft
+
+
+## Gli alberi nella striscia dove si è posato il fusto vengono scossi (perdono foglie,
+## schioccano i rami): a quelli vicini all'asse più forte.
+signal tree_hit(world_point: Vector3, strength: float)
+var _shaking := {} ## indice -> forza che cala
+
+
+func _on_swept(base: Vector3, dir: Vector3, length: float, width: float, fallen: int) -> void:
+	var d2 := Vector2(dir.x, dir.z).normalized()
+	var b2 := Vector2(base.x, base.z)
+	for i in scatter.trees.size():
+		if i == fallen:
+			continue
+		var t: Dictionary = scatter.trees[i]
+		var p: Vector2 = t["pos"]
+		var rel := p - b2
+		var along := rel.dot(d2)
+		if along < 2.0 or along > length:
+			continue
+		var side := absf(rel.x * d2.y - rel.y * d2.x)
+		if side > width:
+			continue
+		var amt := clampf(1.2 - side / width, 0.3, 1.0)
+		_shaking[i] = amt
+		scatter.set_tree_shake(i, amt)
+		var top := Vector3(p.x, (t["xf"] as Transform3D).origin.y + 6.0, p.y)
+		tree_hit.emit(top, amt)
+
+
+func _update_shaking(delta: float) -> void:
+	for i: int in _shaking.keys():
+		var a: float = _shaking[i] - delta * 0.45
+		if a <= 0.0:
+			_shaking.erase(i)
+			scatter.set_tree_shake(i, 0.0)
+		else:
+			_shaking[i] = a
+			scatter.set_tree_shake(i, a)
 
 
 ## L'albero mirato con l'ascia: si mostra appena è pronto (lo scambio è
@@ -165,6 +220,7 @@ func _preload_near_cabin() -> void:
 	var done := 0
 	var t0 := Time.get_ticks_msec()
 	loading_progress.emit(0, n)
+	loading_step.emit(0.75, "Gli alberi vicini alla casetta si preparano all'ascia")
 	while not queue.is_empty() or not running.is_empty():
 		while running.size() < PRELOAD_PARALLEL and not queue.is_empty():
 			var i: int = queue.pop_front()
@@ -180,6 +236,7 @@ func _preload_near_cabin() -> void:
 				running.erase(ft)
 				done += 1
 				loading_progress.emit(done, n)
+				loading_step.emit(0.75 + 0.25 * done / maxf(n, 1.0), "Gli alberi vicini alla casetta si preparano all'ascia (%d/%d)" % [done, n])
 	print("BOSCO: %d alberi vicini alla casetta pronti per l'ascia in %.1f s" % [n, (Time.get_ticks_msec() - t0) / 1000.0])
 
 
