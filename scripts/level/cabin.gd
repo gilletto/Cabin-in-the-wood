@@ -29,7 +29,7 @@ const MODE_NAMES := ["cammino", "banco", "camino", "seduto", "transizione"]
 ## Flag della riga di comando che appartengono alla casetta; tutti gli altri
 ## "--qualcosa" sono test del banco e fanno partire subito la modalità banco.
 const OWN_FLAGS := ["--camino", "--casetta", "--senza-camino", "--looks", "--bosco", "--senza-bosco", "--abbatti", "--ascia", "--prepara"]
-const OWN_PREFIXES := ["--shots=", "--tempo=", "--look=", "--ora=", "--qualita=", "--specie="]
+const OWN_PREFIXES := ["--shots=", "--tempo=", "--look=", "--ora=", "--qualita=", "--specie=", "--viste="]
 
 const QUALITY_NAMES := ["Bassa", "Media", "Alta"]
 const TIME_SCALES := [1.0, 3.0, 10.0, 30.0]
@@ -316,6 +316,8 @@ func _spawn_forest() -> void:
 		return
 	forest = ps.instantiate() as Node3D
 	forest.name = "Bosco"
+	if outdoor != null:
+		forest.set("time_index", outdoor.time_index)
 	add_child(forest)
 
 
@@ -1443,7 +1445,18 @@ func _bosco_test() -> void:
 		["09_faggeta", Vector3(-35.0, 1.7, 40.0), Vector3(-60.0, 3.0, 55.0)],
 		["10_abeti", Vector3(-30.0, 1.7, -40.0), Vector3(-50.0, 5.0, -60.0)],
 		["11_dall_alto", Vector3(30.0, 28.0, 45.0), Vector3(0.0, 0.0, 5.0)],
+		["12_acqua_da_vicino", Vector3(17.5, 1.3, 35.0), Vector3(20.0, -0.6, 37.8)],
+		["13_torrente_a_valle", Vector3(26.0, 1.6, 38.5), Vector3(40.0, -0.3, 53.0)],
 	]
+	# --viste=07,12: solo le inquadrature che cominciano così
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--viste="):
+			var keep := a.trim_prefix("--viste=").split(",")
+			views = views.filter(func(v: Array) -> bool:
+				for k in keep:
+					if str(v[0]).begins_with(k):
+						return true
+				return false)
 	view_cam.make_current()
 	view_cam.fov = WALK_FOV
 	view_cam.environment = _env_walk

@@ -17,7 +17,6 @@ const Layout := preload("res://scripts/outdoor/forest_layout.gd")
 const FOLIAGE := preload("res://shaders/outdoor/foliage.gdshader")
 const BARK := preload("res://shaders/outdoor/tree_bark.gdshader")
 const PLANT := preload("res://shaders/outdoor/plant.gdshader")
-const WATER := preload("res://shaders/outdoor/stream_water.gdshader")
 const TREES_DIR := "res://assets/nature/alberi/"
 const MODELS_DIR := "res://assets/nature/modelli/"
 const CHUNK := 16.0
@@ -132,6 +131,12 @@ func set_quality(q: int) -> void:
 	for mmi: MultiMeshInstance3D in _far_nodes:
 		if is_instance_valid(mmi):
 			mmi.visibility_range_begin = near_trees()
+	if _water_mat != null:
+		_water_mat.shader = _water_shader()
+		_water_mat.set_shader_parameter("reflect_min", _water_reflect_min())
+		for mi in _water_pieces:
+			if is_instance_valid(mi):
+				mi.visibility_range_end = _water_range()
 
 
 # --- Lettura del terreno -------------------------------------------------------------
@@ -907,49 +912,220 @@ func _build_bounds(parent: Node3D) -> void:
 
 # --- Torrente -----------------------------------------------------------------------
 
+const WATER_ACROSS := 11 ## vertici di traverso
+const WATER_CHUNK := 40 ## punti dell'alveo per pezzo (un pezzo = una distanza di vista)
+const WATER_ABOVE_BED := 0.22
+const WATER_DEPTH_SCALE := 0.6 ## COLOR.r = profondità / questo
+
+
+## Il torrente: un nastro sull'alveo, a pezzi da ~40 m (ognuno si spegne da
+## lontano). Nei colori dei vertici: profondità vera (acqua meno terreno sotto),
+## schiuma (guado, filo della riva, tratti ripidi) e velocità (dalla pendenza del
+## fondo, più svelta dove l'alveo stringe). Lo shader cambia con la qualità.
 func _build_water(parent: Node3D) -> void:
 	var st := layout.stream
+	var n := st.size()
 	var bed := layout.stream_bed()
+	var ford := stats.get("guado", Vector2(1e9, 1e9)) as Vector2
+	var holder := Node3D.new()
+	holder.name = "Torrente"
+	parent.add_child(holder)
+	_water_mat = ShaderMaterial.new()
+	_water_mat.shader = _water_shader()
+	_water_mat.set_shader_parameter("reflect_min", _water_reflect_min())
+	_set_water_textures(_water_mat)
+	# velocità: pendenza del fondo su ±3 m, lisciata
+	var speed := PackedFloat32Array()
+	speed.resize(n)
+	for i in n:
+		var a := maxi(i - 3, 0)
+		var b := mini(i + 3, n - 1)
+		var run := maxf(layout.stream_len[b] - layout.stream_len[a], 0.5) if layout.stream_len.size() == n \
+			else float(b - a)
+		speed[i] = (bed[a] - bed[b]) / run
 	var verts := PackedVector3Array()
 	var uvs := PackedVector2Array()
 	var nrms := PackedVector3Array()
+	var tans := PackedFloat32Array()
+	var cols := PackedColorArray()
 	var idx := PackedInt32Array()
 	var acc := 0.0
-	var ford := stats.get("guado", Vector2(1e9, 1e9)) as Vector2
-	for i in st.size():
+	var start := 0 # primo punto del pezzo in costruzione
+	for i in n:
 		var p := st[i]
 		if i > 0:
 			acc += p.distance_to(st[i - 1])
-		var tangent := (st[mini(i + 1, st.size() - 1)] - st[maxi(i - 1, 0)]).normalized()
+		var tangent := (st[mini(i + 1, n - 1)] - st[maxi(i - 1, 0)]).normalized()
 		var side := Vector2(-tangent.y, tangent.x)
 		var fk := exp(-pow(p.distance_to(ford) / 5.0, 2.0))
-		var w := (0.78 + 0.32 * layout.n2(p.x, p.y, 13.0)) * (1.0 + 0.9 * fk) + 0.45
-		var y := bed[i] + 0.22
-		for s in 2:
-			var q := p + side * w * (-1.0 if s == 0 else 1.0)
+		var w := (0.78 + 0.32 * layout.n2(p.x, p.y, 13.0)) * (1.0 + 0.9 * fk)
+		var half := w + 0.45
+		var y := bed[i] + WATER_ABOVE_BED
+		# più stretto e più ripido = più svelto; al guado si allarga e rallenta
+		var sp := clampf(speed[i] / 0.06, 0.0, 1.0) * 0.75 + clampf(1.0 - w, 0.0, 0.35)
+		sp = clampf(sp * (1.0 - 0.5 * fk), 0.0, 1.0)
+		for s in WATER_ACROSS:
+			var u := (float(s) / (WATER_ACROSS - 1) * 2.0 - 1.0) * half
+			var q := p + side * u
+			var depth := maxf(y - height_at(q.x, q.y), 0.0)
+			# schiuma: sul filo della riva, attorno alle pietre del guado, dove corre
+			var shore := 1.0 - smoothstep(0.02, 0.1, depth)
+			var at_rocks := exp(-pow(q.distance_to(ford) / 2.2, 2.0)) # le pietre del guado
+			var foam := maxf(maxf(at_rocks * 0.7, shore * 0.3 * float(depth > 0.0)), (sp - 0.5) * 0.7)
 			verts.append(Vector3(q.x, y, q.y))
-			uvs.append(Vector2(float(s), acc))
+			uvs.append(Vector2(u, acc))
 			nrms.append(Vector3.UP)
-		if i > 0:
-			var a := (i - 1) * 2
-			idx.append_array([a, a + 1, a + 2, a + 1, a + 3, a + 2])
+			tans.append_array([side.x, 0.0, side.y, 1.0])
+			cols.append(Color(minf(depth / WATER_DEPTH_SCALE, 1.0), clampf(foam, 0.0, 1.0), sp, 1.0))
+		if i > start:
+			var r0 := (i - 1 - start) * WATER_ACROSS
+			var r1 := r0 + WATER_ACROSS
+			for s in WATER_ACROSS - 1:
+				idx.append_array([r0 + s, r1 + s, r0 + s + 1, r0 + s + 1, r1 + s, r1 + s + 1])
+		var last := i == n - 1
+		if last or i - start >= WATER_CHUNK:
+			_add_water_piece(holder, verts, uvs, nrms, tans, cols, idx)
+			if last:
+				break
+			# il pezzo dopo riparte da questa fila (nessuna fessura)
+			var keep := verts.size() - WATER_ACROSS
+			verts = verts.slice(keep)
+			uvs = uvs.slice(keep)
+			nrms = nrms.slice(keep)
+			tans = tans.slice(keep * 4)
+			cols = cols.slice(keep)
+			idx = PackedInt32Array()
+			start = i
+	_add_stream_sound(holder, st, bed)
+
+
+var _water_mat: ShaderMaterial
+var _water_pieces: Array[MeshInstance3D] = []
+const WATER_LOW := preload("res://shaders/outdoor/stream_water_low.gdshader")
+const WATER_MID := preload("res://shaders/outdoor/stream_water_mid.gdshader")
+const WATER_HIGH := preload("res://shaders/outdoor/stream_water_high.gdshader")
+
+
+## Il bosco riflesso nell'acqua secondo l'ora (0 pomeriggio, 1 tramonto, 2 sera).
+func set_time(i: int) -> void:
+	if _water_mat != null:
+		var c: Color = [Color(0.3, 0.19, 0.08), Color(0.32, 0.15, 0.05), Color(0.012, 0.014, 0.024)][clampi(i, 0, 2)]
+		_water_mat.set_shader_parameter("canopy_col", Vector3(c.r, c.g, c.b))
+
+
+func _water_shader() -> Shader:
+	return [WATER_LOW, WATER_MID, WATER_HIGH][clampi(quality, 0, 2)]
+
+
+## In Bassa (niente fondo rifratto) l'acqua riflette più del vero, se no sparisce.
+func _water_reflect_min() -> float:
+	return 0.12 if quality <= 0 else 0.035
+
+
+func _add_water_piece(holder: Node3D, verts: PackedVector3Array, uvs: PackedVector2Array,
+		nrms: PackedVector3Array, tans: PackedFloat32Array, cols: PackedColorArray, idx: PackedInt32Array) -> void:
+	if idx.is_empty():
+		return
 	var arr := []
 	arr.resize(Mesh.ARRAY_MAX)
 	arr[Mesh.ARRAY_VERTEX] = verts
 	arr[Mesh.ARRAY_NORMAL] = nrms
+	arr[Mesh.ARRAY_TANGENT] = tans
+	arr[Mesh.ARRAY_COLOR] = cols
 	arr[Mesh.ARRAY_TEX_UV] = uvs
 	arr[Mesh.ARRAY_INDEX] = idx
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
 	var mi := MeshInstance3D.new()
-	mi.name = "Torrente"
+	mi.name = "Acqua%d" % _water_pieces.size()
 	mi.mesh = mesh
-	var mat := ShaderMaterial.new()
-	mat.shader = WATER
-	mat.set_shader_parameter("use_screen", 1.0 if quality >= 1 else 0.0)
-	mi.material_override = mat
+	mi.material_override = _water_mat
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	parent.add_child(mi)
+	mi.visibility_range_end = _water_range()
+	mi.visibility_range_end_margin = 10.0
+	holder.add_child(mi)
+	_water_pieces.append(mi)
+
+
+func _water_range() -> float:
+	return [110.0, 150.0, 220.0][clampi(quality, 0, 2)]
+
+
+## Increspature, schiuma e caustiche: rumore generato (ripetibile senza cuciture).
+func _set_water_textures(mat: ShaderMaterial) -> void:
+	mat.set_shader_parameter("ripple_a", _noise_tex(256, 0.018, 11, true, FastNoiseLite.TYPE_SIMPLEX_SMOOTH, 3, 10.0))
+	mat.set_shader_parameter("ripple_b", _noise_tex(256, 0.045, 23, true, FastNoiseLite.TYPE_SIMPLEX_SMOOTH, 2, 6.0))
+	mat.set_shader_parameter("foam_tex", _noise_tex(256, 0.03, 37, false, FastNoiseLite.TYPE_SIMPLEX_SMOOTH, 4, 0.0))
+	var c := _noise_tex(256, 0.025, 51, false, FastNoiseLite.TYPE_CELLULAR, 1, 0.0)
+	(c.noise as FastNoiseLite).cellular_return_type = FastNoiseLite.RETURN_DISTANCE2_SUB
+	c.invert = true
+	mat.set_shader_parameter("caustic_tex", c)
+
+
+func _noise_tex(size: int, freq: float, sd: int, normal: bool, type: FastNoiseLite.NoiseType,
+		octaves: int, bump: float) -> NoiseTexture2D:
+	var nz := FastNoiseLite.new()
+	nz.noise_type = type
+	nz.seed = Layout.SEED + sd
+	nz.frequency = freq
+	nz.fractal_octaves = octaves
+	nz.fractal_type = FastNoiseLite.FRACTAL_FBM if octaves > 1 else FastNoiseLite.FRACTAL_NONE
+	var t := NoiseTexture2D.new()
+	t.width = size
+	t.height = size
+	t.seamless = true
+	t.noise = nz
+	if normal:
+		t.as_normal_map = true
+		t.bump_strength = bump
+	return t
+
+
+## Il rumore del torrente: un solo suono che scivola lungo l'acqua verso il punto
+## più vicino a chi ascolta (forest.gd lo sposta).
+var stream_sound: AudioStreamPlayer3D
+var _stream_pts: PackedVector3Array
+
+
+func _add_stream_sound(holder: Node3D, st: PackedVector2Array, bed: PackedFloat32Array) -> void:
+	var snd := load("res://assets/audio/bosco/torrente_01.wav") as AudioStream
+	if snd == null:
+		return
+	_stream_pts = PackedVector3Array()
+	for i in range(0, st.size(), 2):
+		_stream_pts.append(Vector3(st[i].x, bed[i] + WATER_ABOVE_BED, st[i].y))
+	# il file ha già la dissolvenza incrociata per l'anello: qui si accende il loop
+	if snd is AudioStreamWAV and (snd as AudioStreamWAV).loop_mode == AudioStreamWAV.LOOP_DISABLED:
+		var wav := (snd as AudioStreamWAV).duplicate() as AudioStreamWAV
+		wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		wav.loop_begin = 0
+		wav.loop_end = int(wav.get_length() * wav.mix_rate)
+		snd = wav
+	stream_sound = AudioStreamPlayer3D.new()
+	stream_sound.name = "Suono"
+	stream_sound.stream = snd
+	stream_sound.unit_size = 6.0
+	stream_sound.max_distance = 60.0
+	stream_sound.volume_db = -2.0
+	stream_sound.autoplay = true
+	holder.add_child(stream_sound)
+
+
+## Punto dell'acqua più vicino a `at` (sul segmento fra due campioni).
+func nearest_stream_point(at: Vector3) -> Vector3:
+	var best := Vector3.ZERO
+	var bd := INF
+	for i in _stream_pts.size() - 1:
+		var a := _stream_pts[i]
+		var b := _stream_pts[i + 1]
+		var ab := b - a
+		var t := clampf((at - a).dot(ab) / maxf(ab.length_squared(), 1e-4), 0.0, 1.0)
+		var q := a + ab * t
+		var d := q.distance_squared_to(at)
+		if d < bd:
+			bd = d
+			best = q
+	return best
 
 
 # --- Stile e qualità ---------------------------------------------------------------
@@ -960,5 +1136,7 @@ func set_look(look: int) -> void:
 		m.set_shader_parameter("look_tint", Color(1.04, 1.0, 0.92) if warm else Color(0.98, 1.0, 1.02))
 	for m in _plant_mats:
 		m.set_shader_parameter("look_tint", Color(1.04, 1.0, 0.92) if warm else Color(1.0, 1.0, 1.0))
+	if _water_mat != null:
+		_water_mat.set_shader_parameter("look_tint", Color(1.03, 1.0, 0.94) if warm else Color(1.0, 1.0, 1.0))
 	if _impostor_mat != null:
 		_impostor_mat.set_shader_parameter("look_tint", Color(1.04, 1.0, 0.92) if warm else Color(0.98, 1.0, 1.02))

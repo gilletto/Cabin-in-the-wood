@@ -42,6 +42,7 @@ func _ready() -> void:
 		(st[k][1] as Callable).call()
 	scatter.finish_build()
 	scatter.set_look(look)
+	scatter.set_time(time_index)
 	# gli alberi lontani (impostori): servono qualche fotogramma per le "foto"
 	loading_step.emit(0.45, "Si fotografano gli alberi lontani")
 	await scatter.bake_far(self, func(done: int, total: int) -> void:
@@ -74,9 +75,18 @@ func _process(delta: float) -> void:
 	if cam != null and cam != _cam:
 		_cam = cam
 		terrain.call("set_camera", cam)
+	# il rumore del torrente scivola verso il punto d'acqua più vicino a chi ascolta
+	_sound_timer -= delta
+	if cam != null and scatter != null and scatter.stream_sound != null and _sound_timer <= 0.0:
+		_sound_timer = 0.2
+		var target := scatter.nearest_stream_point(cam.global_position)
+		var snd := scatter.stream_sound
+		snd.global_position = target if snd.global_position.distance_to(target) > 8.0 \
+			else snd.global_position.lerp(target, 0.5)
 
 
 var _cam: Camera3D = null
+var _sound_timer := 0.0
 
 
 func set_quality(q: int) -> void:
@@ -94,6 +104,8 @@ func set_look(i: int) -> void:
 
 func set_time(i: int) -> void:
 	time_index = i
+	if scatter != null:
+		scatter.set_time(i)
 
 
 # --- Alberi da abbattere (ascia) -------------------------------------------------------
