@@ -10,3 +10,6 @@ tools/eztree/node_modules/
 # il gioco usa le versioni impacchettate in _impacchettate/ (tools/bosco/impacchetta_terreno.py)
 assets/nature/terreno/*/
 !assets/nature/terreno/_impacchettate/
+
+# registrazioni originali dei suoni del bosco (Freesound CC0): restano solo sul disco
+assets/audio/bosco/originali/

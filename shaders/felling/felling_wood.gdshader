@@ -1,0 +1,121 @@
+// Il tronco dell'albero da abbattere (fascia SDF attorno al punto dei colpi) e i
+// pezzi che ne nascono (ceppo, base del fusto caduto, trucioli).
+// Il colore viene dalla posizione 3D nel sistema dell'albero (asse verticale
+// che passa per il midollo, un po' inclinato se l'albero pende):
+//  - fuori, sulla superficie originale: la foto della corteccia della specie,
+//    avvolta attorno al tronco (proiezione cilindrica, niente UV);
+//  - nei tagli: la corteccia in sezione, la corteccia interna scura, l'alburno
+//    chiaro, il durame e gli anelli d'accrescimento (ellissi sui tagli obliqui).
+// Il sistema dell'albero arriva come uniform (wood_to_tree): così funziona anche
+// sui pezzi che cadono e si muovono.
+shader_type spatial;
+render_mode diffuse_burley, specular_schlick_ggx;
+
+uniform mat4 wood_to_tree = mat4(1.0);   // dal sistema della mesh a quello dell'albero
+uniform vec2 lean = vec2(0.0);           // spostamento del midollo per metro di altezza (x, z)
+uniform float radius_base = 0.25;        // raggio a y = 0.3 m
+uniform float radius_top = 0.2;          // raggio a y = 1.3 m
+uniform float bark_thickness = 0.012;
+uniform float inner_bark = 0.005;        // corteccia interna (libro): fascia scura
+uniform float sapwood = 0.035;
+uniform float ring_density = 90.0;       // anelli per metro
+uniform vec3 sap_color : source_color = vec3(0.9, 0.78, 0.62);
+uniform vec3 heart_color : source_color = vec3(0.82, 0.66, 0.48);
+uniform vec3 late_color : source_color = vec3(0.66, 0.5, 0.34);
+uniform vec3 inner_bark_color : source_color = vec3(0.32, 0.17, 0.09);
+uniform vec3 bark_cut_color : source_color = vec3(0.24, 0.19, 0.15);
+uniform sampler2D bark_albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D bark_normal : hint_normal, filter_linear_mipmap, repeat_enable;
+uniform sampler2D bark_arm : filter_linear_mipmap, repeat_enable;
+uniform float bark_tile = 0.6;           // metri di corteccia per ripetizione
+uniform vec3 bark_tint : source_color = vec3(1.0);
+uniform float bark_desat = 0.0;
+uniform float use_normal = 1.0;
+uniform float fresh = 1.0;               // legno appena tagliato: più chiaro e un filo lucido
+
+varying vec3 v_tree;
+varying vec3 v_tn;
+
+float hash12(vec2 p) {
+	vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+	p3 += dot(p3, p3.yzx + 33.33);
+	return fract((p3.x + p3.y) * p3.z);
+}
+
+float vnoise2(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	vec2 u = f * f * (3.0 - 2.0 * f);
+	return mix(mix(hash12(i), hash12(i + vec2(1.0, 0.0)), u.x),
+			mix(hash12(i + vec2(0.0, 1.0)), hash12(i + vec2(1.0, 1.0)), u.x), u.y);
+}
+
+float radius_at(float y) {
+	return mix(radius_base, radius_top, clamp((y - 0.3), -0.3, 1.6));
+}
+
+void vertex() {
+	v_tree = (wood_to_tree * vec4(VERTEX, 1.0)).xyz;
+	v_tn = normalize((wood_to_tree * vec4(NORMAL, 0.0)).xyz);
+	vec2 c = lean * v_tree.y;
+	vec2 rd = normalize(v_tree.xz - c + vec2(1e-5));
+	// tangente lungo il giro del tronco, nel sistema della mesh
+	vec3 t_tree = vec3(-rd.y, 0.0, rd.x);
+	mat3 inv = mat3(inverse(wood_to_tree));
+	TANGENT = normalize(inv * t_tree);
+	BINORMAL = normalize(inv * vec3(0.0, 1.0, 0.0));
+}
+
+void fragment() {
+	vec3 p = v_tree;
+	vec2 c = lean * p.y;
+	vec2 d = p.xz - c;
+	float r = length(d);
+	float R = radius_at(p.y);
+	float depth = R - r; // quanto dentro il tronco (0 = superficie originale)
+	vec2 rd = d / max(r, 1e-4);
+	float radial = dot(normalize(v_tn), vec3(rd.x, 0.0, rd.y));
+	float ang = atan(d.y, d.x);
+	vec3 col;
+	float rough = 0.85;
+	vec3 nmap = vec3(0.5, 0.5, 1.0);
+	bool outer = depth < bark_thickness * 0.6 && radial > 0.55;
+	if (outer) {
+		// corteccia vista da fuori: la foto, avvolta attorno al tronco
+		vec2 uv = vec2(ang * R / bark_tile, p.y / bark_tile);
+		vec3 b = texture(bark_albedo, uv).rgb;
+		float l = dot(b, vec3(0.2126, 0.7152, 0.0722));
+		col = mix(b, vec3(l), bark_desat) * bark_tint;
+		vec3 arm = texture(bark_arm, uv).rgb;
+		rough = arm.g;
+		AO = arm.r;
+		nmap = texture(bark_normal, uv).rgb;
+	} else if (depth < bark_thickness) {
+		// corteccia in sezione: scura, granulosa
+		col = bark_cut_color * (0.75 + 0.5 * vnoise2(vec2(ang * 60.0, p.y * 80.0)));
+		rough = 0.95;
+	} else if (depth < bark_thickness + inner_bark) {
+		// libro (corteccia interna): fascia bruno-rossiccia
+		col = inner_bark_color * (0.85 + 0.3 * vnoise2(vec2(ang * 40.0, p.y * 30.0)));
+		rough = 0.7;
+	} else {
+		// legno: anelli attorno al midollo, un po' ondulati, fibre lungo l'asse
+		float wob = (vnoise2(vec2(ang * 3.0, p.y * 2.0)) - 0.5) * 0.004 + (vnoise2(vec2(ang * 11.0, p.y * 7.0)) - 0.5) * 0.0015;
+		float ring = fract((r + wob) * ring_density);
+		float late = smoothstep(0.62, 0.9, ring) * (1.0 - smoothstep(0.96, 1.0, ring));
+		float sap = 1.0 - smoothstep(bark_thickness + inner_bark + sapwood * 0.8, bark_thickness + inner_bark + sapwood * 1.2, depth);
+		vec3 base = mix(heart_color, sap_color, sap);
+		col = mix(base, late_color, late * 0.6);
+		float fib = vnoise2(vec2(ang * 260.0 * r, p.y * 9.0));
+		col *= 0.92 + 0.12 * fib;
+		// il midollo: un puntino scuro
+		col = mix(col * 0.55, col, smoothstep(0.004, 0.012, r));
+		col *= mix(1.0, 1.08, fresh);
+		rough = mix(0.8, 0.62, fresh);
+	}
+	ALBEDO = col;
+	ROUGHNESS = rough;
+	if (use_normal > 0.5 && outer) {
+		NORMAL_MAP = nmap;
+	}
+}

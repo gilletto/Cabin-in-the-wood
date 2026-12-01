@@ -61,3 +61,56 @@ func set_look(i: int) -> void:
 
 func set_time(i: int) -> void:
 	time_index = i
+
+
+# --- Alberi da abbattere (ascia) -------------------------------------------------------
+
+const FellingTree := preload("res://scripts/felling/felling_tree.gd")
+
+## Alberi "staccati" dal bosco per l'ascia: indice -> FellingTree.
+var felling := {}
+var _last_aimed := -1
+
+
+func tree_from_hit(collider: Object, shape_idx: int) -> int:
+	if scatter == null:
+		return -1
+	return scatter.tree_from_hit(collider, shape_idx)
+
+
+## L'albero i diventa abbattibile: tolto dal MultiMesh, sostituito da un
+## FellingTree (tronco SDF + modello). Se si mirava un altro albero non ancora
+## colpito, quello torna com'era (così non restano alberi "staccati" a caso).
+func activate_tree(i: int) -> FellingTree:
+	if felling.has(i):
+		_last_aimed = i
+		return felling[i]
+	if _last_aimed >= 0 and _last_aimed != i and felling.has(_last_aimed):
+		var old: FellingTree = felling[_last_aimed]
+		if old.hits == 0 and old.is_ready():
+			scatter.show_tree(_last_aimed)
+			old.queue_free()
+			felling.erase(_last_aimed)
+	var t: Dictionary = scatter.trees[i]
+	if t.get("young", false):
+		return null # i giovani alberi: per ora no (troppo sottili per la tacca)
+	t["index"] = i
+	var ft := FellingTree.new()
+	ft.name = "Abbattimento_%d" % i
+	add_child(ft)
+	ft.setup(t, scatter.tree_mesh(t["file"]), scatter.tree_meta(t["file"]), terrain)
+	scatter.hide_tree(i)
+	ft.fell.connect(func(_r: Dictionary) -> void: scatter.set_trunk_collision(i, false))
+	felling[i] = ft
+	_last_aimed = i
+	return ft
+
+
+## Un albero in abbattimento vicino a un punto (per mirare al ceppo o al tronco
+## quando la collisione del tronco non c'è più).
+func felling_near(p: Vector3, radius: float) -> FellingTree:
+	for i: int in felling:
+		var ft: FellingTree = felling[i]
+		if is_instance_valid(ft) and Vector2(ft.global_position.x - p.x, ft.global_position.z - p.z).length() < radius:
+			return ft
+	return null

@@ -56,3 +56,22 @@ Tutto CC0 o MIT, dettagli in `assets/nature/LEGGIMI.md` e `assets/nature/alberi/
   Le cortecce sono quelle CC0 dei ciocchi del camino.
 - Terreno: Terrain3D di Cory Petkovsek, Roope Palmroos e contributori (MIT),
   https://github.com/TokisanGames/Terrain3D (`addons/terrain_3d/`).
+
+## Abbattimento degli alberi
+- Ascia: Poly Haven "Wooden Axe 02" (CC0), https://polyhaven.com/a/wooden_axe_02 (`assets/nature/attrezzi/`)
+- Suoni (Freesound, tutti CC0; tagliati e normalizzati in `assets/audio/bosco/`, dettagli in `assets/audio/bosco/LEGGIMI.md`):
+  - JesterWhoo, "Chopping a tree trunk with an Axe. OWI.wav", https://freesound.org/people/JesterWhoo/sounds/706978/
+  - MioMeg, "Hitting tree stump with Axe", https://freesound.org/people/MioMeg/sounds/708273/
+  - xkeril, "Axe chopping wood", https://freesound.org/people/xkeril/sounds/753925/
+  - Kate_is_yellow, "Hitting Axe into Tree", https://freesound.org/people/Kate_is_yellow/sounds/708203/
+  - felix.blume, "A tree is creaking in the patagonian forest of Argentina", https://freesound.org/people/felix.blume/sounds/140047/
+  - ozymandias37, "Tall dead tree splintering then falling to ground with crashing Impact", https://freesound.org/people/ozymandias37/sounds/869103/
+  - bruno.auzet, "tree cut down.wav", https://freesound.org/people/bruno.auzet/sounds/670300/
+  - matt_beer, "timber tree falling 1", https://freesound.org/people/matt_beer/sounds/515313/
+  - Profispiesser, "FXSaSc Wood Tree Trunk Impact Ground Forest 5 Variants", https://freesound.org/people/Profispiesser/sounds/550918/
+  - KrystianPawlowski, "big log on dirt throwing.wav", https://freesound.org/people/KrystianPawlowski/sounds/584891/
+  - DDT197, "Rustling foliage.WAV", https://freesound.org/people/DDT197/sounds/445788/
+  - KaleidacousticsAudio, "Ambiance_Forest (Birds, wind).wav", https://freesound.org/people/KaleidacousticsAudio/sounds/627064/
+  - Vrymaa, "River - Light stream, daytime", https://freesound.org/people/Vrymaa/sounds/734931/
+- Idee per la logica di caduta (tacca, cerniera, caduta in due fasi) prese dal gioco Arbor Simulator,
+  riscritte da zero: nessun codice copiato (quel progetto non ha licenza).

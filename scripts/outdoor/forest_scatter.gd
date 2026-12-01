@@ -57,6 +57,10 @@ var _foliage_mats: Array[ShaderMaterial] = []
 var _far_items: Array = [] ## [file, Transform3D] degli alberi, per gli impostori
 var _tree_nodes := {} ## pezzo -> MultiMeshInstance3D degli alberi veri
 var _impostor_mat: ShaderMaterial
+var _trunks: Array = [] ## [forma, Transform3D, indice dell'albero]
+var _trunk_tree: Array[int] = [] ## indice della forma nel corpo "Tronchi" -> albero
+var _far_by_chunk := {}
+var trunk_body: StaticBody3D
 var _ranged: Array = [] ## [MultiMeshInstance3D, distanza di base, è una pianta]
 var _far_nodes: Array = [] ## gruppi di impostori
 var _plant_mats: Array[ShaderMaterial] = []
@@ -642,7 +646,7 @@ func _leaf_material(sp: String, height: float, centre: Vector3) -> ShaderMateria
 
 # --- Gruppi (MultiMesh a pezzi) ------------------------------------------------------
 
-func _add_instance(mesh: Mesh, xf: Transform3D, vis: float, shadow: bool, autumn := -1.0, tree := false) -> void:
+func _add_instance(mesh: Mesh, xf: Transform3D, vis: float, shadow: bool, autumn := -1.0, tree := false) -> Array:
 	var ck := Vector2i(int(floor((xf.origin.x + Layout.HALF) / CHUNK)), int(floor((xf.origin.z + Layout.HALF) / CHUNK)))
 	var key := [mesh.get_instance_id(), ck, shadow, vis, tree]
 	if not _groups.has(key):
@@ -651,11 +655,13 @@ func _add_instance(mesh: Mesh, xf: Transform3D, vis: float, shadow: bool, autumn
 	var g: Dictionary = _groups[key]
 	g["xforms"].append(xf)
 	(g["custom"] as Array).append(Color(rng.randf(), rng.randf(), autumn, 0.0))
+	return [key, (g["xforms"] as Array).size() - 1]
 
 
 func _build_groups() -> void:
 	# alberi: dopo tutto il resto, così i gruppi delle piante esistono già
-	for t: Dictionary in trees:
+	for ti in trees.size():
+		var t: Dictionary = trees[ti]
 		var mesh := _tree_mesh(t["file"])
 		if mesh == null:
 			continue
@@ -664,13 +670,14 @@ func _build_groups() -> void:
 		var y := height_at(p.x, p.y) - 0.05
 		var b := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * s)
 		var xf := Transform3D(b, Vector3(p.x, y, p.y))
+		t["xf"] = xf
 		# vicino: l'albero vero (fino a NEAR_TREES, poi l'impostore; vedi bake_far)
-		_add_instance(mesh, xf, near_trees(), true, -1.0, true)
-		_far_items.append([t["file"], xf])
+		t["near"] = _add_instance(mesh, xf, near_trees(), true, -1.0, true)
+		_far_items.append([t["file"], xf, ti])
 		var cyl := CylinderShape3D.new()
 		cyl.radius = maxf(float(t["r_trunk"]) * 0.9, 0.05)
 		cyl.height = 4.0
-		_bodies.append([cyl, Transform3D(Basis(), Vector3(p.x, y + 2.0, p.y))])
+		_trunks.append([cyl, Transform3D(Basis(), Vector3(p.x, y + 2.0, p.y)), ti])
 	var mmi_count := 0
 	for key: Array in _groups:
 		var g: Dictionary = _groups[key]
@@ -678,6 +685,7 @@ func _build_groups() -> void:
 		mmi.visibility_range_end = g["vis"] * _range_factor()
 		mmi.visibility_range_end_margin = 3.0
 		root.add_child(mmi)
+		g["mmi"] = mmi
 		if not g["tree"]:
 			_ranged.append([mmi, float(g["vis"]), bool(g["plant"]) and bool(g["shadow"])])
 			if g["plant"] and quality < 2:
@@ -738,6 +746,8 @@ func bake_far(host: Node) -> void:
 			per_chunk[ck] = [[], []]
 		per_chunk[ck][0].append(Transform3D(xf.basis.scaled(Vector3.ONE * side), xf.origin))
 		per_chunk[ck][1].append(Color(rng.randf(), 0.0, float(cell["index"]), 0.0))
+		trees[it[2]]["far"] = [ck, (per_chunk[ck][0] as Array).size() - 1]
+		trees[it[2]]["far_xf"] = Transform3D(xf.basis.scaled(Vector3.ONE * side), xf.origin)
 	for ck: Vector2i in per_chunk:
 		var mmi := _make_mmi(quad, per_chunk[ck][0], per_chunk[ck][1], false)
 		mmi.name = "Lontani_%d_%d" % [ck.x, ck.y]
@@ -745,6 +755,7 @@ func bake_far(host: Node) -> void:
 		mmi.visibility_range_begin_margin = 3.0
 		root.add_child(mmi)
 		_far_nodes.append(mmi)
+		_far_by_chunk[ck] = mmi
 		for near: MultiMeshInstance3D in _tree_nodes.get(ck, []):
 			near.visibility_range_end = 0.0
 			near.visibility_parent = near.get_path_to(mmi)
@@ -772,7 +783,72 @@ func _build_bodies(parent: Node3D) -> void:
 		cs.shape = b[0]
 		cs.transform = b[1]
 		body.add_child(cs)
-	stats["collisioni"] = _bodies.size()
+	# i tronchi degli alberi in un corpo a parte: dall'indice della forma colpita
+	# si risale all'albero (per l'ascia)
+	trunk_body = StaticBody3D.new()
+	trunk_body.name = "Tronchi"
+	trunk_body.collision_layer = 1
+	trunk_body.collision_mask = 0
+	parent.add_child(trunk_body)
+	for tr: Array in _trunks:
+		var cs := CollisionShape3D.new()
+		cs.shape = tr[0]
+		cs.transform = tr[1]
+		trunk_body.add_child(cs)
+		trees[tr[2]]["shape"] = cs
+		_trunk_tree.append(tr[2])
+	stats["collisioni"] = _bodies.size() + _trunks.size()
+
+
+# --- Alberi da abbattere --------------------------------------------------------------
+
+## Indice dell'albero dal risultato di un raggio (collider + shape), -1 se non è un tronco.
+func tree_from_hit(collider: Object, shape_idx: int) -> int:
+	if collider != trunk_body or shape_idx < 0 or shape_idx >= _trunk_tree.size():
+		return -1
+	return _trunk_tree[shape_idx]
+
+
+## Toglie dal disegno l'albero i (vicino e lontano): lo sostituisce l'albero da abbattere.
+func hide_tree(i: int) -> void:
+	var t: Dictionary = trees[i]
+	var gone := Transform3D(Basis().scaled(Vector3.ONE * 0.0001), Vector3(0.0, -500.0, 0.0))
+	var near: Array = t.get("near", [])
+	if not near.is_empty() and _groups.has(near[0]):
+		var mmi: MultiMeshInstance3D = _groups[near[0]].get("mmi")
+		if mmi != null:
+			mmi.multimesh.set_instance_transform(near[1], gone)
+	var far: Array = t.get("far", [])
+	if not far.is_empty() and _far_by_chunk.has(far[0]):
+		(_far_by_chunk[far[0]] as MultiMeshInstance3D).multimesh.set_instance_transform(far[1], gone)
+
+
+## Rimette l'albero i nel disegno del bosco (se lo si era staccato senza colpirlo).
+func show_tree(i: int) -> void:
+	var t: Dictionary = trees[i]
+	var near: Array = t.get("near", [])
+	if not near.is_empty() and _groups.has(near[0]):
+		var mmi: MultiMeshInstance3D = _groups[near[0]].get("mmi")
+		if mmi != null:
+			mmi.multimesh.set_instance_transform(near[1], t["xf"])
+	var far: Array = t.get("far", [])
+	if not far.is_empty() and _far_by_chunk.has(far[0]) and t.has("far_xf"):
+		(_far_by_chunk[far[0]] as MultiMeshInstance3D).multimesh.set_instance_transform(far[1], t["far_xf"])
+
+
+func set_trunk_collision(i: int, on: bool) -> void:
+	var cs: CollisionShape3D = trees[i].get("shape")
+	if cs != null:
+		cs.set_deferred("disabled", not on)
+
+
+## La mesh dell'albero (con i materiali del bosco) e i suoi dati (altezza, raggi...).
+func tree_mesh(file: String) -> ArrayMesh:
+	return _tree_mesh(file)
+
+
+func tree_meta(file: String) -> Dictionary:
+	return _tree_meta.get(file, {})
 
 
 ## Muri invisibili poco dentro le creste del bordo.

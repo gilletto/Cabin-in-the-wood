@@ -16,14 +16,18 @@ const SKY_SHADER := preload("res://shaders/level/dusk_sky.gdshader")
 const FIREPLACE_SCENE := "res://scenes/fireplace.tscn"
 const FOREST_SCENE := "res://scenes/bosco.tscn"
 const OutdoorLight := preload("res://scripts/outdoor/outdoor_light.gd")
+const AxeScript := preload("res://scripts/felling/axe.gd")
+const WOOD_SHADER := preload("res://shaders/felling/felling_wood.gdshader")
+## Il ceppo da spacco con l'ascia piantata, accanto alla porta (fuori).
+const AXE_BLOCK_POS := Vector2(6.3, 9.4)
 
 enum Mode { WALK, BENCH, FIRE, SEATED, TRANSIT }
 const MODE_NAMES := ["cammino", "banco", "camino", "seduto", "transizione"]
 
 ## Flag della riga di comando che appartengono alla casetta; tutti gli altri
 ## "--qualcosa" sono test del banco e fanno partire subito la modalità banco.
-const OWN_FLAGS := ["--camino", "--casetta", "--senza-camino", "--looks", "--bosco", "--senza-bosco"]
-const OWN_PREFIXES := ["--shots=", "--tempo=", "--look=", "--ora=", "--qualita="]
+const OWN_FLAGS := ["--camino", "--casetta", "--senza-camino", "--looks", "--bosco", "--senza-bosco", "--abbatti"]
+const OWN_PREFIXES := ["--shots=", "--tempo=", "--look=", "--ora=", "--qualita=", "--specie="]
 
 const QUALITY_NAMES := ["Bassa", "Media", "Alta"]
 const TIME_SCALES := [1.0, 3.0, 10.0, 30.0]
@@ -77,6 +81,12 @@ var _door_t := 0.0 ## 0 chiusa .. 1 aperta
 ## del banco e con --senza-bosco: allora tutto come prima (sera, niente Sole).
 var forest: Node3D = null
 var outdoor: OutdoorLight = null
+## L'ascia (solo col bosco): presa dal ceppo da spacco con E.
+var axe: AxeScript = null
+var holding_axe := false
+var _block_axe: Node3D = null
+var _axe_shown := false
+var _shake := 0.0
 
 # transizione della telecamera in corso
 var _trans_active := false
@@ -152,6 +162,15 @@ func _ready() -> void:
 	player.eyes.fov = WALK_FOV
 	player.eyes.near = 0.04
 	_spawn_fireplace()
+	if forest != null:
+		_make_axe_block()
+		axe = AxeScript.new()
+		axe.name = "Ascia"
+		player.eyes.add_child(axe)
+		axe.forest = forest
+		axe.message.connect(func(t: String) -> void: hud.toast(t))
+		axe.shake.connect(func(s: float) -> void: _shake = maxf(_shake, s))
+		axe.report_ready.connect(_show_felling_report)
 	var q: Variant = wb.get("quality")
 	quality = int(q) if q != null else 1
 	_apply_quality(quality)
@@ -182,6 +201,8 @@ func _ready() -> void:
 		_looks_test.call_deferred()
 	elif "--bosco" in OS.get_cmdline_user_args():
 		_bosco_test.call_deferred()
+	elif "--abbatti" in OS.get_cmdline_user_args():
+		_abbatti_test.call_deferred()
 	else:
 		hud.set_fade(1.0)
 		hud.fade_to(0.0, 1.4)
@@ -652,6 +673,7 @@ func _process(delta: float) -> void:
 	if _trans_active:
 		_update_transition(delta)
 	_update_door(delta)
+	_sync_axe(delta)
 	match mode:
 		Mode.BENCH:
 			if _bench_latch and not _any_latch_key():
@@ -698,7 +720,7 @@ func _update_target() -> void:
 	if not hit.is_empty() and hit["collider"] is Area3D:
 		var a := hit["collider"] as Area3D
 		if a.is_in_group("interact_bench") or a.is_in_group("interact_fireplace") or a.is_in_group("interact_chair") \
-				or a.is_in_group("interact_door"):
+				or a.is_in_group("interact_door") or a.is_in_group("interact_axe"):
 			area = a
 	_target = area
 	if area == null:
@@ -708,6 +730,8 @@ func _update_target() -> void:
 	var text := str(area.get_meta("prompt", "E — Interagisci"))
 	if area.is_in_group("interact_door"):
 		text = "E — Chiudi la porta" if _door_open else "E — Apri la porta"
+	elif area.is_in_group("interact_axe"):
+		text = "E — Posa l'ascia" if holding_axe else "E — Prendi l'ascia"
 	if area.is_in_group("interact_fireplace") and fireplace != null and fireplace.has_method("is_lit") and not fireplace.call("is_lit"):
 		text += "     F — Accendi il fuoco"
 	hud.set_prompt(text)
@@ -725,6 +749,115 @@ func _interact() -> void:
 		_enter_seated()
 	elif _target.is_in_group("interact_door"):
 		toggle_door()
+	elif _target.is_in_group("interact_axe"):
+		holding_axe = not holding_axe
+		if _block_axe != null:
+			_block_axe.visible = not holding_axe
+		hud.toast("Hai preso l'ascia" if holding_axe else "Ascia posata sul ceppo")
+		_update_hints()
+
+
+## L'ascia si vede e funziona solo camminando (non al banco, al camino, seduti).
+## Qui anche il tremolio della visuale ai colpi.
+func _sync_axe(delta: float) -> void:
+	if axe == null:
+		return
+	var show := holding_axe and mode == Mode.WALK and not _mouse_released
+	if show != _axe_shown:
+		_axe_shown = show
+		axe.set_enabled(show)
+	if _shake > 0.0:
+		_shake = maxf(_shake - delta * 3.0, 0.0)
+		var k := _shake * _shake * 0.02
+		player.eyes.h_offset = randf_range(-k, k)
+		player.eyes.v_offset = randf_range(-k, k)
+	elif player.eyes.h_offset != 0.0:
+		player.eyes.h_offset = 0.0
+		player.eyes.v_offset = 0.0
+
+
+## Il ceppo da spacco fuori dalla porta, con l'ascia piantata sopra.
+func _make_axe_block() -> void:
+	var y := _ground_y(AXE_BLOCK_POS.x, AXE_BLOCK_POS.y)
+	var root := Node3D.new()
+	root.name = "CeppoDaSpacco"
+	root.position = Vector3(AXE_BLOCK_POS.x, y, AXE_BLOCK_POS.y)
+	add_child(root)
+	var h := 0.48
+	var r := 0.27
+	var mi := MeshInstance3D.new()
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = r
+	cyl.bottom_radius = r * 1.06
+	cyl.height = h + 0.15
+	cyl.radial_segments = 28
+	mi.mesh = cyl
+	mi.position = Vector3(0.0, (h - 0.15) * 0.5, 0.0)
+	var m := ShaderMaterial.new()
+	m.shader = WOOD_SHADER
+	m.set_shader_parameter("radius_base", r)
+	m.set_shader_parameter("radius_top", r)
+	m.set_shader_parameter("ring_density", 80.0)
+	m.set_shader_parameter("fresh", 0.0)
+	# legno vecchio, ingrigito in cima
+	m.set_shader_parameter("sap_color", Color(0.62, 0.55, 0.47))
+	m.set_shader_parameter("heart_color", Color(0.56, 0.48, 0.4))
+	m.set_shader_parameter("late_color", Color(0.42, 0.35, 0.28))
+	var dir := "res://assets/textures/ciocchi/quercia/"
+	for f in DirAccess.get_files_at(dir):
+		var low := f.to_lower()
+		if low.ends_with(".import"):
+			continue
+		if "diff" in low:
+			m.set_shader_parameter("bark_albedo", load(dir + f))
+		elif "nor_gl" in low:
+			m.set_shader_parameter("bark_normal", load(dir + f))
+		elif "arm" in low:
+			m.set_shader_parameter("bark_arm", load(dir + f))
+	mi.material_override = m
+	root.add_child(mi)
+	var body := StaticBody3D.new()
+	var cs := CollisionShape3D.new()
+	var shape := CylinderShape3D.new()
+	shape.radius = r
+	shape.height = h
+	cs.shape = shape
+	cs.position = Vector3(0.0, h * 0.5, 0.0)
+	body.add_child(cs)
+	root.add_child(body)
+	var ps := load(AxeScript.AXE_SCENE) as PackedScene
+	if ps != null:
+		_block_axe = ps.instantiate() as Node3D
+		var b := Basis(Vector3.UP, 0.5) * Basis(Vector3.RIGHT, deg_to_rad(118.0))
+		_block_axe.transform = Transform3D(b, Vector3(0.0, h - 0.025, 0.0) - b * Vector3(0.0, 0.36, 0.17))
+		root.add_child(_block_axe)
+	var area := Area3D.new()
+	area.collision_layer = 32
+	area.collision_mask = 0
+	area.monitoring = false
+	area.monitorable = true
+	area.add_to_group("interact_axe")
+	var acs := CollisionShape3D.new()
+	var abox := BoxShape3D.new()
+	abox.size = Vector3(0.9, 1.1, 0.9)
+	acs.shape = abox
+	acs.position = Vector3(0.0, 0.6, 0.0)
+	area.add_child(acs)
+	root.add_child(area)
+
+
+## La pagella dell'albero abbattuto (tolleranze larghe: è un gioco tranquillo).
+func _show_felling_report(r: Dictionary) -> void:
+	var lines: Array[String] = ["Albero abbattuto! (%s, Ø %d cm)" % [r.get("specie", ""), int(float(r.get("diametro", 0.0)) * 100.0)]]
+	var nd := float(r.get("tacca_profondita", 0.0)) * 100.0
+	var na := float(r.get("tacca_apertura", 0.0))
+	var ht := float(r.get("cerniera_spessore", 0.0)) * 100.0
+	var de := float(r.get("direzione_errore", 0.0))
+	lines.append("Tacca: %d%% del diametro %s · apertura %d° %s" % [int(nd), "✓" if nd >= 15.0 and nd <= 45.0 else "·", int(na), "✓" if na >= 35.0 else "·"])
+	lines.append("Cerniera: %d%% %s · direzione: %d° dalla tacca %s" % [int(ht), "✓" if ht >= 4.0 and ht <= 20.0 else "·", int(de), "✓" if de <= 20.0 else "·"])
+	var secs := int(float(r.get("tempo", 0.0)))
+	lines.append("%d colpi · %d:%02d" % [int(r.get("colpi", 0)), secs / 60, secs % 60])
+	hud.toast("\n".join(lines), 9.0)
 
 
 func toggle_door() -> void:
@@ -911,7 +1044,10 @@ func _update_hints() -> void:
 			if _mouse_released:
 				hud.set_hints("Clic nella finestra per riprendere")
 			else:
-				hud.set_hints("WASD: cammina   Maiusc: corri   Mouse: guardati intorno\nE: interagisci   Esc: libera il mouse   F3: prestazioni   F4: qualità   F6: stile   F7: ora")
+				var t := "WASD: cammina   Maiusc: corri   Mouse: guardati intorno\nE: interagisci   Esc: libera il mouse   F3: prestazioni   F4: qualità   F6: stile   F7: ora"
+				if holding_axe and axe != null:
+					t = axe.hint_text() + "\n" + t
+				hud.set_hints(t)
 		Mode.FIRE:
 			var t := ""
 			if fireplace != null and fireplace.has_method("hints_text"):
@@ -1303,6 +1439,148 @@ func _ground_y(x: float, z: float) -> float:
 		return 0.0
 	var h: float = (forest.get("terrain") as Node).get("data").call("get_height", Vector3(x, 0.0, z))
 	return 0.0 if is_nan(h) else h
+
+
+# --- Test: godot --path . -- --abbatti --shots=<cartella> [--specie=faggio] ------------
+## Abbatte da solo un albero vicino alla casetta: tacca dal lato del giocatore
+## (colpi dritti e inclinati alternati), poi il taglio di abbattimento dall'altra
+## parte finché cade. Foto e tempi del lavoro in thread.
+func _abbatti_test() -> void:
+	var want := "faggio"
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--specie="):
+			want = a.trim_prefix("--specie=")
+	print("ABBATTI: inizio (specie cercata: %s)" % want)
+	hud.set_fade(0.0)
+	player.mouse_sensitivity = 0.0
+	await _wait(5.0) # bosco, impostori
+	var sc: Variant = forest.get("scatter")
+	if sc == null:
+		print("ABBATTI: niente bosco")
+		get_tree().quit()
+		return
+	var trees: Array = sc.get("trees")
+	var best := -1
+	var bd := 1e9
+	for i in trees.size():
+		var t: Dictionary = trees[i]
+		if t.get("young", false) or str(t["species"]) != want or not t.has("xf"):
+			continue
+		var p: Vector2 = t["pos"]
+		var d := p.distance_to(Vector2(0.0, 3.0))
+		if d > 12.0 and d < bd:
+			bd = d
+			best = i
+	if best < 0:
+		print("ABBATTI: nessun albero adatto")
+		get_tree().quit()
+		return
+	var ft: Node3D = forest.call("activate_tree", best)
+	var t0 := Time.get_ticks_msec()
+	while not ft.call("is_ready"):
+		await get_tree().process_frame
+	print("ABBATTI: albero %d (%s) a %.1f m, griglia pronta in %d ms, raggio %.2f-%.2f m, pendenza %s" % [best,
+		ft.get("species"), bd, Time.get_ticks_msec() - t0, ft.get("radius_base"), ft.get("radius_top"), ft.get("lean")])
+	holding_axe = true
+	var base: Vector3 = ft.global_position
+	var toward := Vector3(-base.x, 0.0, 3.0 - base.z).normalized() # dal tronco verso la casetta
+	var side := toward.cross(Vector3.UP).normalized()
+	var r: float = ft.get("radius_top")
+	var stand := base + toward * (r + 0.85)
+	stand.y = _ground_y(stand.x, stand.z)
+	player.place(stand, 0.0)
+	player.look_toward(base + Vector3.UP * 0.9)
+	await _wait(0.6)
+	await _shot("abbatti_01_prima")
+	# tacca: verso il giocatore, ~1/3 del diametro
+	var eye := stand + Vector3.UP * 1.62
+	var n_hits := 0
+	for round_i in 9:
+		for lat: float in [-0.55, -0.2, 0.2, 0.55]:
+			var level := round_i % 2 == 0
+			var h := 0.55 if level else 0.62 + 0.05 * (round_i / 2)
+			TEST_TILT = 0.0 if level else 45.0
+			var aim := base + Vector3.UP * h + side * lat * r
+			var p: Variant = ft.call("raycast", eye, (aim - eye).normalized(), 3.0)
+			if p == null:
+				continue
+			var sw := (aim - eye)
+			sw.y = 0.0
+			var tilt_now := TEST_TILT
+			var e2: Variant = ft.call("blade_entry", p, sw.normalized(), tilt_now)
+			if e2 != null:
+				p = e2
+			ft.call("chop", p, sw.normalized(), tilt_now, 0.85)
+			n_hits += 1
+			await _wait(0.12)
+	await _until_idle(ft)
+	print("ABBATTI: tacca fatta, %d colpi, fibre intere %.0f%%" % [n_hits, float(ft.get("held_frac")) * 100.0])
+	player.look_toward(base + Vector3.UP * 0.6)
+	await _wait(0.4)
+	await _shot("abbatti_02_tacca")
+	# taglio di abbattimento dall'altra parte, un filo più in alto della base della tacca
+	var stand2 := base - toward * (r + 0.85)
+	stand2.y = _ground_y(stand2.x, stand2.z)
+	player.place(stand2, 0.0)
+	player.look_toward(base + Vector3.UP * 0.9)
+	var eye2 := stand2 + Vector3.UP * 1.62
+	TEST_TILT = 0.0
+	var guard := 0
+	while ft.get("state") != "cade" and ft.get("state") != "a_terra" and guard < 90:
+		for lat: float in [-0.6, -0.3, 0.0, 0.3, 0.6]:
+			var aim := base + Vector3.UP * 0.6 + side * lat * r
+			var p: Variant = ft.call("raycast", eye2, (aim - eye2).normalized(), 3.0)
+			if p == null:
+				continue
+			var sw := (aim - eye2)
+			sw.y = 0.0
+			var tilt_now := TEST_TILT
+			var e2: Variant = ft.call("blade_entry", p, sw.normalized(), tilt_now)
+			if e2 != null:
+				p = e2
+			ft.call("chop", p, sw.normalized(), tilt_now, 0.9)
+			guard += 1
+			n_hits += 1
+			await _wait(0.12)
+			if ft.get("state") == "scricchiola" and guard % 5 == 0:
+				print("ABBATTI: scricchiola, fibre intere %.0f%%" % (float(ft.get("held_frac")) * 100.0))
+		await _until_idle(ft)
+		if guard == 25:
+			await _shot("abbatti_03_cerniera")
+	print("ABBATTI: stato %s dopo %d colpi" % [ft.get("state"), n_hits])
+	print("ABBATTI: pagella %s" % [ft.get("report")])
+	# la caduta, vista da lontano di lato
+	var far := base + side * 9.0 + toward * 4.0
+	far.y = _ground_y(far.x, far.z)
+	player.place(far, 0.0)
+	player.look_toward(base + Vector3.UP * 5.0)
+	await _wait(1.0)
+	await _shot("abbatti_04_cade")
+	var w := 0.0
+	while ft.get("state") != "a_terra" and w < 15.0:
+		await _wait(0.25)
+		w += 0.25
+	print("ABBATTI: a terra dopo %.1f s" % w)
+	await _wait(1.0)
+	await _shot("abbatti_05_a_terra")
+	var near := base + toward * 1.3 + side * 0.4
+	near.y = _ground_y(near.x, near.z)
+	player.place(near, 0.0)
+	player.look_toward(base + Vector3.UP * 0.4)
+	await _wait(0.6)
+	await _shot("abbatti_06_ceppo")
+	print("ABBATTI: fine")
+	get_tree().quit()
+
+
+var TEST_TILT := 0.0
+
+
+func _until_idle(ft: Node) -> void:
+	var t := 0.0
+	while bool(ft.get("_busy")) and t < 20.0:
+		await get_tree().process_frame
+		t += get_process_delta_time()
 
 
 func _looks_test() -> void:

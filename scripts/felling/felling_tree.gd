@@ -1,0 +1,836 @@
+extends Node3D
+## Un albero del bosco che si sta abbattendo con l'ascia.
+##
+## La parte bassa del tronco (fascia da Y0 a Y1) diventa una griglia SDF di legno
+## (come il pezzo sul banco): ogni colpo d'ascia toglie un cuneo esatto (facce
+## piatte come quelle vere, non a gradini), poi i blocchetti toccati vengono
+## ricostruiti con Surface Nets in un thread. Sopra la fascia resta il modello
+## dell'albero (EZ-Tree), con la corteccia tagliata sotto Y1.
+##
+## Dopo ogni colpo si guarda quanto legno tiene ancora in piedi l'albero: una
+## griglia di "fibre" verticali dentro il tronco; una fibra è tagliata se in un
+## punto della fascia il legno non c'è più. Quando resta poco legno (la cerniera),
+## l'albero cade:
+##  - verso la tacca (il baricentro del legno tolto), ma guidato dalla forma della
+##    cerniera: una cerniera lunga e stretta lo fa cadere perpendicolare a sé;
+##  - prima ruota sulla cerniera (con la gravità), poi si posa sul terreno, con
+##    un piccolo rimbalzo;
+##  - il ceppo resta, con le facce dei colpi e le fibre strappate della cerniera.
+## Alla fine una "pagella" gentile: tacca, cerniera, direzione, colpi, tempo.
+##
+## Sistema dell'albero (locale): origine alla base del tronco, +Y in su, la stessa
+## rotazione dell'istanza nel bosco ma senza scala (metri veri).
+
+const SN := preload("res://scripts/wood/surface_nets.gd")
+const WOOD_SHADER := preload("res://shaders/felling/felling_wood.gdshader")
+const BARK_CLIP := preload("res://shaders/outdoor/tree_bark_clip.gdshader")
+
+const VOXEL := 0.012
+const Y0 := -0.1 ## fondo della fascia (un po' sotto terra)
+const Y1 := 1.5 ## cima della fascia: sopra c'è il modello
+const CUT_MIN := 0.22 ## dove si può colpire (altezza sul terreno)
+const CUT_MAX := 1.35
+const CHUNK := 16
+const FALL_HELD := 0.13 ## sotto questa frazione di fibre intere l'albero va giù
+const CREAK_HELD := 0.3 ## sotto questa scricchiola
+
+## Colori del legno fresco per specie (alburno, durame, legno tardivo).
+const WOOD_COLORS := {
+	"faggio": [Color(0.9, 0.78, 0.64), Color(0.86, 0.7, 0.56), Color(0.72, 0.56, 0.42)],
+	"quercia": [Color(0.86, 0.74, 0.54), Color(0.7, 0.53, 0.33), Color(0.56, 0.4, 0.24)],
+	"betulla": [Color(0.94, 0.88, 0.74), Color(0.9, 0.83, 0.68), Color(0.8, 0.7, 0.54)],
+	"abete": [Color(0.94, 0.86, 0.66), Color(0.9, 0.8, 0.6), Color(0.76, 0.6, 0.4)],
+}
+## Durezza: quanto entra la lama a parità di colpo (1 = faggio).
+const BITE := {"faggio": 1.0, "quercia": 0.85, "betulla": 1.12, "abete": 1.2}
+
+signal hit_done(info: Dictionary)
+signal creaking(level: float)
+signal fell(report: Dictionary)
+signal landed(strength: float)
+
+var species := "faggio"
+var tree_index := -1
+var tree_height := 18.0
+var crown_base := 6.0
+var crown_radius := 6.0
+var radius_base := 0.25 ## raggio a y = 0.3
+var radius_top := 0.2 ## raggio a y = 1.3
+var lean := Vector2.ZERO ## spostamento del midollo per metro d'altezza
+var terrain: Node3D = null
+
+var state := "preparazione" ## preparazione, in_piedi, scricchiola, cade, a_terra
+var hits := 0
+var held_frac := 1.0
+var report := {}
+
+var _scale := 1.0
+var _model: MeshInstance3D
+var _wood_mat: ShaderMaterial
+var _nx := 0
+var _ny := 0
+var _nz := 0
+var _origin := Vector3.ZERO ## angolo della griglia nel sistema dell'albero
+var _sdf := PackedFloat32Array()
+var _chunks := {} ## Vector3i -> MeshInstance3D
+var _band: Node3D
+var _busy := false
+var _queue: Array = [] ## colpi in attesa (arrivati mentre il thread lavorava)
+var _t_first := 0.0
+var _removed_cols := {} ## per l'analisi
+# caduta
+var _stem: Node3D
+var _stump: Node3D
+var _fall_dir := Vector3.FORWARD
+var _fall_axis := Vector3.RIGHT
+var _theta := 0.0
+var _omega := 0.0
+var _theta_land := 1.5
+var _lever := 6.0
+var _inertia := 60.0
+var _bounced := false
+var _rest_t := 0.0
+
+
+## tree: il dizionario dell'albero del bosco (pos, species, file, scale, xf);
+## mesh: la mesh con i materiali del bosco; meta: i dati di alberi.json.
+func setup(tree: Dictionary, mesh: ArrayMesh, meta: Dictionary, terrain_node: Node3D) -> void:
+	species = str(tree.get("species", "faggio"))
+	tree_index = int(tree.get("index", -1))
+	terrain = terrain_node
+	var xf: Transform3D = tree["xf"]
+	_scale = xf.basis.get_scale().x
+	transform = Transform3D(xf.basis.orthonormalized(), xf.origin)
+	tree_height = float(meta.get("height_m", 18.0)) * _scale
+	crown_base = float(meta.get("crown_base_height_m", tree_height * 0.4)) * _scale
+	crown_radius = float(meta.get("crown_radius_m", 5.0)) * _scale
+	_measure_trunk(mesh)
+	# il modello: stessa mesh, corteccia tagliata sotto la fascia
+	var m := mesh.duplicate() as ArrayMesh
+	for s in m.get_surface_count():
+		var mat := m.surface_get_material(s) as ShaderMaterial
+		if mat != null and mat.shader != null and mat.shader.resource_path.ends_with("tree_bark.gdshader"):
+			var c := ShaderMaterial.new()
+			c.shader = BARK_CLIP
+			for p: Dictionary in RenderingServer.get_shader_parameter_list(mat.shader.get_rid()):
+				var v: Variant = mat.get_shader_parameter(p["name"])
+				if v != null:
+					c.set_shader_parameter(p["name"], v)
+			c.set_shader_parameter("clip_below", (Y1 - 0.01) / _scale)
+			c.set_shader_parameter("model_scale", _scale)
+			c.set_shader_parameter("cyl_lean", lean)
+			c.set_shader_parameter("cyl_until", 3.0)
+			c.set_shader_parameter("uv_scale", Vector2.ONE)
+			m.surface_set_material(s, c)
+			_wood_mat = _make_wood_material(mat)
+	if _wood_mat == null:
+		_wood_mat = _make_wood_material(null)
+	_model = MeshInstance3D.new()
+	_model.name = "Modello"
+	_model.mesh = m
+	_model.scale = Vector3.ONE * _scale
+	add_child(_model)
+	_band = Node3D.new()
+	_band.name = "Fascia"
+	add_child(_band)
+	# finché la griglia non è pronta, un cilindro semplice al posto della fascia
+	var tmp := MeshInstance3D.new()
+	tmp.name = "Provvisorio"
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = _radius_at(Y1)
+	cyl.bottom_radius = _radius_at(Y0)
+	cyl.height = Y1 - Y0
+	cyl.radial_segments = 24
+	tmp.mesh = cyl
+	tmp.position = Vector3(lean.x * (Y0 + Y1) * 0.5, (Y0 + Y1) * 0.5, lean.y * (Y0 + Y1) * 0.5)
+	tmp.material_override = _wood_mat
+	_band.add_child(tmp)
+	WorkerThreadPool.add_task(_build_grid)
+
+
+## Raggio e inclinazione del tronco misurati sulla mesh (i vertici della corteccia
+## a due altezze): così la fascia SDF combacia con il modello.
+func _measure_trunk(mesh: ArrayMesh) -> void:
+	var arr := mesh.surface_get_arrays(0)
+	var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+	var stats := {}
+	for h: float in [0.55, 1.45]:
+		var hl := h / _scale
+		var c := Vector2.ZERO
+		var n := 0
+		var pts: Array[Vector2] = []
+		for v in verts:
+			if absf(v.y - hl) < 0.06 / _scale and Vector2(v.x, v.z).length() < 1.0:
+				pts.append(Vector2(v.x, v.z) * _scale)
+				c += Vector2(v.x, v.z) * _scale
+				n += 1
+		if n < 6:
+			continue
+		c /= n
+		var r := 0.0
+		for p in pts:
+			r += p.distance_to(c)
+		stats[h] = [c, r / n]
+	if stats.size() == 2:
+		var a: Array = stats[0.55]
+		var b: Array = stats[1.45]
+		lean = ((b[0] as Vector2) - (a[0] as Vector2)) / 0.9
+		var slope := (float(b[1]) - float(a[1])) / 0.9
+		radius_top = float(a[1]) + slope * (1.3 - 0.55)
+		radius_base = float(a[1]) + slope * (0.3 - 0.55) + 0.01 # un filo di svasatura alla base
+	else:
+		radius_base = 0.25 * _scale
+		radius_top = 0.2 * _scale
+
+
+func _radius_at(y: float) -> float:
+	return lerpf(radius_base, radius_top, clampf(y - 0.3, -0.3, 1.6))
+
+
+## Distanza firmata dal tronco intatto (negativa dentro).
+func _trunk_sdf(p: Vector3) -> float:
+	var c := lean * p.y
+	return Vector2(p.x - c.x, p.z - c.y).length() - _radius_at(p.y)
+
+
+func _make_wood_material(bark_src: ShaderMaterial) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = WOOD_SHADER
+	var cols: Array = WOOD_COLORS.get(species, WOOD_COLORS["faggio"])
+	m.set_shader_parameter("sap_color", cols[0])
+	m.set_shader_parameter("heart_color", cols[1])
+	m.set_shader_parameter("late_color", cols[2])
+	m.set_shader_parameter("lean", lean)
+	m.set_shader_parameter("radius_base", radius_base)
+	m.set_shader_parameter("radius_top", radius_top)
+	m.set_shader_parameter("ring_density", 70.0 if species == "quercia" else 95.0)
+	m.set_shader_parameter("bark_thickness", 0.006 if species == "faggio" or species == "betulla" else 0.014)
+	if bark_src != null:
+		for p: String in ["bark_albedo", "bark_normal", "bark_arm"]:
+			m.set_shader_parameter(p, bark_src.get_shader_parameter(p))
+		m.set_shader_parameter("bark_tint", bark_src.get_shader_parameter("tint"))
+		m.set_shader_parameter("bark_desat", bark_src.get_shader_parameter("desaturate"))
+	return m
+
+
+# --- Griglia SDF (in un thread) -------------------------------------------------------
+
+func _build_grid() -> void:
+	var rmax := maxf(_radius_at(Y0), _radius_at(Y1)) + 0.04
+	var off := lean * ((Y0 + Y1) * 0.5)
+	var half := rmax + lean.length() * (Y1 - Y0) * 0.5 + 0.03
+	_nx = int(ceil(half * 2.0 / VOXEL)) + 1
+	_nz = _nx
+	_ny = int(ceil((Y1 - Y0) / VOXEL)) + 1
+	_origin = Vector3(off.x - half, Y0, off.y - half)
+	var g := PackedFloat32Array()
+	g.resize(_nx * _ny * _nz)
+	var k := 0
+	for z in _nz:
+		var pz := _origin.z + z * VOXEL
+		for y in _ny:
+			var py := _origin.y + y * VOXEL
+			var c := lean * py
+			var r := _radius_at(py)
+			for x in _nx:
+				var px := _origin.x + x * VOXEL
+				var dx := px - c.x
+				var dz := pz - c.y
+				g[k] = sqrt(dx * dx + dz * dz) - r
+				k += 1
+	_sdf = g
+	var all: Array[Vector3i] = []
+	for cz in range(0, _nz - 1, CHUNK):
+		for cy in range(0, _ny - 1, CHUNK):
+			for cx in range(0, _nx - 1, CHUNK):
+				all.append(Vector3i(cx, cy, cz))
+	var meshes := _mesh_chunks(g, all)
+	_apply_meshes.call_deferred(meshes, true)
+
+
+func _mesh_chunks(g: PackedFloat32Array, list: Array[Vector3i]) -> Dictionary:
+	var out := {}
+	for c in list:
+		var res := SN.build_chunk(g, _nx, _ny, _nz, c.x, c.y, c.z, CHUNK, VOXEL, _origin)
+		out[c] = res
+	return out
+
+
+func _apply_meshes(meshes: Dictionary, first: bool) -> void:
+	if first:
+		var tmp := _band.get_node_or_null("Provvisorio")
+		if tmp != null:
+			tmp.queue_free()
+		state = "in_piedi"
+	for c: Vector3i in meshes:
+		var res: Array = meshes[c]
+		var mi: MeshInstance3D = _chunks.get(c)
+		if res.is_empty():
+			if mi != null:
+				mi.mesh = null
+			continue
+		var arrays := []
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX] = res[0]
+		arrays[Mesh.ARRAY_NORMAL] = res[1]
+		arrays[Mesh.ARRAY_INDEX] = res[2]
+		var am := ArrayMesh.new()
+		am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		if mi == null:
+			mi = MeshInstance3D.new()
+			mi.material_override = _wood_mat
+			_band.add_child(mi)
+			_chunks[c] = mi
+		mi.mesh = am
+
+
+func is_ready() -> bool:
+	return state != "preparazione"
+
+
+# --- Mira: dove entra la lama ---------------------------------------------------------
+
+## Punto della superficie del legno colpito da un raggio (coordinate del mondo),
+## o null. Marcia nella griglia (o nel tronco intatto se non è pronta).
+func raycast(from: Vector3, dir: Vector3, max_dist: float) -> Variant:
+	var inv := global_transform.affine_inverse()
+	var o := inv * from
+	var d := (inv.basis * dir).normalized()
+	var t := 0.0
+	while t < max_dist:
+		var p := o + d * t
+		var dist := _sample(p)
+		if dist < 0.002:
+			return global_transform * p
+		t += maxf(dist * 0.9, 0.004)
+	return null
+
+
+## Distanza firmata in un punto (sistema dell'albero): trilineare nella griglia,
+## il tronco intatto fuori dalla griglia.
+func _sample(p: Vector3) -> float:
+	if _sdf.is_empty():
+		return _trunk_sdf(p) if p.y > Y0 else 1.0
+	var f := (p - _origin) / VOXEL
+	if f.x < 0.0 or f.y < 0.0 or f.z < 0.0 or f.x >= _nx - 1 or f.y >= _ny - 1 or f.z >= _nz - 1:
+		if p.y >= Y1 and p.y < crown_base:
+			return _trunk_sdf(p)
+		return maxf(_trunk_sdf(p), 0.02)
+	var ix := int(f.x)
+	var iy := int(f.y)
+	var iz := int(f.z)
+	var tx := f.x - ix
+	var ty := f.y - iy
+	var tz := f.z - iz
+	var sy := _nx
+	var sz := _nx * _ny
+	var i := ix + iy * sy + iz * sz
+	var c00 := lerpf(_sdf[i], _sdf[i + 1], tx)
+	var c10 := lerpf(_sdf[i + sy], _sdf[i + sy + 1], tx)
+	var c01 := lerpf(_sdf[i + sz], _sdf[i + sz + 1], tx)
+	var c11 := lerpf(_sdf[i + sy + sz], _sdf[i + sy + sz + 1], tx)
+	return lerpf(lerpf(c00, c10, ty), lerpf(c01, c11, ty), tz)
+
+
+## Dove entra davvero la lama: la lama segue il suo piano di colpo, quindi dal
+## punto mirato si torna indietro lungo la traiettoria (orizzontale, o inclinata
+## verso il basso) e si cerca il primo legno lungo di essa. Così i colpi dati in
+## un taglio già aperto vanno in fondo al taglio, invece di mordere il labbro di
+## sopra (che è quello che vede il raggio della vista).
+func blade_entry(aimed: Vector3, swing: Vector3, tilt_deg: float) -> Variant:
+	var s := Vector3(swing.x, 0.0, swing.z).normalized()
+	var t := (s * cos(deg_to_rad(tilt_deg)) - Vector3.UP * sin(deg_to_rad(tilt_deg))).normalized()
+	var e := Vector3.UP.cross(s).normalized()
+	var n := t.cross(e).normalized()
+	if n.y < 0.0:
+		n = -n
+	var side := 1.0 if tilt_deg < 15.0 else -1.0
+	var inv := global_transform.affine_inverse()
+	var tl := (inv.basis * t).normalized()
+	var start := inv * (aimed - t * 0.5)
+	# si cerca il fondo del taglio un filo dal lato del truciolo (dentro
+	# l'apertura), poi il colpo parte alla quota mirata a quella profondità
+	var probe := (inv.basis * n).normalized() * side * 0.012
+	var d := 0.0
+	while d < 1.2:
+		var dist := _sample(start + probe + tl * d)
+		if dist < 0.002:
+			return global_transform * (start + tl * d)
+		d += clampf(dist * 0.8, 0.003, 0.02)
+	return null
+
+
+## Quota del punto nel sistema dell'albero (per dire "troppo in alto/basso").
+func local_height(world_point: Vector3) -> float:
+	return (global_transform.affine_inverse() * world_point).y
+
+
+# --- Il colpo ---------------------------------------------------------------------------
+
+## Un colpo d'ascia. point: dove la lama tocca il legno (mondo); swing: direzione
+## del colpo (orizzontale, verso il tronco, mondo); tilt: inclinazione della lama in
+## gradi (0 = colpo dritto, >0 = dall'alto verso il basso); power 0..1.
+## Restituisce false se il colpo non si può dare (albero non pronto o già caduto).
+func chop(point: Vector3, swing: Vector3, tilt_deg: float, power: float) -> bool:
+	if state == "preparazione" or state == "cade" or state == "a_terra":
+		return false
+	if hits == 0:
+		_t_first = Time.get_ticks_msec() / 1000.0
+	hits += 1
+	var inv := global_transform.affine_inverse()
+	var w := {"p": inv * point, "s": (inv.basis * swing).normalized(), "tilt": tilt_deg, "power": power}
+	_queue.append(w)
+	if not _busy:
+		_next_job()
+	return true
+
+
+func _next_job() -> void:
+	if _queue.is_empty():
+		_busy = false
+		return
+	_busy = true
+	var w: Dictionary = _queue.pop_front()
+	WorkerThreadPool.add_task(_job.bind(w))
+
+
+## In un thread: toglie il cuneo, ricostruisce i blocchetti toccati, analizza le fibre.
+func _job(w: Dictionary) -> void:
+	var g := _sdf # copia alla prima scrittura: il thread principale legge ancora la vecchia
+	var box := _apply_wedge(g, w)
+	var dirty: Array[Vector3i] = []
+	if box.size != Vector3.ZERO:
+		var b0 := Vector3i(box.position)
+		var e := Vector3i(box.position + box.size) + Vector3i(2, 2, 2)
+		var c0 := Vector3i(maxi(b0.x - 2, 0) / CHUNK, maxi(b0.y - 2, 0) / CHUNK, maxi(b0.z - 2, 0) / CHUNK)
+		var c1 := Vector3i(mini(e.x, _nx - 1) / CHUNK, mini(e.y, _ny - 1) / CHUNK, mini(e.z, _nz - 1) / CHUNK)
+		for cz in range(c0.z, c1.z + 1):
+			for cy in range(c0.y, c1.y + 1):
+				for cx in range(c0.x, c1.x + 1):
+					dirty.append(Vector3i(cx * CHUNK, cy * CHUNK, cz * CHUNK))
+	var meshes := _mesh_chunks(g, dirty)
+	var an := _analyze(g)
+	an["removed"] = box.size != Vector3.ZERO
+	an["depth"] = w.get("depth", 0.0)
+	_job_done.call_deferred(g, meshes, an)
+
+
+func _job_done(g: PackedFloat32Array, meshes: Dictionary, an: Dictionary) -> void:
+	_sdf = g
+	_apply_meshes(meshes, false)
+	held_frac = float(an["frac"])
+	hit_done.emit(an)
+	if state == "in_piedi" or state == "scricchiola":
+		if held_frac <= FALL_HELD:
+			_start_fall(an)
+		elif held_frac <= CREAK_HELD:
+			state = "scricchiola"
+			creaking.emit(clampf((CREAK_HELD - held_frac) / (CREAK_HELD - FALL_HELD), 0.0, 1.0))
+	_next_job()
+
+
+## Toglie il truciolo (un prisma triangolare) dalla griglia g. Restituisce il
+## riquadro di voxel toccati.
+##  - la lama entra lungo t (orizzontale e verso il tronco, inclinata di tilt
+##    verso il basso) fino a una profondità D che dipende dalla forza;
+##  - il filo della lama è orizzontale (e) e largo 2W;
+##  - il legno che salta via sta dal lato aperto: sopra la lama nei colpi dritti
+##    (la base della tacca), sotto nei colpi inclinati (il tetto della tacca);
+##  - la "guancia" del truciolo forma un angolo BETA con la lama.
+func _apply_wedge(g: PackedFloat32Array, w: Dictionary) -> AABB:
+	var p0: Vector3 = w["p"]
+	var s: Vector3 = w["s"]
+	s.y = 0.0
+	s = s.normalized()
+	var tilt := deg_to_rad(float(w["tilt"]))
+	var power := float(w["power"])
+	var e := Vector3.UP.cross(s).normalized()
+	var t := (s * cos(tilt) - Vector3.UP * sin(tilt)).normalized()
+	var n := t.cross(e).normalized() # normale della lama
+	if n.y < 0.0:
+		n = -n
+	var side := 1.0 if float(w["tilt"]) < 15.0 else -1.0 # da che parte salta il truciolo
+	var bite: float = BITE.get(species, 1.0)
+	var sweet := 1.15 if power > 0.72 and power < 0.95 else 1.0
+	var depth := lerpf(0.022, 0.07, pow(clampf(power, 0.0, 1.0), 0.8)) * bite * sweet
+	w["depth"] = depth
+	const BETA := 0.6 # ~34°: guancia del truciolo
+	var half_w := 0.065 # metà del filo della lama
+	var cb := cos(BETA)
+	var sb := sin(BETA)
+	# il punto di partenza un poco fuori dal legno, così la lama "entra" davvero
+	var start := p0 - t * 0.01
+	var dmax := depth + 0.01
+	var mouth := dmax * tan(BETA) + 0.01
+	# riquadro (in voxel) che contiene il prisma
+	var corners: Array[Vector3] = []
+	for a: float in [0.0, dmax]:
+		for b: float in [-half_w, half_w]:
+			for c: float in [0.0, mouth * side]:
+				corners.append(start + t * a + e * b + n * c)
+	var lo := corners[0]
+	var hi := corners[0]
+	for c in corners:
+		lo = lo.min(c)
+		hi = hi.max(c)
+	var i0 := ((lo - _origin) / VOXEL).floor() - Vector3.ONE
+	var i1 := ((hi - _origin) / VOXEL).ceil() + Vector3.ONE
+	var x0 := clampi(int(i0.x), 0, _nx - 1)
+	var y0 := clampi(int(i0.y), 0, _ny - 1)
+	var z0 := clampi(int(i0.z), 0, _nz - 1)
+	var x1 := clampi(int(i1.x), 0, _nx - 1)
+	var y1 := clampi(int(i1.y), 0, _ny - 1)
+	var z1 := clampi(int(i1.z), 0, _nz - 1)
+	if x1 <= x0 or y1 <= y0 or z1 <= z0:
+		return AABB()
+	var touched := false
+	for z in range(z0, z1 + 1):
+		for y in range(y0, y1 + 1):
+			var row := y * _nx + z * _nx * _ny
+			for x in range(x0, x1 + 1):
+				var q := _origin + Vector3(x, y, z) * VOXEL - start
+				var u := q.dot(t) # profondità lungo la lama
+				var v := q.dot(n) * side # dal lato del truciolo
+				var we := absf(q.dot(e)) - half_w
+				# filo della lama un po' arrotondato agli estremi
+				var chip := maxf(maxf(-v, u - dmax), maxf(v * cb + (u - dmax) * sb, we))
+				var k := row + x
+				var nd := maxf(g[k], -chip)
+				if nd != g[k]:
+					g[k] = nd
+					touched = true
+	if not touched:
+		return AABB()
+	return AABB(Vector3(x0, y0, z0), Vector3(x1 - x0, y1 - y0, z1 - z0))
+
+
+## Le fibre verticali: quante tengono ancora (nessun buco nella fascia dei tagli).
+func _analyze(g: PackedFloat32Array) -> Dictionary:
+	var stride := 2
+	var total := 0
+	var held := 0
+	var rem_c := Vector2.ZERO
+	var rem_n := 0.0
+	var held_pts: Array[Vector2] = []
+	var y_sum := 0.0
+	var y_cnt := 0.0
+	var yc0 := clampi(int((CUT_MIN - 0.08 - _origin.y) / VOXEL), 0, _ny - 1)
+	var yc1 := clampi(int((CUT_MAX + 0.08 - _origin.y) / VOXEL), 0, _ny - 1)
+	var ymid := (CUT_MIN + CUT_MAX) * 0.5
+	var cmid := lean * ymid
+	var rmid := _radius_at(ymid) - 0.006
+	for z in range(0, _nz, stride):
+		for x in range(0, _nx, stride):
+			var px := _origin.x + x * VOXEL
+			var pz := _origin.z + z * VOXEL
+			if Vector2(px - cmid.x, pz - cmid.y).length() > rmid:
+				continue
+			total += 1
+			var cut := 0
+			for y in range(yc0, yc1 + 1):
+				if g[x + y * _nx + z * _nx * _ny] > 0.0:
+					cut += 1
+					y_sum += _origin.y + y * VOXEL
+					y_cnt += 1.0
+			var rel := Vector2(px - cmid.x, pz - cmid.y)
+			if cut > 0:
+				rem_c += rel * cut
+				rem_n += cut
+			else:
+				held += 1
+				held_pts.append(rel)
+	var frac := float(held) / maxf(total, 1.0)
+	return {"frac": frac, "held": held, "total": total, "removed_dir": rem_c / maxf(rem_n, 1.0),
+		"held_pts": held_pts, "cut_y": y_sum / maxf(y_cnt, 1.0), "radius": rmid}
+
+
+# --- La caduta ----------------------------------------------------------------------------
+
+func _start_fall(an: Dictionary) -> void:
+	state = "cade"
+	var rd: Vector2 = an["removed_dir"]
+	var dir := Vector2(rd.x, rd.y)
+	if dir.length() < 0.001:
+		dir = lean if lean.length() > 0.001 else Vector2(1.0, 0.0)
+	dir = dir.normalized()
+	var face := dir
+	# la cerniera guida: se è lunga e stretta, si cade perpendicolari a lei
+	var pts: Array = an["held_pts"]
+	var hinge_c := Vector2.ZERO
+	for p: Vector2 in pts:
+		hinge_c += p
+	hinge_c /= maxf(pts.size(), 1.0)
+	var cxx := 0.0
+	var cxz := 0.0
+	var czz := 0.0
+	for p: Vector2 in pts:
+		var q := p - hinge_c
+		cxx += q.x * q.x
+		cxz += q.x * q.y
+		czz += q.y * q.y
+	var tr := cxx + czz
+	var det := cxx * czz - cxz * cxz
+	var l1 := tr * 0.5 + sqrt(maxf(tr * tr * 0.25 - det, 0.0))
+	var l2 := tr - l1
+	var hinge_len := 0.0
+	var hinge_thick := 0.0
+	if pts.size() >= 3:
+		var axis := Vector2(cxz, l1 - cxx)
+		if axis.length() < 1e-6:
+			axis = Vector2(1.0, 0.0) if cxx >= czz else Vector2(0.0, 1.0)
+		axis = axis.normalized()
+		var perp := Vector2(-axis.y, axis.x)
+		if perp.dot(dir) < 0.0:
+			perp = -perp
+		if l1 > 2.5 * maxf(l2, 1e-6):
+			dir = perp
+		var amin := 1e9
+		var amax := -1e9
+		var pmin := 1e9
+		var pmax := -1e9
+		for p: Vector2 in pts:
+			amin = minf(amin, p.dot(axis))
+			amax = maxf(amax, p.dot(axis))
+			pmin = minf(pmin, p.dot(perp))
+			pmax = maxf(pmax, p.dot(perp))
+		hinge_len = amax - amin + VOXEL * 2.0
+		# spessore medio: area delle fibre intere / lunghezza della cerniera
+		# (le poche fibre rimaste sui fianchi non la fanno sembrare spessa)
+		var cell := VOXEL * 2.0
+		hinge_thick = minf(pts.size() * cell * cell / maxf(hinge_len, 0.01), pmax - pmin + cell)
+	elif lean.length() > 0.001:
+		# niente cerniera: cade da dove pende, un po' verso la tacca
+		dir = (dir * 0.4 + lean.normalized() * 0.6).normalized()
+	var diam := float(an["radius"]) * 2.0
+	report = {
+		"colpi": hits,
+		"tempo": Time.get_ticks_msec() / 1000.0 - _t_first,
+		"cerniera_spessore": hinge_thick / maxf(diam, 0.01),
+		"cerniera_lunghezza": hinge_len / maxf(diam, 0.01),
+		"direzione_errore": rad_to_deg(acos(clampf(face.dot(dir), -1.0, 1.0))),
+		"diametro": diam,
+		"specie": species,
+	}
+	report.merge(_notch_report(face, float(an["radius"])))
+	# la tacca arriva fin dove comincia la cerniera: il bordo anteriore delle fibre intere
+	if pts.size() >= 3:
+		var front := -1e9
+		for p: Vector2 in pts:
+			front = maxf(front, p.dot(face))
+		report["tacca_profondita"] = clampf((float(an["radius"]) - front) / maxf(diam, 0.01), 0.0, 1.0)
+	var dir3 := Vector3(dir.x, 0.0, dir.y)
+	_fall_dir = (global_transform.basis * dir3).normalized()
+	_fall_axis = Vector3.UP.cross(dir3).normalized()
+	var split_y := float(an["cut_y"])
+	var hinge3 := Vector3(hinge_c.x, split_y, hinge_c.y) + Vector3(lean.x, 0.0, lean.y) * split_y
+	WorkerThreadPool.add_task(_split_job.bind(split_y, pts, hinge3))
+	fell.emit(report)
+
+
+## Profondità e apertura della tacca, misurate sulla griglia lungo la direzione
+## della tacca (face): fin dove arriva il vuoto, e quanto è alta la bocca.
+func _notch_report(face: Vector2, radius: float) -> Dictionary:
+	var deepest := radius
+	var mouth_lo := 1e9
+	var mouth_hi := -1e9
+	var steps := int(radius * 2.0 / VOXEL)
+	for i in steps:
+		var along := radius - i * VOXEL # dal bordo verso il centro e oltre
+		var ymid := (CUT_MIN + CUT_MAX) * 0.5
+		var c := lean * ymid + face * along
+		var ix := int((c.x - _origin.x) / VOXEL)
+		var iz := int((c.y - _origin.z) / VOXEL)
+		if ix < 0 or iz < 0 or ix >= _nx or iz >= _nz:
+			continue
+		var any := false
+		for y in range(int((CUT_MIN - 0.1 - _origin.y) / VOXEL), int((CUT_MAX + 0.1 - _origin.y) / VOXEL)):
+			if y < 0 or y >= _ny:
+				continue
+			if _sdf[ix + y * _nx + iz * _nx * _ny] > 0.0:
+				any = true
+				if i <= 2:
+					mouth_lo = minf(mouth_lo, _origin.y + y * VOXEL)
+					mouth_hi = maxf(mouth_hi, _origin.y + y * VOXEL)
+		if any:
+			deepest = along
+		elif i > 2:
+			break # la prima fibra intera: lì comincia la cerniera
+	var depth := radius - deepest
+	var mouth := maxf(mouth_hi - mouth_lo, 0.0)
+	var angle := rad_to_deg(atan2(mouth, maxf(depth, 0.01)))
+	return {"tacca_profondita": depth / maxf(radius * 2.0, 0.01), "tacca_apertura": angle}
+
+
+## In un thread: divide la griglia in ceppo e fusto. Per ogni fibra verticale:
+## il legno sopra il taglio va al fusto, quello sotto al ceppo; nelle fibre della
+## cerniera lo strappo è a quota split_y, frastagliato (schegge).
+func _split_job(split_y: float, held_pts: Array, hinge3: Vector3) -> void:
+	var stem := _sdf.duplicate()
+	var stump := _sdf.duplicate()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = tree_index * 7919 + hits
+	var ys := int((split_y - _origin.y) / VOXEL)
+	for z in _nz:
+		for x in _nx:
+			var lo := -1
+			var hi := -1
+			for y in range(int((CUT_MIN - 0.15 - _origin.y) / VOXEL), int((CUT_MAX + 0.15 - _origin.y) / VOXEL)):
+				if y < 0 or y >= _ny:
+					continue
+				var p := _origin + Vector3(x, y, z) * VOXEL
+				if _sdf[x + y * _nx + z * _nx * _ny] > 0.0 and _trunk_sdf(p) < -0.004:
+					if lo < 0:
+						lo = y
+					hi = y
+			var tear := ys + int(rng.randf_range(-1.6, 1.6) + rng.randf_range(-1.0, 1.0))
+			for y in _ny:
+				var k := x + y * _nx + z * _nx * _ny
+				var to_stem: bool
+				if lo < 0:
+					to_stem = y > tear
+				else:
+					to_stem = y > hi or (y > lo and y > tear)
+				if to_stem:
+					stump[k] = maxf(stump[k], VOXEL * 0.5)
+				else:
+					stem[k] = maxf(stem[k], VOXEL * 0.5)
+	var all: Array[Vector3i] = []
+	for cz in range(0, _nz - 1, CHUNK):
+		for cy in range(0, _ny - 1, CHUNK):
+			for cx in range(0, _nx - 1, CHUNK):
+				all.append(Vector3i(cx, cy, cz))
+	var m_stem := _mesh_chunks(stem, all)
+	var m_stump := _mesh_chunks(stump, all)
+	_split_done.call_deferred(m_stem, m_stump, hinge3)
+
+
+func _split_done(m_stem: Dictionary, m_stump: Dictionary, hinge3: Vector3) -> void:
+	for c: Vector3i in _chunks:
+		(_chunks[c] as Node).queue_free()
+	_chunks.clear()
+	_band.queue_free()
+	_stump = Node3D.new()
+	_stump.name = "Ceppo"
+	add_child(_stump)
+	_add_meshes(_stump, m_stump, Vector3.ZERO)
+	# il fusto ruota attorno alla cerniera
+	_stem = Node3D.new()
+	_stem.name = "Fusto"
+	_stem.position = hinge3
+	add_child(_stem)
+	_add_meshes(_stem, m_stem, -hinge3)
+	remove_child(_model)
+	_stem.add_child(_model)
+	_model.position = -hinge3
+	# collisione del ceppo
+	var body := StaticBody3D.new()
+	body.collision_layer = 1
+	body.collision_mask = 0
+	var cs := CollisionShape3D.new()
+	var cyl := CylinderShape3D.new()
+	cyl.radius = radius_base
+	cyl.height = maxf(hinge3.y, 0.3)
+	cs.shape = cyl
+	cs.position = Vector3(0.0, cyl.height * 0.5, 0.0)
+	body.add_child(cs)
+	_stump.add_child(body)
+	# dinamica: baricentro a ~38% dell'altezza sopra la cerniera
+	var length := tree_height - hinge3.y
+	_lever = length * 0.38
+	_inertia = _lever * _lever + length * length / 12.0
+	_theta = 0.015
+	_omega = 0.02
+	_theta_land = _find_landing(hinge3)
+	_bounced = false
+	set_process(true)
+
+
+func _add_meshes(parent: Node3D, meshes: Dictionary, offset: Vector3) -> void:
+	for c: Vector3i in meshes:
+		var res: Array = meshes[c]
+		if res.is_empty():
+			continue
+		var arrays := []
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX] = res[0]
+		arrays[Mesh.ARRAY_NORMAL] = res[1]
+		arrays[Mesh.ARRAY_INDEX] = res[2]
+		var am := ArrayMesh.new()
+		am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		var mi := MeshInstance3D.new()
+		mi.mesh = am
+		mi.position = offset
+		mi.material_override = _wood_mat
+		parent.add_child(mi)
+
+
+## L'angolo a cui il fusto tocca terra: si prova a ruotarlo a passi e si guarda
+## quando un punto del tronco o il fondo della chioma va sotto il terreno.
+func _find_landing(hinge: Vector3) -> float:
+	var pts: Array[Vector3] = []
+	var length := tree_height - hinge.y
+	for k in range(1, 12):
+		pts.append(Vector3(0.0, length * k / 12.0, 0.0))
+	var cy := (crown_base + tree_height) * 0.5 - hinge.y
+	var cr := crown_radius * 0.5
+	for a in 8:
+		var ang := TAU * a / 8.0
+		pts.append(Vector3(cos(ang) * cr, cy, sin(ang) * cr))
+	var th := 0.05
+	while th < 1.62:
+		var b := Basis(_fall_axis, th)
+		for p in pts:
+			var wl := global_transform * (hinge + b * p)
+			var gy := _ground(wl)
+			if wl.y < gy + 0.12:
+				return th
+		th += 0.01
+	return 1.6
+
+
+func _ground(p: Vector3) -> float:
+	if terrain != null and "data" in terrain:
+		var h: float = terrain.get("data").call("get_height", p)
+		if not is_nan(h):
+			return h
+	return global_position.y
+
+
+func _process(delta: float) -> void:
+	if _stem == null:
+		return
+	if state == "cade":
+		var g := 9.81
+		var acc := g * _lever * sin(_theta) / _inertia
+		# la cerniera frena un po' all'inizio (si piega, non si spezza subito)
+		var hinge_brake := 0.6 * exp(-_theta * 6.0)
+		_omega += (acc - hinge_brake * _omega) * delta
+		_theta += _omega * delta
+		if _theta >= _theta_land:
+			_theta = _theta_land
+			if not _bounced:
+				_bounced = true
+				landed.emit(clampf(_omega / 1.5, 0.3, 1.0))
+				_omega = -_omega * 0.12
+			else:
+				_omega = 0.0
+				state = "a_terra"
+				_settle()
+		_stem.basis = Basis(_fall_axis, _theta)
+	elif state == "a_terra":
+		set_process(false)
+
+
+## Il fusto a terra: collisione semplice (capsula lungo il tronco).
+func _settle() -> void:
+	var body := StaticBody3D.new()
+	body.collision_layer = 1
+	body.collision_mask = 0
+	var cs := CollisionShape3D.new()
+	var cap := CapsuleShape3D.new()
+	cap.radius = radius_top
+	cap.height = maxf(tree_height * 0.8, 1.0)
+	cs.shape = cap
+	cs.position = Vector3(0.0, cap.height * 0.5, 0.0)
+	body.add_child(cs)
+	_stem.add_child(body)
