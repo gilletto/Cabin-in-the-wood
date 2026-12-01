@@ -1,33 +1,32 @@
-[gd_scene format=3]
+[gd_scene format=3 uid="uid://dxpl2jgnj36pg"]
 
-[ext_resource type="Script" path="res://scripts/level/cabin.gd" id="1_cabin"]
+[ext_resource type="Script" uid="uid://5lr36a7q8ads" path="res://scripts/level/cabin.gd" id="1_cabin"]
 [ext_resource type="PackedScene" path="res://scenes/workbench.tscn" id="2_wb"]
-[ext_resource type="Script" path="res://scripts/level/player.gd" id="3_player"]
-[ext_resource type="Script" path="res://scripts/level/cabin_hud.gd" id="4_hud"]
+[ext_resource type="Script" uid="uid://c2iikq8r06oj8" path="res://scripts/level/player.gd" id="3_player"]
+[ext_resource type="Script" uid="uid://bslhwd6byvojn" path="res://scripts/level/cabin_hud.gd" id="4_hud"]
 
 [sub_resource type="CapsuleShape3D" id="Shape_player"]
 radius = 0.28
 height = 1.75
 
-[node name="Cabin" type="Node3D"]
+[node name="Cabin" type="Node3D" unique_id=1215145398]
 script = ExtResource("1_cabin")
 
-[node name="Workbench" parent="." instance=ExtResource("2_wb")]
+[node name="Workbench" parent="." unique_id=1193616256 instance=ExtResource("2_wb")]
 
-[node name="Player" type="CharacterBody3D" parent="."]
+[node name="Player" type="CharacterBody3D" parent="." unique_id=1670669587]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 0, 4.5)
 collision_layer = 8
-collision_mask = 1
 script = ExtResource("3_player")
 
-[node name="Shape" type="CollisionShape3D" parent="Player"]
+[node name="Shape" type="CollisionShape3D" parent="Player" unique_id=1925759215]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.875, 0)
 shape = SubResource("Shape_player")
 
-[node name="Eyes" type="Camera3D" parent="Player"]
+[node name="Eyes" type="Camera3D" parent="Player" unique_id=663812081]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.65, 0)
 fov = 72.0
 near = 0.04
 
-[node name="CabinHUD" type="CanvasLayer" parent="."]
+[node name="CabinHUD" type="CanvasLayer" parent="." unique_id=968688447]
 script = ExtResource("4_hud")
