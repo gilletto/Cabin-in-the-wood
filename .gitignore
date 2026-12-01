@@ -13,3 +13,10 @@ assets/nature/terreno/*/
 
 # registrazioni originali dei suoni del bosco (Freesound CC0): restano solo sul disco
 assets/audio/bosco/originali/
+
+# registrazioni originali dei suoni del banco e dei passi (Freesound CC0): restano solo sul disco
+assets/audio/legno/originali/
+assets/audio/passi/originali/
+
+# copie temporanee delle librerie che Windows crea mentre Godot le usa
+addons/terrain_3d/bin/~*
