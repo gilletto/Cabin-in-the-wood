@@ -1,13 +1,11 @@
 extends Node3D
-## L'ascia in mano (prima persona), alla maniera di I Cut Trees, ma con l'oggetto
-## che fa capire il colpo:
-##  - mirando un tronco raggiungibile l'ascia si mette "pronta": di lato (destra o
-##    sinistra), manico orizzontale, la lama già orientata come arriverà (dritta o
-##    inclinata verso il basso). Il colpo è un arco nel piano della lama, dal lato
-##    scelto: la lama entra muovendosi di traverso, come un colpo vero;
-##  - tasto destro tenuto + mouse: sinistra/destra = da che lato arriva il colpo,
-##    su/giù = inclinazione della lama (la visuale resta ferma); clic veloce del
-##    destro = dritta <-> 45°; rotellina = inclinazione a passi di 15°;
+## L'ascia in mano (prima persona), alla maniera di I Cut Trees: si vede l'oggetto
+## che arriva, col manico verso di sé e la testa sul punto mirato.
+##  - il lato si sceglie da solo: mirando la parte sinistra del tronco l'ascia
+##    arriva da sinistra, mirando la destra da destra (al centro resta l'ultimo);
+##    la lama entra di traverso, verso il centro del tronco;
+##  - rotellina = inclinazione della lama (passi di 15°, 0-60°); clic destro =
+##    dritta <-> 45° (la tacca: colpi dritti sotto, inclinati sopra);
 ##  - tasto sinistro tenuto + mouse tirato indietro (verso di sé) = alzare l'ascia
 ##    lungo l'arco: più si alza, più forte è il colpo (punto dolce poco prima del
 ##    massimo); lasciando il tasto l'ascia torna avanti sull'arco e si pianta;
@@ -28,9 +26,8 @@ const TILT_MAX := 60.0
 ## filo della lama verso +Z. Punti nel sistema del modello:
 const EDGE_POINT := Vector3(0.0, 0.36, 0.17) ## a metà del filo
 const GRIP_POINT := Vector3(0.0, -0.22, 0.0) ## dove la tengono le mani
-## Angolo del colpo laterale rispetto alla vista: da destra la lama viaggia verso
-## sinistra-avanti (e viceversa).
-const SIDE_ANGLE := 32.0
+## Le mani (spalla) stanno di lato rispetto agli occhi: da qui parte il manico.
+const SHOULDER := 0.32
 ## Arco: quanto è indietro l'ascia "pronta" e alzata del tutto (gradi).
 const READY_BACK := 14.0
 const RAISED_BACK := 58.0
@@ -64,14 +61,14 @@ var _locked_swing := Vector3.FORWARD
 var _locked_tree: FellingTree = null
 var _locked_tilt := 0.0
 var _locked_side := 1.0
+var _locked_handle := Vector3.FORWARD
 var _hit := false
 var _from_back := 0.0 ## angolo d'arco da cui parte il movimento corrente
 var _back := READY_BACK ## angolo d'arco attuale (0 = lama sul punto mirato)
 var _side_shown := 1.0 ## lato mostrato (segue side con un po' di morbidezza)
 var _tilt_shown := 0.0
 var _rmb := false
-var _rmb_moved := 0.0
-var _rmb_time := 0
+var _target_axis := Vector3.ZERO
 var _chips: CPUParticles3D
 var _chip_mat: StandardMaterial3D
 var _leaves: CPUParticles3D
@@ -118,7 +115,7 @@ func tilt() -> float:
 
 func hint_text() -> String:
 	return "Ascia: sinistro tenuto + mouse indietro, poi lascia = colpo   " + \
-		"Destro tenuto + mouse = lato e inclinazione (%s, %d°)" % ["da destra" if side > 0.0 else "da sinistra", int(tilt())]
+		"Rotellina / destro: inclinazione (%d°)" % int(tilt())
 
 
 # --- Mira ---------------------------------------------------------------------------
@@ -156,7 +153,19 @@ func _aim() -> void:
 		_marker.visible = false
 		return
 	var point: Vector3 = p
-	var sw := _swing_dir(point, side)
+	var axis := ft.axis_world(ft.local_height(point))
+	_target_axis = axis
+	# il lato si sceglie da solo: dove si mira rispetto all'asse del tronco
+	var right := _cam.global_transform.basis.x
+	right.y = 0.0
+	right = right.normalized()
+	var lat := (point - axis).dot(right)
+	var rr := ft.radius_at(ft.local_height(point))
+	if lat > rr * 0.22:
+		side = 1.0
+	elif lat < -rr * 0.22:
+		side = -1.0
+	var sw := _swing_for(point, axis, side)
 	var entry: Variant = ft.blade_entry(point, sw, tilt())
 	if entry != null:
 		point = entry
@@ -174,16 +183,30 @@ func _aim() -> void:
 	_place_marker(point, sw, tilt(), _target_ok)
 
 
-## Direzione in cui viaggia la lama (orizzontale): verso il punto mirato, girata
-## di SIDE_ANGLE dal lato da cui arriva il colpo.
-func _swing_dir(point: Vector3, from_side: float) -> Vector3:
-	var d := point - _cam.global_position
-	d.y = 0.0
-	if d.length() < 0.01:
-		d = -_cam.global_transform.basis.z
-		d.y = 0.0
-	d = d.normalized()
-	return d.rotated(Vector3.UP, deg_to_rad(SIDE_ANGLE) * clampf(from_side, -1.0, 1.0))
+## Manico: dalle mani (di lato agli occhi, dal lato del colpo) alla testa sul punto.
+func _handle_for(point: Vector3, from_side: float) -> Vector3:
+	var right := _cam.global_transform.basis.x
+	right.y = 0.0
+	right = right.normalized()
+	var shoulder := _cam.global_position + right * SHOULDER * from_side
+	var h := point - shoulder
+	h.y = 0.0
+	if h.length() < 0.01:
+		h = -_cam.global_transform.basis.z
+		h.y = 0.0
+	return h.normalized()
+
+
+## Direzione in cui viaggia la lama (orizzontale): perpendicolare al manico (il
+## filo è parallelo al manico) e verso il centro del tronco.
+func _swing_for(point: Vector3, axis: Vector3, from_side: float) -> Vector3:
+	var h := _handle_for(point, from_side)
+	var s := Vector3.UP.cross(h).normalized()
+	var inward := axis - point
+	inward.y = 0.0
+	if s.dot(inward) < 0.0:
+		s = -s
+	return s
 
 
 # --- Ingresso -----------------------------------------------------------------------
@@ -201,18 +224,9 @@ func _input(event: InputEvent) -> void:
 					_release()
 				get_viewport().set_input_as_handled()
 			MOUSE_BUTTON_RIGHT:
-				if mb.pressed and state == "riposo":
-					_rmb = true
-					_rmb_moved = 0.0
-					_rmb_time = Time.get_ticks_msec()
-				elif not mb.pressed and _rmb:
-					_rmb = false
-					# clic veloce senza muovere: dritta <-> 45°
-					if _rmb_moved < 6.0 and Time.get_ticks_msec() - _rmb_time < 300:
-						tilt_deg = 45.0 if tilt_deg < 22.5 else 0.0
-						_tilt_changed()
-					else:
-						side = 1.0 if side >= 0.0 else -1.0
+				if mb.pressed:
+					tilt_deg = 45.0 if tilt_deg < 22.5 else 0.0
+					_tilt_changed()
 				get_viewport().set_input_as_handled()
 			MOUSE_BUTTON_WHEEL_UP:
 				if mb.pressed:
@@ -231,14 +245,6 @@ func _input(event: InputEvent) -> void:
 			_pull = clampf(_pull + rel.y, 0.0, PULL * 1.15)
 			power = clampf(_pull / PULL, 0.0, 1.0)
 			get_viewport().set_input_as_handled()
-		elif _rmb:
-			# lato (destra/sinistra) e inclinazione: si vede subito sull'ascia
-			_rmb_moved += rel.length()
-			side = clampf(side + rel.x * 0.012, -1.0, 1.0)
-			if absf(side) < 0.05:
-				side = 0.05 * signf(rel.x if rel.x != 0.0 else 1.0)
-			tilt_deg = clampf(tilt_deg + rel.y * 0.35, 0.0, TILT_MAX)
-			get_viewport().set_input_as_handled()
 
 
 func _tilt_changed() -> void:
@@ -253,7 +259,8 @@ func _begin_charge() -> void:
 	_locked_tilt = tilt()
 	_locked_tree = _target_tree if _target_ok else null
 	_locked_point = _target_point
-	_locked_swing = _swing_dir(_target_point, _locked_side) if _target_ok else -_cam.global_transform.basis.z
+	_locked_handle = _handle_for(_target_point, _locked_side)
+	_locked_swing = _swing_for(_target_point, _target_axis, _locked_side) if _target_ok else -_cam.global_transform.basis.z
 	_from_back = _back
 
 
@@ -281,7 +288,7 @@ func _process(delta: float) -> void:
 		"riposo":
 			if aiming:
 				_back = lerpf(_back, READY_BACK, k)
-				_set_world(_arc_pose(_target_point, _swing_dir(_target_point, _side_shown), _tilt_shown, _side_shown, _back, HOVER), k)
+				_set_world(_arc_pose(_target_point, _swing_for(_target_point, _target_axis, _side_shown), _tilt_shown, _handle_for(_target_point, _side_shown), _back, HOVER), k)
 			else:
 				_back = READY_BACK
 				var bob := sin(Time.get_ticks_msec() * 0.0021) * 0.004
@@ -290,7 +297,7 @@ func _process(delta: float) -> void:
 			var goal := lerpf(READY_BACK, RAISED_BACK, power)
 			_back = lerpf(_back, goal, 1.0 - exp(-delta * 18.0))
 			if _locked_tree != null:
-				_set_world(_arc_pose(_locked_point, _locked_swing, _locked_tilt, _locked_side, _back, HOVER), 1.0)
+				_set_world(_arc_pose(_locked_point, _locked_swing, _locked_tilt, _locked_handle, _back, HOVER), 1.0)
 			else:
 				_axe.transform = _axe.transform.interpolate_with(_hold_pose().rotated_local(Vector3.RIGHT, deg_to_rad(-60.0 * power)), k)
 		"colpo":
@@ -298,7 +305,7 @@ func _process(delta: float) -> void:
 			var e := _ease_in(minf(_t, 1.0))
 			_back = lerpf(_from_back, 0.0, e)
 			if _locked_tree != null:
-				_set_world(_arc_pose(_locked_point, _locked_swing, _locked_tilt, _locked_side, _back, HOVER * (1.0 - e)), 1.0)
+				_set_world(_arc_pose(_locked_point, _locked_swing, _locked_tilt, _locked_handle, _back, HOVER * (1.0 - e)), 1.0)
 			else:
 				_axe.transform = _axe.transform.interpolate_with(_hold_pose().rotated_local(Vector3.RIGHT, deg_to_rad(40.0)), e)
 			if _t >= 1.0:
@@ -309,7 +316,7 @@ func _process(delta: float) -> void:
 		"piantata":
 			_t += delta / STUCK_TIME
 			var shake_k := (1.0 - _t) * 1.5
-			_set_world(_arc_pose(_locked_point, _locked_swing, _locked_tilt, _locked_side, sin(_t * 50.0) * shake_k), 1.0)
+			_set_world(_arc_pose(_locked_point, _locked_swing, _locked_tilt, _locked_handle, sin(_t * 50.0) * shake_k), 1.0)
 			if _t >= 1.0:
 				state = "ritorno"
 				_t = 0.0
@@ -318,7 +325,7 @@ func _process(delta: float) -> void:
 			_t += delta / BACK_TIME
 			_back = lerpf(_from_back, READY_BACK, _ease_out(minf(_t, 1.0)))
 			if _locked_tree != null and aiming:
-				_set_world(_arc_pose(_target_point, _swing_dir(_target_point, _side_shown), _tilt_shown, _side_shown, _back, HOVER * _ease_out(minf(_t, 1.0))), k)
+				_set_world(_arc_pose(_target_point, _swing_for(_target_point, _target_axis, _side_shown), _tilt_shown, _handle_for(_target_point, _side_shown), _back, HOVER * _ease_out(minf(_t, 1.0))), k)
 			else:
 				_axe.transform = _axe.transform.interpolate_with(_hold_pose(), _ease_out(minf(_t, 1.0)))
 			if _t >= 1.0:
@@ -348,28 +355,26 @@ func _hold_pose() -> Transform3D:
 
 ## Posa dell'ascia nel mondo lungo l'arco del colpo.
 ##  point: dove il filo tocca il legno; swing: direzione in cui viaggia la lama
-##  (orizzontale); tilt: inclinazione in gradi; from_side: +1 da destra, -1 da sinistra;
-##  back: gradi d'arco indietro (0 = lama nel legno).
-## A colpo arrivato: il manico è orizzontale, parallelo al filo (come in un'ascia
-## vera), e va dal punto verso le mani, dal lato del colpo; la lama guarda nella
-## direzione di viaggio, piegata in giù di tilt. Indietro sull'arco si ruota
-## attorno alla normale del piano della lama, con perno vicino alle mani.
-func _arc_pose(point: Vector3, swing: Vector3, tilt_d: float, from_side: float, back: float, hover := 0.0) -> Transform3D:
+##  (orizzontale); tilt: inclinazione in gradi; handle: direzione del manico
+##  (orizzontale, dalle mani alla testa); back: gradi d'arco indietro (0 = lama
+##  nel legno); hover: quanto la lama resta staccata dal legno.
+## A colpo arrivato il manico va dalle mani alla testa (verso il legno), il filo è
+## parallelo al manico e la lama guarda nella direzione di viaggio, piegata in giù
+## di tilt. Indietro sull'arco si ruota attorno alla normale del piano del colpo,
+## con il perno vicino alle mani.
+func _arc_pose(point: Vector3, swing: Vector3, tilt_d: float, handle: Vector3, back: float, hover := 0.0) -> Transform3D:
 	var s := Vector3(swing.x, 0.0, swing.z).normalized()
 	var a := deg_to_rad(tilt_d)
 	var t := (s * cos(a) - Vector3.UP * sin(a)).normalized() # viaggio della lama
-	var e := Vector3.UP.cross(s).normalized() # linea del filo (orizzontale)
-	var sgn := 1.0 if from_side >= 0.0 else -1.0
-	var h := e * sgn # dal lato delle mani verso la testa
-	var y := h
+	var y := Vector3(handle.x, 0.0, handle.z).normalized()
 	var z := (t - y * t.dot(y)).normalized()
 	var x := y.cross(z).normalized()
 	var b := Basis(x, y, z)
 	point -= t * hover
 	var hit_xf := Transform3D(b, point - b * EDGE_POINT)
 	# perno dell'arco: un po' oltre le mani, lungo il manico
-	var pivot := point - h * 0.95
-	var n := t.cross(h).normalized() # normale del piano dell'arco
+	var pivot := point - y * 0.95
+	var n := t.cross(y).normalized() # normale del piano dell'arco
 	# il verso: tornando indietro la testa deve allontanarsi dal legno (contro t)
 	var probe := (point - pivot).rotated(n, 0.1) + pivot
 	if (probe - point).dot(t) > 0.0:

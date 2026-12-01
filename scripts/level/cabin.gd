@@ -1512,7 +1512,7 @@ func _abbatti_test() -> void:
 	for round_i in 9:
 		for lat: float in [-0.55, -0.2, 0.2, 0.55]:
 			var level := round_i % 2 == 0
-			var h := 0.55 if level else 0.62 + 0.05 * (round_i / 2)
+			var h := 0.72 if level else 0.8 + 0.05 * (round_i / 2)
 			TEST_TILT = 0.0 if level else 45.0
 			var aim := base + Vector3.UP * h + side * lat * r
 			var p: Variant = ft.call("raycast", eye, (aim - eye).normalized(), 3.0)
@@ -1542,7 +1542,7 @@ func _abbatti_test() -> void:
 	var guard := 0
 	while ft.get("state") != "cade" and ft.get("state") != "a_terra" and guard < 90:
 		for lat: float in [-0.6, -0.3, 0.0, 0.3, 0.6]:
-			var aim := base + Vector3.UP * 0.6 + side * lat * r
+			var aim := base + Vector3.UP * 0.78 + side * lat * r
 			var p: Variant = ft.call("raycast", eye2, (aim - eye2).normalized(), 3.0)
 			if p == null:
 				continue
@@ -1616,15 +1616,17 @@ func _ascia_test() -> void:
 	player.look_toward(base + Vector3.UP * 0.75)
 	holding_axe = true
 	await _wait(3.0) # il legno del tronco si prepara
+	# si mira la parte destra o sinistra del tronco: l'ascia sceglie il lato da sola
+	var right := toward.cross(Vector3.UP).normalized() * -1.0
 	var poses := [["a_destra_dritta", 1.0, 0.0], ["b_destra_45", 1.0, 45.0], ["c_sinistra_dritta", -1.0, 0.0], ["d_sinistra_45", -1.0, 45.0]]
 	for ps: Array in poses:
-		axe.side = ps[1]
+		player.look_toward(base + Vector3.UP * 0.8 + right * float(ps[1]) * 0.17)
 		axe.tilt_deg = ps[2]
-		await _wait(0.8)
+		await _wait(0.9)
 		await _shot("ascia_" + ps[0])
-	axe.side = 1.0
+	player.look_toward(base + Vector3.UP * 0.8 + right * 0.17)
 	axe.tilt_deg = 0.0
-	await _wait(0.6)
+	await _wait(0.8)
 	axe.call("_begin_charge")
 	axe.power = 0.85
 	await _wait(0.6)

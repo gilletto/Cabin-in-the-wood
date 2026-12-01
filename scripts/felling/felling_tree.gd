@@ -26,9 +26,11 @@ const WOOD_SHADER := preload("res://shaders/felling/felling_wood.gdshader")
 const BARK_CLIP := preload("res://shaders/outdoor/tree_bark_clip.gdshader")
 
 const VOXEL := 0.012
-const Y0 := -0.1 ## fondo della fascia (un po' sotto terra)
+## fondo della fascia: sotto resta il piede vero del modello (con le radici di
+## EZ-Tree), che dopo la caduta rimane col ceppo
+const Y0 := 0.45
 const Y1 := 1.5 ## cima della fascia: sopra c'è il modello
-const CUT_MIN := 0.22 ## dove si può colpire (altezza sul terreno)
+const CUT_MIN := 0.55 ## dove si può colpire (altezza sul terreno)
 const CUT_MAX := 1.35
 const CHUNK := 16
 const FALL_HELD := 0.13 ## sotto questa frazione di fibre intere l'albero va giù
@@ -56,8 +58,8 @@ var tree_index := -1
 var tree_height := 18.0
 var crown_base := 6.0
 var crown_radius := 6.0
-var radius_base := 0.25 ## raggio a y = 0.3
-var radius_top := 0.2 ## raggio a y = 1.3
+var radius_base := 0.25 ## raggio a y = Y0
+var radius_top := 0.2 ## raggio a y = Y1
 var lean := Vector2.ZERO ## spostamento del midollo per metro d'altezza
 var center0 := Vector2.ZERO ## dove sta il midollo a y = 0 (sistema dell'albero)
 var terrain: Node3D = null
@@ -138,6 +140,28 @@ func setup(tree: Dictionary, mesh: ArrayMesh, meta: Dictionary, terrain_node: No
 	mmi.multimesh = mm
 	_model = mmi
 	add_child(_model)
+	# il piede (sotto la fascia): la corteccia del modello con le sue radici; resta col ceppo
+	var foot := ArrayMesh.new()
+	for si in m.get_surface_count():
+		var fm := m.surface_get_material(si) as ShaderMaterial
+		if fm != null and fm.shader == BARK_CLIP:
+			foot.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, m.surface_get_arrays(si))
+			var bm := fm.duplicate() as ShaderMaterial
+			bm.set_shader_parameter("clip_below", -100.0)
+			bm.set_shader_parameter("clip_above", (Y0 + 0.01) / _scale)
+			foot.surface_set_material(foot.get_surface_count() - 1, bm)
+	if foot.get_surface_count() > 0:
+		var fmm := MultiMesh.new()
+		fmm.transform_format = MultiMesh.TRANSFORM_3D
+		fmm.use_custom_data = true
+		fmm.mesh = foot
+		fmm.instance_count = 1
+		fmm.set_instance_transform(0, Transform3D(Basis().scaled(Vector3.ONE * _scale), Vector3.ZERO))
+		fmm.set_instance_custom_data(0, tree.get("custom", Color(0, 0, 0, 0)))
+		var fmi := MultiMeshInstance3D.new()
+		fmi.name = "Piede"
+		fmi.multimesh = fmm
+		add_child(fmi)
 	_band = Node3D.new()
 	_band.name = "Fascia"
 	add_child(_band)
@@ -146,73 +170,95 @@ func setup(tree: Dictionary, mesh: ArrayMesh, meta: Dictionary, terrain_node: No
 	WorkerThreadPool.add_task(_build_grid)
 
 
-## Raggio e inclinazione del tronco misurati sulla mesh: gli anelli di vertici
-## del tronco (EZ-Tree ne mette uno ogni ~0,7 m: stessa quota, una decina di
-## vertici attorno all'asse) e un'interpolazione tra anelli. Così la fascia SDF
-## combacia con il modello alla quota Y1.
+## Raggio e asse del tronco misurati sulla mesh: si tagliano i triangoli della
+## corteccia con due piani orizzontali (y = 0,3 m e y = Y1) e si misura il
+## cerchio che ne esce (centro = media dei punti, raggio = distanza media). Vale
+## qualunque sia la forma del tronco (anelli storti, tronco inclinato); i pezzi
+## di ramo che toccano il piano (abeti) si scartano perché troppo lontani.
+## Così la fascia SDF combacia con il modello alla quota Y1.
 func _measure_trunk(mesh: ArrayMesh) -> void:
-	var verts: PackedVector3Array = mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
-	var groups := {}
-	var top := 4.0 / _scale
-	for v in verts:
-		if v.y < -0.8 or v.y > top or Vector2(v.x, v.z).length() > 0.9:
-			continue
-		var key := int(round(v.y * 400.0))
-		if not groups.has(key):
-			groups[key] = []
-		groups[key].append(v)
-	var rings: Array = [] # [y metri, centro metri, raggio metri]
-	for key: int in groups:
-		var g: Array = groups[key]
-		if g.size() < 6:
-			continue
-		var c := Vector2.ZERO
-		var y := 0.0
-		for v: Vector3 in g:
-			c += Vector2(v.x, v.z)
-			y += v.y
-		c /= g.size()
-		y /= g.size()
-		var r := 0.0
-		for v: Vector3 in g:
-			r += Vector2(v.x, v.z).distance_to(c)
-		r /= g.size()
-		# solo anelli del tronco: vicino all'asse e abbastanza grossi
-		if c.length() < 0.15 + 0.05 * absf(y) and r > 0.03:
-			rings.append([y * _scale, c * _scale, r * _scale])
-	rings.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
-	if rings.size() < 2:
+	var arr := mesh.surface_get_arrays(0)
+	var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+	var idx: PackedInt32Array = arr[Mesh.ARRAY_INDEX]
+	var a: Variant = _slice_circle(verts, idx, Y0 / _scale)
+	var b: Variant = _slice_circle(verts, idx, Y1 / _scale)
+	if a == null or b == null:
 		radius_base = 0.25 * _scale
 		radius_top = 0.2 * _scale
 		return
-	var r03: Array = _ring_at(rings, 0.3)
-	var r15: Array = _ring_at(rings, Y1)
-	# un poligono di ~10 lati: il cerchio SDF un filo più stretto dei vertici
-	var k := 0.975
-	radius_base = float(r03[1]) * k
-	radius_top = radius_base + (float(r15[1]) * k - radius_base) / (Y1 - 0.3)
-	lean = ((r15[0] as Vector2) - (r03[0] as Vector2)) / (Y1 - 0.3)
-	center0 = (r03[0] as Vector2) - lean * 0.3
+	var ca: Vector2 = (a as Array)[0] * _scale
+	var cb: Vector2 = (b as Array)[0] * _scale
+	var ra := float((a as Array)[1]) * _scale
+	var rb := float((b as Array)[1]) * _scale
+	radius_base = ra
+	radius_top = rb
+	lean = (cb - ca) / (Y1 - Y0)
+	center0 = ca - lean * Y0
 
 
-## [centro, raggio] interpolati tra gli anelli a quota y (metri).
-func _ring_at(rings: Array, y: float) -> Array:
-	var lo: Array = rings[0]
-	var hi: Array = rings[rings.size() - 1]
-	for r: Array in rings:
-		if float(r[0]) <= y:
-			lo = r
-		if float(r[0]) >= y:
-			hi = r
-			break
-	var t := 0.0
-	if float(hi[0]) > float(lo[0]):
-		t = clampf((y - float(lo[0])) / (float(hi[0]) - float(lo[0])), 0.0, 1.0)
-	return [(lo[1] as Vector2).lerp(hi[1], t), lerpf(float(lo[2]), float(hi[2]), t)]
+## Cerchio (centro, raggio) dove il piano y = yl taglia i triangoli vicini all'asse.
+func _slice_circle(verts: PackedVector3Array, idx: PackedInt32Array, yl: float) -> Variant:
+	var pts: Array[Vector2] = []
+	for k in range(0, idx.size(), 3):
+		var p0 := verts[idx[k]]
+		var p1 := verts[idx[k + 1]]
+		var p2 := verts[idx[k + 2]]
+		var lo := minf(p0.y, minf(p1.y, p2.y))
+		var hi := maxf(p0.y, maxf(p1.y, p2.y))
+		if lo > yl or hi < yl:
+			continue
+		if Vector2(p0.x, p0.z).length() > 0.9:
+			continue
+		for e: Array in [[p0, p1], [p1, p2], [p2, p0]]:
+			var u: Vector3 = e[0]
+			var v: Vector3 = e[1]
+			if (u.y - yl) * (v.y - yl) <= 0.0 and absf(u.y - v.y) > 1e-6:
+				var t := (yl - u.y) / (v.y - u.y)
+				var q := u.lerp(v, t)
+				pts.append(Vector2(q.x, q.z))
+	if pts.size() < 6:
+		return null
+	# due passate: la seconda senza i punti troppo lontani (rami)
+	var c := Vector2.ZERO
+	for p in pts:
+		c += p
+	c /= pts.size()
+	var ds: Array[float] = []
+	for p in pts:
+		ds.append(p.distance_to(c))
+	ds.sort()
+	var med := ds[ds.size() / 2]
+	var c2 := Vector2.ZERO
+	var n := 0
+	for p in pts:
+		if p.distance_to(c) <= med * 1.35:
+			c2 += p
+			n += 1
+	if n < 6:
+		return null
+	c2 /= n
+	var r := 0.0
+	var m := 0
+	for p in pts:
+		var d := p.distance_to(c2)
+		if d <= med * 1.35:
+			r += d
+			m += 1
+	return [c2, r / maxf(m, 1)]
+
+
+## Punto dell'asse del tronco (midollo) alla quota y del sistema dell'albero, nel mondo.
+func axis_world(y: float) -> Vector3:
+	var c := center0 + lean * y
+	return global_transform * Vector3(c.x, y, c.y)
+
+
+func radius_at(y: float) -> float:
+	return _radius_at(y)
 
 
 func _radius_at(y: float) -> float:
-	return lerpf(radius_base, radius_top, clampf(y - 0.3, -0.3, 1.6))
+	return lerpf(radius_base, radius_top, clampf((y - Y0) / (Y1 - Y0), -0.6, 1.6))
 
 
 ## Distanza firmata dal tronco intatto (negativa dentro).
@@ -232,6 +278,8 @@ func _make_wood_material(bark_src: ShaderMaterial) -> ShaderMaterial:
 	m.set_shader_parameter("center0", center0)
 	m.set_shader_parameter("radius_base", radius_base)
 	m.set_shader_parameter("radius_top", radius_top)
+	m.set_shader_parameter("band_y0", Y0)
+	m.set_shader_parameter("band_y1", Y1)
 	m.set_shader_parameter("ring_density", 70.0 if species == "quercia" else 95.0)
 	m.set_shader_parameter("bark_thickness", 0.006 if species == "faggio" or species == "betulla" else 0.014)
 	m.set_shader_parameter("model_scale", _scale)

@@ -11,11 +11,15 @@
 shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx;
 
+#include "res://shaders/outdoor/bark_cyl.gdshaderinc"
+
 uniform mat4 wood_to_tree = mat4(1.0);   // dal sistema della mesh a quello dell'albero
 uniform vec2 lean = vec2(0.0);           // spostamento del midollo per metro di altezza (x, z)
 uniform vec2 center0 = vec2(0.0);        // il midollo a y = 0
-uniform float radius_base = 0.25;        // raggio a y = 0.3 m
-uniform float radius_top = 0.2;          // raggio a y = 1.3 m
+uniform float radius_base = 0.25;        // raggio a y = band_y0
+uniform float radius_top = 0.2;          // raggio a y = band_y1
+uniform float band_y0 = 0.3;
+uniform float band_y1 = 1.3;
 uniform float bark_thickness = 0.012;
 uniform float inner_bark = 0.005;        // corteccia interna (libro): fascia scura
 uniform float sapwood = 0.035;
@@ -58,7 +62,7 @@ float vnoise2(vec2 p) {
 }
 
 float radius_at(float y) {
-	return mix(radius_base, radius_top, clamp((y - 0.3), -0.3, 1.6));
+	return mix(radius_base, radius_top, clamp((y - band_y0) / max(band_y1 - band_y0, 0.01), -0.6, 1.6));
 }
 
 void vertex() {
@@ -91,20 +95,22 @@ void fragment() {
 	if (outer) {
 		// corteccia vista da fuori: la foto, avvolta attorno al tronco
 		// stessa proiezione della corteccia del bosco: attorno all'asse del modello
-		float rm = length(p.xz);
-		vec2 uv = vec2(atan(p.z, p.x) * rm / bark_tile, p.y / bark_tile);
-		vec3 b = texture(bark_albedo, uv).rgb;
+		vec2 ua;
+		vec2 ub;
+		float wb;
+		bark_cyl_uv(p, bark_tile, ua, ub, wb);
+		vec3 b = BARK_CYL(bark_albedo, ua, ub, wb).rgb;
 		float l = dot(b, vec3(0.2126, 0.7152, 0.0722));
 		col = mix(b, vec3(l), bark_desat) * bark_tint;
 		float ym = p.y / model_scale;
 		float north = smoothstep(0.1, 0.8, -v_wn.z) * smoothstep(6.0, 0.5, ym);
 		float base = smoothstep(0.9, 0.0, ym);
-		float moss = clamp(max(north, base) * moss_amount * smoothstep(0.35, 0.6, texture(bark_albedo, uv * 0.37).g + l * 0.3), 0.0, 1.0);
+		float moss = clamp(max(north, base) * moss_amount * smoothstep(0.35, 0.6, BARK_CYL(bark_albedo, ua * 0.37, ub * 0.37, wb).g + l * 0.3), 0.0, 1.0);
 		col = mix(col, moss_color * (0.7 + 0.6 * l), moss);
-		vec3 arm = texture(bark_arm, uv).rgb;
+		vec3 arm = BARK_CYL(bark_arm, ua, ub, wb).rgb;
 		rough = mix(arm.g, 0.95, moss);
 		AO = arm.r;
-		nmap = texture(bark_normal, uv).rgb;
+		nmap = BARK_CYL(bark_normal, ua, ub, wb).rgb;
 	} else if (depth < bark_thickness) {
 		// corteccia in sezione: scura, granulosa
 		col = bark_cut_color * (0.75 + 0.5 * vnoise2(vec2(ang * 60.0, p.y * 80.0)));
