@@ -1,0 +1,514 @@
+[
+ {
+  "file": "passo_ghiaia_01.wav",
+  "src": "556002",
+  "range_s": [
+   3.697,
+   4.117
+  ],
+  "use": "passo su ghiaia (scarponi da montagna)",
+  "edits": "mono, attacco a 3.702 s (clip da 5 ms prima), passa-alto 70 Hz, fine quando il passo si spegne, dissolvenze 3/60 ms, poi -3.1 dB per uniformare il volume del gruppo",
+  "dur": 0.42,
+  "channels": 1,
+  "peak_dbfs": -6.1,
+  "lufs": -28.3,
+  "attacco_ms": 5.0,
+  "passo_successivo_s": 4.759
+ },
+ {
+  "file": "passo_ghiaia_02.wav",
+  "src": "556002",
+  "range_s": [
+   4.777,
+   5.147
+  ],
+  "use": "passo su ghiaia (scarponi da montagna)",
+  "edits": "mono, attacco a 4.782 s (clip da 5 ms prima), passa-alto 70 Hz, fine quando il passo si spegne, dissolvenze 3/60 ms, poi -1.1 dB per uniformare il volume del gruppo",
+  "dur": 0.37,
+  "channels": 1,
+  "peak_dbfs": -4.1,
+  "lufs": -28.3,
+  "attacco_ms": 5.0,
+  "passo_successivo_s": 5.869
+ },
+ {
+  "file": "passo_ghiaia_03.wav",
+  "src": "556002",
+  "range_s": [
+   7.015,
+   7.465
+  ],
+  "use": "passo su ghiaia (scarponi da montagna)",
+  "edits": "mono, attacco a 7.020 s (clip da 5 ms prima), passa-alto 70 Hz, fine quando il passo si spegne, dissolvenze 3/60 ms",
+  "dur": 0.45,
+  "channels": 1,
+  "peak_dbfs": -3.0,
+  "lufs": -28.9,
+  "attacco_ms": 5.0,
+  "passo_successivo_s": 8.137
+ },
+ {
+  "file": "passo_ghiaia_04.wav",
+  "src": "556002",
+  "range_s": [
+   11.554,
+   11.934
+  ],
+  "use": "passo su ghiaia (scarponi da montagna)",
+  "edits": "mono, attacco a 11.559 s (clip da 5 ms prima), passa-alto 70 Hz, fine quando il passo si spegne, dissolvenze 3/60 ms, poi -2.0 dB per uniformare il volume del gruppo",
+  "dur": 0.38,
+  "channels": 1,
+  "peak_dbfs": -5.0,
+  "lufs": -28.3,
+  "attacco_ms": 5.0,
+  "passo_successivo_s": 12.759
+ },
+ {
+  "file": "passo_ghiaia_05.wav",
+  "src": "521588",
+  "range_s": [
+   0.098,
+   0.398
+  ],
+  "use": "passo su ghiaia croccante (scarponi da trekking)",
+  "edits": "mono, attacco a 0.103 s (clip da 5 ms prima), passa-alto 70 Hz, fine quando il passo si spegne, dissolvenze 3/60 ms, poi -4.6 dB per uniformare il volume del gruppo",
+  "dur": 0.3,
+  "channels": 1,
+  "peak_dbfs": -7.6,
+  "lufs": -28.3,
+  "attacco_ms": 5.0,
+  "passo_successivo_s": 0.841
+ },
+ {
+  "file": "passo_ghiaia_06.wav",
+  "src": "521588",
+  "range_s": [
+   0.856,
+   1.166
+  ],
+  "use": "passo su ghiaia croccante (scarponi da trekking)",
+  "edits": "mono, attacco a 0.861 s (clip da 5 ms prima), passa-alto 70 Hz, fine quando il passo si spegne, dissolvenze 3/60 ms, poi -1.1 dB per uniformare il volume del gruppo",
+  "dur": 0.31,
+  "channels": 1,
+  "peak_dbfs": -4.1,
+  "lufs": -28.3,
+  "attacco_ms": 5.0,
+  "passo_successivo_s": 1.549
+ },
+ {
+  "file": "passo_ghiaia_07.wav",
+  "src": "521588",
+  "range_s": [
+   1.561,
+   1.871
+  ],
+  "use": "passo su ghiaia croccante (scarponi da trekking)",
+  "edits": "mono, attacco a 1.566 s (clip da 5 ms prima), passa-alto 70 Hz, fine quando il passo si spegne, dissolvenze 3/60 ms, poi -4.3 dB per uniformare il volume del gruppo",
+  "dur": 0.31,
+  "channels": 1,
+  "peak_dbfs": -7.3,
+  "lufs": -28.3,
+  "attacco_ms": 5.0,
+  "passo_successivo_s": 2.209
+ },
+ {
+  "file": "passo_ghiaia_08.wav",
+  "src": "854495",
+  "range_s": [
+   0.258,
+   0.558
+  ],
+  "use": "passo su ghiaia grossa (strada sterrata)",
+  "edits": "mono, attacco a 0.263 s (clip da 5 ms prima), passa-alto 70 Hz, fine quando il passo si spegne, dissolvenze 3/60 ms, poi -2.0 dB per uniformare il volume del gruppo",
+  "dur": 0.3,
+  "channels": 1,
+  "peak_dbfs": -5.0,
+  "lufs": -28.3,
+  "attacco_ms": 5.0,
+  "passo_successivo_s": 0.812
+ },
+ {
+  "file": "passo_ghiaia_09.wav",
+  "src": "854495",
+  "range_s": [
+   5.875,
+   6.175
+  ],
+  "use": "passo su ghiaia grossa (strada sterrata)",
+  "edits": "mono, attacco a 5.880 s (clip da 5 ms prima), passa-alto 70 Hz, fine quando il passo si spegne, dissolvenze 3/60 ms, poi -1.7 dB per uniformare il volume del gruppo",
+  "dur": 0.3,
+  "channels": 1,
+  "peak_dbfs": -4.7,
+  "lufs": -28.3,
+  "attacco_ms": 5.0,
+  "passo_successivo_s": 6.359
+ },
+ {
+  "file": "passo_ghiaia_10.wav",
+  "src": "854495",
+  "range_s": [
+   11.697,
+   12.017
+  ],
+  "use": "passo su ghiaia grossa (strada sterrata)",
+  "edits": "mono, attacco a 11.702 s (clip da 5 ms prima), passa-alto 70 Hz, fine quando il passo si spegne, dissolvenze 3/60 ms, poi -2.8 dB per uniformare il volume del gruppo",
+  "dur": 0.32,
+  "channels": 1,
+  "peak_dbfs": -5.8,
+  "lufs": -28.3,
+  "attacco_ms": 5.0,
+  "passo_successivo_s": 12.355
+ },
+ {
+  "file": "passo_fango_01.wav",
+  "src": "548384",
+  "range_s": [
+   1.006,
+   1.536
+  ],
+  "use": "passo nel fango (scarponi da montagna)",
+  "edits": "mono, attacco a 1.011 s (clip da 5 ms prima), passa-alto 70 Hz, fine quando il passo si spegne, dissolvenze 3/60 ms, poi -2.6 dB per uniformare il volume del gruppo",
+  "dur": 0.53,
+  "channels": 1,
+  "peak_dbfs": -5.6,
+  "lufs": -26.4,
+  "attacco_ms": 6.0,
+  "passo_successivo_s": 2.211
+ },
+ {
+  "file": "passo_fango_02.wav",
+  "src": "548384",
+  "range_s": [
+   2.109,
+   2.539
+  ],
+  "use": "passo nel fango (scarponi da montagna)",
+  "edits": "mono, attacco a 2.114 s (clip da 5 ms prima), passa-alto 70 Hz, fine quando il passo si spegne, dissolvenze 3/60 ms, poi -5.4 dB per uniformare il volume del gruppo",
+  "dur": 0.43,
+  "channels": 1,
+  "peak_dbfs": -8.4,
+  "lufs": -26.3,
+  "attacco_ms": 5.0,
+  "passo_successivo_s": 3.042
+ },
+ {
+  "file": "passo_fango_03.wav",
+  "src": "548384",
+  "range_s": [
+   3.076,
+   3.676
+  ],
+  "use": "passo nel fango (scarponi da montagna)",
+  "edits": "mono, attacco a 3.081 s (clip da 5 ms prima), passa-alto 70 Hz, fine quando il passo si spegne, dissolvenze 3/60 ms, poi -3.7 dB per uniformare il volume del gruppo",
+  "dur": 0.6,
+  "channels": 1,
+  "peak_dbfs": -6.7,
+  "lufs": -26.3,
+  "attacco_ms": 5.0,
+  "passo_successivo_s": 4.188
+ },
+ {
+  "file": "passo_fango_04.wav",
+  "src": "548384",
+  "range_s": [
+   4.236,
+   4.566
+  ],
+  "use": "passo nel fango (scarponi da montagna)",
+  "edits": "mono, attacco a 4.241 s (clip da 5 ms prima), passa-alto 70 Hz, fine quando il passo si spegne, dissolvenze 3/60 ms",
+  "dur": 0.33,
+  "channels": 1,
+  "peak_dbfs": -3.0,
+  "lufs": -27.8,
+  "attacco_ms": 5.0,
+  "passo_successivo_s": 5.441
+ },
+ {
+  "file": "passo_fango_05.wav",
+  "src": "488068",
+  "range_s": [
+   0.202,
+   0.802
+  ],
+  "use": "passo nel fango molle (risucchio)",
+  "edits": "mono, attacco a 0.207 s (clip da 5 ms prima), passa-alto 90 Hz, coda smorzata dopo il picco (tau 120 ms), fine quando il passo si spegne, dissolvenze 3/60 ms, poi -0.5 dB per uniformare il volume del gruppo",
+  "dur": 0.6,
+  "channels": 1,
+  "peak_dbfs": -3.5,
+  "lufs": -26.3,
+  "attacco_ms": 6.0,
+  "passo_successivo_s": 1.407
+ },
+ {
+  "file": "passo_fango_06.wav",
+  "src": "488068",
+  "range_s": [
+   1.896,
+   2.316
+  ],
+  "use": "passo nel fango molle (risucchio)",
+  "edits": "mono, attacco a 1.901 s (clip da 5 ms prima), passa-alto 90 Hz, coda smorzata dopo il picco (tau 120 ms), fine quando il passo si spegne, dissolvenze 3/60 ms, poi -1.8 dB per uniformare il volume del gruppo",
+  "dur": 0.42,
+  "channels": 1,
+  "peak_dbfs": -4.7,
+  "lufs": -26.4,
+  "attacco_ms": 5.0,
+  "passo_successivo_s": 3.101
+ },
+ {
+  "file": "passo_fango_07.wav",
+  "src": "611278",
+  "range_s": [
+   0.389,
+   0.689
+  ],
+  "use": "passo nel fango misto a neve sciolta e acqua",
+  "edits": "mono, attacco a 0.394 s (clip da 5 ms prima), passa-alto 70 Hz, fine quando il passo si spegne, dissolvenze 3/60 ms, poi -2.2 dB per uniformare il volume del gruppo",
+  "dur": 0.3,
+  "channels": 1,
+  "peak_dbfs": -5.3,
+  "lufs": -26.4,
+  "attacco_ms": 5.0,
+  "passo_successivo_s": 1.594
+ },
+ {
+  "file": "passo_fango_08.wav",
+  "src": "611278",
+  "range_s": [
+   13.64,
+   13.94
+  ],
+  "use": "passo nel fango misto a neve sciolta e acqua",
+  "edits": "mono, attacco a 13.645 s (clip da 5 ms prima), passa-alto 70 Hz, fine quando il passo si spegne, dissolvenze 3/60 ms, poi -1.0 dB per uniformare il volume del gruppo",
+  "dur": 0.3,
+  "channels": 1,
+  "peak_dbfs": -4.0,
+  "lufs": -26.4,
+  "attacco_ms": 6.0,
+  "passo_successivo_s": 14.845
+ },
+ {
+  "file": "passo_roccia_01.wav",
+  "src": "521590",
+  "range_s": [
+   0.096,
+   0.296
+  ],
+  "use": "passo su roccia (scarponi da trekking)",
+  "edits": "mono, attacco a 0.101 s (clip da 5 ms prima), passa-alto 70 Hz, fine quando il passo si spegne, dissolvenze 3/60 ms, poi -1.9 dB per uniformare il volume del gruppo",
+  "dur": 0.2,
+  "channels": 1,
+  "peak_dbfs": -4.9,
+  "lufs": -29.1,
+  "attacco_ms": 5.0,
+  "passo_successivo_s": 0.675
+ },
+ {
+  "file": "passo_roccia_02.wav",
+  "src": "521590",
+  "range_s": [
+   0.693,
+   0.893
+  ],
+  "use": "passo su roccia (scarponi da trekking)",
+  "edits": "mono, attacco a 0.698 s (clip da 5 ms prima), passa-alto 70 Hz, fine quando il passo si spegne, dissolvenze 3/60 ms, poi -1.0 dB per uniformare il volume del gruppo",
+  "dur": 0.2,
+  "channels": 1,
+  "peak_dbfs": -4.0,
+  "lufs": -29.1,
+  "attacco_ms": 5.0,
+  "passo_successivo_s": 1.222
+ },
+ {
+  "file": "passo_roccia_03.wav",
+  "src": "521590",
+  "range_s": [
+   1.256,
+   1.456
+  ],
+  "use": "passo su roccia (scarponi da trekking)",
+  "edits": "mono, attacco a 1.261 s (clip da 5 ms prima), passa-alto 70 Hz, fine quando il passo si spegne, dissolvenze 3/60 ms, poi -1.7 dB per uniformare il volume del gruppo",
+  "dur": 0.2,
+  "channels": 1,
+  "peak_dbfs": -4.7,
+  "lufs": -29.1,
+  "attacco_ms": 5.0,
+  "passo_successivo_s": 1.775
+ },
+ {
+  "file": "passo_roccia_04.wav",
+  "src": "521590",
+  "range_s": [
+   2.396,
+   2.596
+  ],
+  "use": "passo su roccia (scarponi da trekking)",
+  "edits": "mono, attacco a 2.401 s (clip da 5 ms prima), passa-alto 70 Hz, fine quando il passo si spegne, dissolvenze 3/60 ms",
+  "dur": 0.2,
+  "channels": 1,
+  "peak_dbfs": -3.0,
+  "lufs": -30.7,
+  "attacco_ms": 5.0,
+  "passo_successivo_s": 2.985
+ },
+ {
+  "file": "passo_roccia_05.wav",
+  "src": "770085",
+  "range_s": [
+   0.476,
+   0.676
+  ],
+  "use": "passo su roccia (scarpe bagnate su terreno roccioso)",
+  "edits": "mono, attacco a 0.481 s (clip da 5 ms prima), passa-alto 70 Hz, fine quando il passo si spegne, dissolvenze 3/60 ms, poi -4.6 dB per uniformare il volume del gruppo",
+  "dur": 0.2,
+  "channels": 1,
+  "peak_dbfs": -7.6,
+  "lufs": -29.1,
+  "attacco_ms": 5.0,
+  "passo_successivo_s": 1.558
+ },
+ {
+  "file": "passo_roccia_06.wav",
+  "src": "770085",
+  "range_s": [
+   2.676,
+   2.876
+  ],
+  "use": "passo su roccia (scarpe bagnate su terreno roccioso)",
+  "edits": "mono, attacco a 2.681 s (clip da 5 ms prima), passa-alto 70 Hz, fine quando il passo si spegne, dissolvenze 3/60 ms, poi -2.1 dB per uniformare il volume del gruppo",
+  "dur": 0.2,
+  "channels": 1,
+  "peak_dbfs": -5.1,
+  "lufs": -29.1,
+  "attacco_ms": 5.0,
+  "passo_successivo_s": 3.881
+ },
+ {
+  "file": "passo_roccia_07.wav",
+  "src": "770085",
+  "range_s": [
+   3.752,
+   4.022
+  ],
+  "use": "passo su roccia (scarpe bagnate su terreno roccioso)",
+  "edits": "mono, attacco a 3.757 s (clip da 5 ms prima), passa-alto 70 Hz, fine quando il passo si spegne, dissolvenze 3/60 ms, poi -2.6 dB per uniformare il volume del gruppo",
+  "dur": 0.27,
+  "channels": 1,
+  "peak_dbfs": -5.6,
+  "lufs": -29.1,
+  "attacco_ms": 5.0,
+  "passo_successivo_s": 4.759
+ },
+ {
+  "file": "passo_roccia_08.wav",
+  "src": "770085",
+  "range_s": [
+   5.95,
+   6.15
+  ],
+  "use": "passo su roccia (scarpe bagnate su terreno roccioso)",
+  "edits": "mono, attacco a 5.955 s (clip da 5 ms prima), passa-alto 70 Hz, fine quando il passo si spegne, dissolvenze 3/60 ms, poi -2.5 dB per uniformare il volume del gruppo",
+  "dur": 0.2,
+  "channels": 1,
+  "peak_dbfs": -5.5,
+  "lufs": -29.1,
+  "attacco_ms": 5.0,
+  "passo_successivo_s": 7.155
+ },
+ {
+  "file": "passo_acqua_01.wav",
+  "src": "369580",
+  "range_s": [
+   3.768,
+   4.068
+  ],
+  "use": "passo nell'acqua bassa di un ruscello fermo",
+  "edits": "mono, attacco a 3.773 s (clip da 5 ms prima), passa-alto 70 Hz, fine quando il passo si spegne, dissolvenze 3/60 ms, poi -2.6 dB per uniformare il volume del gruppo",
+  "dur": 0.3,
+  "channels": 1,
+  "peak_dbfs": -5.6,
+  "lufs": -28.9,
+  "attacco_ms": 5.0,
+  "passo_successivo_s": 4.387
+ },
+ {
+  "file": "passo_acqua_02.wav",
+  "src": "369580",
+  "range_s": [
+   6.077,
+   6.377
+  ],
+  "use": "passo nell'acqua bassa di un ruscello fermo",
+  "edits": "mono, attacco a 6.082 s (clip da 5 ms prima), passa-alto 70 Hz, fine quando il passo si spegne, dissolvenze 3/60 ms",
+  "dur": 0.3,
+  "channels": 1,
+  "peak_dbfs": -3.0,
+  "lufs": -30.6,
+  "attacco_ms": 5.0,
+  "passo_successivo_s": 7.134
+ },
+ {
+  "file": "passo_acqua_03.wav",
+  "src": "369580",
+  "range_s": [
+   8.327,
+   8.627
+  ],
+  "use": "passo nell'acqua bassa di un ruscello fermo",
+  "edits": "mono, attacco a 8.332 s (clip da 5 ms prima), passa-alto 70 Hz, fine quando il passo si spegne, dissolvenze 3/60 ms, poi -1.9 dB per uniformare il volume del gruppo",
+  "dur": 0.3,
+  "channels": 1,
+  "peak_dbfs": -4.9,
+  "lufs": -28.9,
+  "attacco_ms": 5.0,
+  "passo_successivo_s": 9.532
+ },
+ {
+  "file": "passo_acqua_04.wav",
+  "src": "369580",
+  "range_s": [
+   10.417,
+   10.717
+  ],
+  "use": "passo nell'acqua bassa di un ruscello fermo",
+  "edits": "mono, attacco a 10.422 s (clip da 5 ms prima), passa-alto 70 Hz, fine quando il passo si spegne, dissolvenze 3/60 ms, poi -1.5 dB per uniformare il volume del gruppo",
+  "dur": 0.3,
+  "channels": 1,
+  "peak_dbfs": -4.5,
+  "lufs": -29.0,
+  "attacco_ms": 5.0,
+  "passo_successivo_s": 11.622
+ },
+ {
+  "file": "passo_acqua_05.wav",
+  "src": "369580",
+  "range_s": [
+   12.495,
+   12.795
+  ],
+  "use": "passo nell'acqua bassa di un ruscello fermo",
+  "edits": "mono, attacco a 12.500 s (clip da 5 ms prima), passa-alto 70 Hz, fine quando il passo si spegne, dissolvenze 3/60 ms, poi -2.6 dB per uniformare il volume del gruppo",
+  "dur": 0.3,
+  "channels": 1,
+  "peak_dbfs": -5.6,
+  "lufs": -28.9,
+  "attacco_ms": 6.0,
+  "passo_successivo_s": 13.7
+ },
+ {
+  "file": "passo_acqua_06.wav",
+  "src": "531566",
+  "range_s": [
+   3.833,
+   4.133
+  ],
+  "use": "passo nell'acqua bassa (pozzanghera)",
+  "edits": "mono, attacco a 3.838 s (clip da 5 ms prima), passa-alto 70 Hz, fine quando il passo si spegne, dissolvenze 3/60 ms, poi -2.2 dB per uniformare il volume del gruppo",
+  "dur": 0.3,
+  "channels": 1,
+  "peak_dbfs": -5.2,
+  "lufs": -29.0,
+  "attacco_ms": 5.0,
+  "passo_successivo_s": 5.038
+ }
+]

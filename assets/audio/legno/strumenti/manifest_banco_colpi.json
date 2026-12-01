@@ -1,0 +1,310 @@
+[
+ {
+  "file": "banco_ascia_01.wav",
+  "src": "767325",
+  "range_s": [
+   9.396,
+   9.796
+  ],
+  "use": "colpo d'accetta che entra in un pezzo di legno sul ceppo/banco",
+  "edits": "mono (media dei canali), attacco a 9.401 s, inizio 5 ms prima, finestra 400 ms, passa-alto 100 Hz, discesa dopo 80 ms (tau 100 ms), dissolvenze 2/80 ms, picco -3 dBFS",
+  "dur": 0.4,
+  "channels": 1,
+  "peak_dbfs": -3.0,
+  "lufs": -30.8
+ },
+ {
+  "file": "banco_ascia_02.wav",
+  "src": "767325",
+  "range_s": [
+   13.618,
+   14.018
+  ],
+  "use": "colpo d'accetta che entra in un pezzo di legno sul ceppo/banco",
+  "edits": "mono (media dei canali), attacco a 13.623 s, inizio 5 ms prima, finestra 400 ms, passa-alto 100 Hz, discesa dopo 80 ms (tau 100 ms), dissolvenze 2/80 ms, picco -3 dBFS",
+  "dur": 0.4,
+  "channels": 1,
+  "peak_dbfs": -3.0,
+  "lufs": -29.7
+ },
+ {
+  "file": "banco_ascia_03.wav",
+  "src": "640450",
+  "range_s": [
+   0.671,
+   1.221
+  ],
+  "use": "colpo d'accetta che entra in un pezzo di legno sul ceppo/banco (il banco risuona)",
+  "edits": "mono (media dei canali), attacco a 0.676 s, inizio 5 ms prima, finestra 550 ms, passa-alto 80 Hz, discesa dopo 200 ms (tau 120 ms), dissolvenze 2/80 ms, picco -8.2 dBFS (abbassato di 5.2 dB per pareggiare il volume con le altre varianti)",
+  "dur": 0.55,
+  "channels": 1,
+  "peak_dbfs": -8.2,
+  "lufs": -27.5
+ },
+ {
+  "file": "banco_ascia_04.wav",
+  "src": "847817",
+  "range_s": [
+   2.524,
+   2.824
+  ],
+  "use": "colpo d'accetta che entra in un pezzo di legno sul ceppo/banco (colpo leggero, secco)",
+  "edits": "mono (media dei canali), attacco a 2.529 s, inizio 5 ms prima, finestra 300 ms, passa-alto 100 Hz, discesa dopo 60 ms (tau 80 ms), dissolvenze 2/80 ms, picco -3 dBFS",
+  "dur": 0.3,
+  "channels": 1,
+  "peak_dbfs": -3.0,
+  "lufs": -28.6
+ },
+ {
+  "file": "banco_ascia_05.wav",
+  "src": "847817",
+  "range_s": [
+   3.448,
+   3.748
+  ],
+  "use": "colpo d'accetta che entra in un pezzo di legno sul ceppo/banco (colpo leggero, secco)",
+  "edits": "mono (media dei canali), attacco a 3.453 s, inizio 5 ms prima, finestra 300 ms, passa-alto 100 Hz, discesa dopo 60 ms (tau 80 ms), dissolvenze 2/80 ms, picco -3 dBFS",
+  "dur": 0.3,
+  "channels": 1,
+  "peak_dbfs": -3.0,
+  "lufs": -29.6
+ },
+ {
+  "file": "banco_ascia_06.wav",
+  "src": "847818",
+  "range_s": [
+   2.333,
+   2.733
+  ],
+  "use": "colpo d'accetta che entra in un pezzo di legno sul ceppo/banco (colpo medio, faggio)",
+  "edits": "mono (media dei canali), attacco a 2.338 s, inizio 5 ms prima, finestra 400 ms, passa-alto 120 Hz, discesa dopo 80 ms (tau 100 ms), dissolvenze 2/80 ms, picco -3 dBFS",
+  "dur": 0.4,
+  "channels": 1,
+  "peak_dbfs": -3.0,
+  "lufs": -29.4
+ },
+ {
+  "file": "banco_ascia_07.wav",
+  "src": "445782",
+  "range_s": [
+   0.92,
+   1.32
+  ],
+  "use": "colpo d'accetta che entra in un pezzo di legno sul ceppo/banco (legna da ardere, tonfo)",
+  "edits": "mono (media dei canali), attacco a 0.925 s, inizio 5 ms prima, finestra 400 ms, passa-alto 120 Hz, discesa dopo 80 ms (tau 100 ms), dissolvenze 2/80 ms, picco -3.5 dBFS (abbassato di 0.5 dB per pareggiare il volume con le altre varianti)",
+  "dur": 0.4,
+  "channels": 1,
+  "peak_dbfs": -3.5,
+  "lufs": -27.5
+ },
+ {
+  "file": "banco_ascia_08.wav",
+  "src": "445782",
+  "range_s": [
+   16.95,
+   17.35
+  ],
+  "use": "colpo d'accetta che entra in un pezzo di legno sul ceppo/banco (legna da ardere, tonfo)",
+  "edits": "mono (media dei canali), attacco a 16.955 s, inizio 5 ms prima, finestra 400 ms, passa-alto 120 Hz, discesa dopo 80 ms (tau 100 ms), dissolvenze 2/80 ms, picco -3.8 dBFS (abbassato di 0.8 dB per pareggiare il volume con le altre varianti)",
+  "dur": 0.4,
+  "channels": 1,
+  "peak_dbfs": -3.8,
+  "lufs": -27.5
+ },
+ {
+  "file": "banco_scalpello_01.wav",
+  "src": "675978",
+  "range_s": [
+   3.103,
+   3.423
+  ],
+  "use": "colpo di mazzuolo di legno sul manico dello scalpello che entra nel legno",
+  "edits": "mono (media dei canali), attacco a 3.108 s, inizio 5 ms prima, finestra 320 ms, passa-alto 80 Hz, discesa dopo 100 ms (tau 70 ms), dissolvenze 2/80 ms, picco -3 dBFS",
+  "dur": 0.32,
+  "channels": 1,
+  "peak_dbfs": -3.0,
+  "lufs": -25.5
+ },
+ {
+  "file": "banco_scalpello_02.wav",
+  "src": "675978",
+  "range_s": [
+   9.376,
+   9.696
+  ],
+  "use": "colpo di mazzuolo di legno sul manico dello scalpello che entra nel legno",
+  "edits": "mono (media dei canali), attacco a 9.381 s, inizio 5 ms prima, finestra 320 ms, passa-alto 80 Hz, discesa dopo 100 ms (tau 70 ms), dissolvenze 2/80 ms, picco -3 dBFS",
+  "dur": 0.32,
+  "channels": 1,
+  "peak_dbfs": -3.0,
+  "lufs": -24.2
+ },
+ {
+  "file": "banco_scalpello_03.wav",
+  "src": "675978",
+  "range_s": [
+   10.371,
+   10.691
+  ],
+  "use": "colpo di mazzuolo di legno sul manico dello scalpello che entra nel legno",
+  "edits": "mono (media dei canali), attacco a 10.376 s, inizio 5 ms prima, finestra 320 ms, passa-alto 80 Hz, discesa dopo 100 ms (tau 70 ms), dissolvenze 2/80 ms, picco -3 dBFS",
+  "dur": 0.32,
+  "channels": 1,
+  "peak_dbfs": -3.0,
+  "lufs": -24.5
+ },
+ {
+  "file": "banco_scalpello_04.wav",
+  "src": "675978",
+  "range_s": [
+   12.899,
+   13.219
+  ],
+  "use": "colpo di mazzuolo di legno sul manico dello scalpello che entra nel legno",
+  "edits": "mono (media dei canali), attacco a 12.904 s, inizio 5 ms prima, finestra 320 ms, passa-alto 80 Hz, discesa dopo 100 ms (tau 70 ms), dissolvenze 2/80 ms, picco -3 dBFS",
+  "dur": 0.32,
+  "channels": 1,
+  "peak_dbfs": -3.0,
+  "lufs": -24.6
+ },
+ {
+  "file": "banco_scalpello_05.wav",
+  "src": "675978",
+  "range_s": [
+   17.551,
+   17.871
+  ],
+  "use": "colpo di mazzuolo di legno sul manico dello scalpello che entra nel legno",
+  "edits": "mono (media dei canali), attacco a 17.556 s, inizio 5 ms prima, finestra 320 ms, passa-alto 80 Hz, discesa dopo 100 ms (tau 70 ms), dissolvenze 2/80 ms, picco -3 dBFS",
+  "dur": 0.32,
+  "channels": 1,
+  "peak_dbfs": -3.0,
+  "lufs": -25.2
+ },
+ {
+  "file": "banco_scalpello_06.wav",
+  "src": "675978",
+  "range_s": [
+   18.08,
+   18.4
+  ],
+  "use": "colpo di mazzuolo di legno sul manico dello scalpello che entra nel legno",
+  "edits": "mono (media dei canali), attacco a 18.085 s, inizio 5 ms prima, finestra 320 ms, passa-alto 80 Hz, discesa dopo 100 ms (tau 70 ms), dissolvenze 2/80 ms, picco -3 dBFS",
+  "dur": 0.32,
+  "channels": 1,
+  "peak_dbfs": -3.0,
+  "lufs": -23.0
+ },
+ {
+  "file": "banco_scalpello_07.wav",
+  "src": "675978",
+  "range_s": [
+   20.617,
+   20.937
+  ],
+  "use": "colpo di mazzuolo di legno sul manico dello scalpello che entra nel legno",
+  "edits": "mono (media dei canali), attacco a 20.622 s, inizio 5 ms prima, finestra 320 ms, passa-alto 80 Hz, discesa dopo 100 ms (tau 70 ms), dissolvenze 2/80 ms, picco -3 dBFS",
+  "dur": 0.32,
+  "channels": 1,
+  "peak_dbfs": -3.0,
+  "lufs": -24.2
+ },
+ {
+  "file": "banco_scalpello_08.wav",
+  "src": "675978",
+  "range_s": [
+   22.2,
+   22.52
+  ],
+  "use": "colpo di mazzuolo di legno sul manico dello scalpello che entra nel legno",
+  "edits": "mono (media dei canali), attacco a 22.205 s, inizio 5 ms prima, finestra 320 ms, passa-alto 80 Hz, discesa dopo 100 ms (tau 70 ms), dissolvenze 2/80 ms, picco -3 dBFS",
+  "dur": 0.32,
+  "channels": 1,
+  "peak_dbfs": -3.0,
+  "lufs": -23.7
+ },
+ {
+  "file": "banco_tocco_01.wav",
+  "src": "319213",
+  "range_s": [
+   4.105,
+   4.305
+  ],
+  "use": "tocco leggero legno su legno (colpo a vuoto, attrezzo appoggiato): bastone su legno",
+  "edits": "mono (media dei canali), attacco a 4.110 s, inizio 5 ms prima, finestra 200 ms, passa-alto 100 Hz, discesa dopo 60 ms (tau 50 ms), dissolvenze 2/60 ms, picco -7.6 dBFS (abbassato di 1.6 dB per pareggiare il volume con le altre varianti)",
+  "dur": 0.2,
+  "channels": 1,
+  "peak_dbfs": -7.6,
+  "lufs": -27.3
+ },
+ {
+  "file": "banco_tocco_02.wav",
+  "src": "319213",
+  "range_s": [
+   14.91,
+   15.11
+  ],
+  "use": "tocco leggero legno su legno (colpo a vuoto, attrezzo appoggiato): bastone su legno",
+  "edits": "mono (media dei canali), attacco a 14.915 s, inizio 5 ms prima, finestra 200 ms, passa-alto 100 Hz, discesa dopo 60 ms (tau 50 ms), dissolvenze 2/60 ms, picco -8.3 dBFS (abbassato di 2.3 dB per pareggiare il volume con le altre varianti)",
+  "dur": 0.2,
+  "channels": 1,
+  "peak_dbfs": -8.3,
+  "lufs": -27.3
+ },
+ {
+  "file": "banco_tocco_03.wav",
+  "src": "535629",
+  "range_s": [
+   2.313,
+   2.513
+  ],
+  "use": "tocco leggero legno su legno (colpo a vuoto, attrezzo appoggiato): mazzuolo su un'asse",
+  "edits": "solo canale sinistro, attacco a 2.318 s, inizio 5 ms prima, finestra 200 ms, passa-alto 100 Hz, discesa dopo 60 ms (tau 50 ms), dissolvenze 2/60 ms, picco -6 dBFS",
+  "dur": 0.2,
+  "channels": 1,
+  "peak_dbfs": -6.0,
+  "lufs": -29.3
+ },
+ {
+  "file": "banco_tocco_04.wav",
+  "src": "535629",
+  "range_s": [
+   8.925,
+   9.125
+  ],
+  "use": "tocco leggero legno su legno (colpo a vuoto, attrezzo appoggiato): mazzuolo su un'asse",
+  "edits": "solo canale sinistro, attacco a 8.930 s, inizio 5 ms prima, finestra 200 ms, passa-alto 100 Hz, discesa dopo 60 ms (tau 50 ms), dissolvenze 2/60 ms, picco -6 dBFS",
+  "dur": 0.2,
+  "channels": 1,
+  "peak_dbfs": -6.0,
+  "lufs": -30.0
+ },
+ {
+  "file": "banco_tocco_05.wav",
+  "src": "704935",
+  "range_s": [
+   0.837,
+   0.987
+  ],
+  "use": "tocco leggero legno su legno (colpo a vuoto, attrezzo appoggiato): nocca/oggetto sul tavolo",
+  "edits": "mono (media dei canali), attacco a 0.842 s, inizio 5 ms prima, finestra 150 ms, passa-alto 100 Hz, discesa dopo 50 ms (tau 40 ms), dissolvenze 2/45 ms, picco -6 dBFS",
+  "dur": 0.15,
+  "channels": 1,
+  "peak_dbfs": -6.0,
+  "lufs": -30.4
+ },
+ {
+  "file": "banco_tocco_06.wav",
+  "src": "676730",
+  "range_s": [
+   26.145,
+   26.325
+  ],
+  "use": "tocco leggero legno su legno (colpo a vuoto, attrezzo appoggiato): mazzuolo su una trave",
+  "edits": "mono (media dei canali), attacco a 26.150 s, inizio 5 ms prima, finestra 180 ms, passa-alto 100 Hz, discesa dopo 50 ms (tau 50 ms), dissolvenze 2/54 ms, picco -6 dBFS",
+  "dur": 0.18,
+  "channels": 1,
+  "peak_dbfs": -6.0,
+  "lufs": -28.3
+ }
+]

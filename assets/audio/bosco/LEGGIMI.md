@@ -19,6 +19,7 @@ può caricarli tutti per prefisso.
 |---|---|
 | `ascia_colpo_` | colpo d'ascia pieno nel tronco |
 | `ascia_colpo_leggero_` | colpo debole o di striscio (6 dB più piano dei colpi pieni, apposta) |
+| `ascia_fruscio_` | l'ascia che fende l'aria (4 file, preparati con i suoni del banco: vedi `assets/audio/legno/LEGGIMI.md`) |
 | `albero_scricchiolio_` | l'albero sta per cadere: il legno geme e la cerniera si strappa |
 | `albero_caduta_` | l'albero cade: rami che fischiano/frusciano e schianto a terra |
 | `albero_tonfo_` | tonfo secco di un tronco pesante sul terreno (rimbalzo, rotolata) |

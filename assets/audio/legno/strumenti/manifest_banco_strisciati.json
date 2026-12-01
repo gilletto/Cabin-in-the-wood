@@ -1,0 +1,724 @@
+[
+ {
+  "file": "banco_coltello_01.wav",
+  "src": "594298",
+  "range_s": [
+   2.684,
+   2.905
+  ],
+  "use": "colpo di coltello che toglie un truciolo (corsa breve)",
+  "edits": "mono, tratto 2.684-2.905 s, passa-alto 250 Hz, inizio a 8 ms prima dell'attacco (2.692 s), coda abbassata dopo 200 ms (tau 40 ms) contro il fondo, dissolvenze 8/60 ms, picco -3 dBFS, poi -0.5 dB per pareggiare il volume",
+  "dur": 0.221,
+  "channels": 1,
+  "peak_dbfs": -3.5,
+  "lufs": -20.0,
+  "attacco_ms": 10.0,
+  "coda_db": -26.2,
+  "secondo_evento_db": 0.0,
+  "centroide_hz": 2521,
+  "campioni_saturi": 0
+ },
+ {
+  "file": "banco_coltello_02.wav",
+  "src": "594298",
+  "range_s": [
+   3.672,
+   3.905
+  ],
+  "use": "colpo di coltello che toglie un truciolo",
+  "edits": "mono, tratto 3.672-3.905 s, passa-alto 250 Hz, inizio a 8 ms prima dell'attacco (3.680 s), coda abbassata dopo 170 ms (tau 40 ms) contro il fondo, dissolvenze 8/60 ms, picco -3 dBFS, poi -2.6 dB per pareggiare il volume",
+  "dur": 0.233,
+  "channels": 1,
+  "peak_dbfs": -5.6,
+  "lufs": -20.0,
+  "attacco_ms": 10.0,
+  "coda_db": -27.0,
+  "secondo_evento_db": 0.0,
+  "centroide_hz": 2752,
+  "campioni_saturi": 0
+ },
+ {
+  "file": "banco_coltello_03.wav",
+  "src": "594298",
+  "range_s": [
+   7.184,
+   7.37
+  ],
+  "use": "colpo di coltello deciso, truciolo corto",
+  "edits": "mono, tratto 7.184-7.370 s, passa-alto 250 Hz, inizio a 8 ms prima dell'attacco (7.192 s), coda abbassata dopo 130 ms (tau 40 ms) contro il fondo, dissolvenze 8/60 ms, picco -3 dBFS, poi -3.9 dB per pareggiare il volume",
+  "dur": 0.186,
+  "channels": 1,
+  "peak_dbfs": -6.9,
+  "lufs": -20.0,
+  "attacco_ms": 10.0,
+  "coda_db": -36.5,
+  "secondo_evento_db": 0.0,
+  "centroide_hz": 1883,
+  "campioni_saturi": 0
+ },
+ {
+  "file": "banco_coltello_04.wav",
+  "src": "767324",
+  "range_s": [
+   27.556,
+   27.725
+  ],
+  "use": "lama che rade il legno (truciolo sottile)",
+  "edits": "mono, tratto 27.556-27.725 s, passa-alto 200 Hz, inizio a 8 ms prima dell'attacco (27.564 s), dissolvenze 8/50 ms, picco -3 dBFS, poi -2.1 dB per pareggiare il volume",
+  "dur": 0.169,
+  "channels": 1,
+  "peak_dbfs": -5.1,
+  "lufs": -20.0,
+  "attacco_ms": 0.0,
+  "coda_db": -28.1,
+  "secondo_evento_db": 0.0,
+  "centroide_hz": 7467,
+  "campioni_saturi": 0
+ },
+ {
+  "file": "banco_coltello_05.wav",
+  "src": "481889",
+  "range_s": [
+   4.343,
+   4.6
+  ],
+  "use": "colpo di coltello (whittling), rumore del nastro abbassato in coda",
+  "edits": "mono, tratto 4.343-4.600 s, passa-alto 300 Hz, passa-basso 11 kHz, inizio a 8 ms prima dell'attacco (4.351 s), coda abbassata dopo 120 ms (tau 60 ms) contro il fondo, dissolvenze 8/70 ms, picco -3 dBFS",
+  "dur": 0.257,
+  "channels": 1,
+  "peak_dbfs": -3.0,
+  "lufs": -20.8,
+  "attacco_ms": 0.0,
+  "coda_db": -55.2,
+  "secondo_evento_db": 0.0,
+  "centroide_hz": 3772,
+  "campioni_saturi": 0
+ },
+ {
+  "file": "banco_coltello_06.wav",
+  "src": "481889",
+  "range_s": [
+   10.003,
+   10.23
+  ],
+  "use": "colpo di coltello secco (whittling)",
+  "edits": "mono, tratto 10.003-10.230 s, passa-alto 300 Hz, passa-basso 11 kHz, inizio a 8 ms prima dell'attacco (10.011 s), coda abbassata dopo 90 ms (tau 60 ms) contro il fondo, dissolvenze 8/70 ms, picco -3 dBFS",
+  "dur": 0.227,
+  "channels": 1,
+  "peak_dbfs": -3.0,
+  "lufs": -22.0,
+  "attacco_ms": 10.0,
+  "coda_db": -58.1,
+  "secondo_evento_db": 0.0,
+  "centroide_hz": 2726,
+  "campioni_saturi": 0
+ },
+ {
+  "file": "banco_coltello_07.wav",
+  "src": "481889",
+  "range_s": [
+   11.517,
+   11.76
+  ],
+  "use": "colpo di coltello con truciolo che si stacca",
+  "edits": "mono, tratto 11.517-11.760 s, passa-alto 300 Hz, passa-basso 11 kHz, inizio a 8 ms prima dell'attacco (11.525 s), coda abbassata dopo 110 ms (tau 60 ms) contro il fondo, dissolvenze 8/70 ms, picco -3 dBFS, poi -0.1 dB per pareggiare il volume",
+  "dur": 0.243,
+  "channels": 1,
+  "peak_dbfs": -3.1,
+  "lufs": -20.0,
+  "attacco_ms": 0.0,
+  "coda_db": -53.1,
+  "secondo_evento_db": 0.0,
+  "centroide_hz": 3037,
+  "campioni_saturi": 0
+ },
+ {
+  "file": "banco_sgorbia_01.wav",
+  "src": "443536",
+  "range_s": [
+   0.04,
+   0.228
+  ],
+  "use": "sgorbia che scava (intaglio, colpo intero già tagliato dall'autore)",
+  "edits": "mono, tratto 0.040-0.228 s, passa-alto 120 Hz, inizio a 8 ms prima dell'attacco (0.048 s), dissolvenze 6/50 ms, picco -3 dBFS, poi -1.9 dB per pareggiare il volume",
+  "dur": 0.188,
+  "channels": 1,
+  "peak_dbfs": -4.9,
+  "lufs": -20.3,
+  "attacco_ms": 10.0,
+  "coda_db": -27.2,
+  "secondo_evento_db": 0.0,
+  "centroide_hz": 730,
+  "campioni_saturi": 0
+ },
+ {
+  "file": "banco_sgorbia_02.wav",
+  "src": "443538",
+  "range_s": [
+   0.028,
+   0.37
+  ],
+  "use": "sgorbia che scava, corsa più lunga",
+  "edits": "mono, tratto 0.028-0.370 s, passa-alto 120 Hz, inizio a 8 ms prima dell'attacco (0.036 s), dissolvenze 6/70 ms, picco -3 dBFS, poi -1.8 dB per pareggiare il volume",
+  "dur": 0.342,
+  "channels": 1,
+  "peak_dbfs": -4.8,
+  "lufs": -20.3,
+  "attacco_ms": 20.0,
+  "coda_db": -56.9,
+  "secondo_evento_db": 0.0,
+  "centroide_hz": 1004,
+  "campioni_saturi": 0
+ },
+ {
+  "file": "banco_sgorbia_03.wav",
+  "src": "443543",
+  "range_s": [
+   0.1,
+   0.4
+  ],
+  "use": "sgorbia che scava, corsa piena",
+  "edits": "mono, tratto 0.100-0.400 s, passa-alto 120 Hz, inizio a 8 ms prima dell'attacco (0.108 s), dissolvenze 6/70 ms, picco -3 dBFS",
+  "dur": 0.3,
+  "channels": 1,
+  "peak_dbfs": -3.0,
+  "lufs": -22.3,
+  "attacco_ms": 10.0,
+  "coda_db": -69.4,
+  "secondo_evento_db": 0.0,
+  "centroide_hz": 856,
+  "campioni_saturi": 0
+ },
+ {
+  "file": "banco_sgorbia_04.wav",
+  "src": "256953",
+  "range_s": [
+   5.26,
+   5.495
+  ],
+  "use": "scalpello/sgorbia che spinge nel legno",
+  "edits": "mono, tratto 5.260-5.495 s, passa-alto 120 Hz, inizio a 8 ms prima dell'attacco (5.268 s), dissolvenze 8/60 ms, picco -3 dBFS",
+  "dur": 0.235,
+  "channels": 1,
+  "peak_dbfs": -3.0,
+  "lufs": -22.2,
+  "attacco_ms": 10.0,
+  "coda_db": -26.2,
+  "secondo_evento_db": 0.0,
+  "centroide_hz": 958,
+  "campioni_saturi": 0
+ },
+ {
+  "file": "banco_sgorbia_05.wav",
+  "src": "256953",
+  "range_s": [
+   5.531,
+   5.86
+  ],
+  "use": "sgorbia che spinge nel legno, corsa lunga",
+  "edits": "mono, tratto 5.531-5.860 s, passa-alto 120 Hz, inizio a 8 ms prima dell'attacco (5.539 s), dissolvenze 8/70 ms, picco -3 dBFS, poi -4.2 dB per pareggiare il volume",
+  "dur": 0.329,
+  "channels": 1,
+  "peak_dbfs": -7.2,
+  "lufs": -20.3,
+  "attacco_ms": 0.0,
+  "coda_db": -18.0,
+  "secondo_evento_db": 12.1,
+  "centroide_hz": 496,
+  "campioni_saturi": 0
+ },
+ {
+  "file": "banco_sgorbia_06.wav",
+  "src": "256953",
+  "range_s": [
+   6.888,
+   7.225
+  ],
+  "use": "sgorbia che spinge nel legno e si ferma",
+  "edits": "mono, tratto 6.888-7.225 s, passa-alto 120 Hz, inizio a 8 ms prima dell'attacco (6.896 s), dissolvenze 8/70 ms, picco -3 dBFS",
+  "dur": 0.337,
+  "channels": 1,
+  "peak_dbfs": -3.0,
+  "lufs": -20.4,
+  "attacco_ms": 10.0,
+  "coda_db": -18.8,
+  "secondo_evento_db": 0.0,
+  "centroide_hz": 590,
+  "campioni_saturi": 0
+ },
+ {
+  "file": "banco_due_manici_01.wav",
+  "src": "564163",
+  "range_s": [
+   17.07,
+   17.56
+  ],
+  "use": "passata di pialletto completa: la lama entra, fetta lunga, esce",
+  "edits": "mono, tratto 17.070-17.560 s, passa-alto 150 Hz, inizio a 8 ms prima dell'attacco (17.078 s), dissolvenze 8/90 ms, picco -3 dBFS",
+  "dur": 0.49,
+  "channels": 1,
+  "peak_dbfs": -3.0,
+  "lufs": -16.3,
+  "attacco_ms": 10.0,
+  "coda_db": -51.9,
+  "secondo_evento_db": 0.0,
+  "centroide_hz": 2958,
+  "campioni_saturi": 0
+ },
+ {
+  "file": "banco_due_manici_02.wav",
+  "src": "564163",
+  "range_s": [
+   14.683,
+   15.0
+  ],
+  "use": "passata breve di pialletto",
+  "edits": "mono, tratto 14.683-15.000 s, passa-alto 150 Hz, inizio a 8 ms prima dell'attacco (14.691 s), dissolvenze 8/80 ms, picco -3 dBFS",
+  "dur": 0.317,
+  "channels": 1,
+  "peak_dbfs": -3.0,
+  "lufs": -17.6,
+  "attacco_ms": 10.0,
+  "coda_db": -44.3,
+  "secondo_evento_db": 0.0,
+  "centroide_hz": 3946,
+  "campioni_saturi": 0
+ },
+ {
+  "file": "banco_due_manici_03.wav",
+  "src": "564163",
+  "range_s": [
+   16.17,
+   16.58
+  ],
+  "use": "passata di pialletto che cresce (fetta che si allarga)",
+  "edits": "mono, tratto 16.170-16.580 s, passa-alto 150 Hz, inizio a 8 ms prima dell'attacco (16.178 s), dissolvenze 12/90 ms, picco -3 dBFS",
+  "dur": 0.41,
+  "channels": 1,
+  "peak_dbfs": -3.0,
+  "lufs": -16.4,
+  "attacco_ms": 0.0,
+  "coda_db": -48.0,
+  "secondo_evento_db": 0.0,
+  "centroide_hz": 3222,
+  "campioni_saturi": 0
+ },
+ {
+  "file": "banco_due_manici_04.wav",
+  "src": "204403",
+  "range_s": [
+   4.36,
+   4.96
+  ],
+  "use": "seconda metà di una passata lunga, fino all'uscita dal pezzo",
+  "edits": "mono, tratto 4.360-4.960 s, passa-alto 150 Hz, dissolvenze 15/60 ms, picco -3 dBFS",
+  "dur": 0.6,
+  "channels": 1,
+  "peak_dbfs": -3.0,
+  "lufs": -16.3,
+  "attacco_ms": 10.0,
+  "coda_db": -33.5,
+  "secondo_evento_db": 0.0,
+  "centroide_hz": 3226,
+  "campioni_saturi": 0
+ },
+ {
+  "file": "banco_due_manici_05.wav",
+  "src": "847375",
+  "range_s": [
+   7.388,
+   7.92
+  ],
+  "use": "passata breve e completa di pialletto",
+  "edits": "mono, tratto 7.388-7.920 s, passa-alto 150 Hz, inizio a 8 ms prima dell'attacco (7.396 s), dissolvenze 8/70 ms, picco -3 dBFS",
+  "dur": 0.532,
+  "channels": 1,
+  "peak_dbfs": -3.0,
+  "lufs": -16.0,
+  "attacco_ms": 0.0,
+  "coda_db": -40.5,
+  "secondo_evento_db": 0.0,
+  "centroide_hz": 1783,
+  "campioni_saturi": 0
+ },
+ {
+  "file": "banco_due_manici_06.wav",
+  "src": "847375",
+  "range_s": [
+   10.131,
+   10.62
+  ],
+  "use": "inizio di una passata lunga di pialletto (la lama entra)",
+  "edits": "mono, tratto 10.131-10.620 s, passa-alto 150 Hz, inizio a 8 ms prima dell'attacco (10.139 s), dissolvenze 8/80 ms, picco -3 dBFS, poi -1.1 dB per pareggiare il volume",
+  "dur": 0.489,
+  "channels": 1,
+  "peak_dbfs": -4.1,
+  "lufs": -15.6,
+  "attacco_ms": 10.0,
+  "coda_db": -16.7,
+  "secondo_evento_db": 0.0,
+  "centroide_hz": 2669,
+  "campioni_saturi": 0
+ },
+ {
+  "file": "banco_raschietto_01.wav",
+  "src": "649080",
+  "range_s": [
+   5.708,
+   5.96
+  ],
+  "use": "raschiata breve sul legno",
+  "edits": "mono, tratto 5.708-5.960 s, passa-alto 300 Hz, inizio a 8 ms prima dell'attacco (5.716 s), dissolvenze 8/60 ms, picco -3 dBFS, poi -1.3 dB per pareggiare il volume",
+  "dur": 0.252,
+  "channels": 1,
+  "peak_dbfs": -4.3,
+  "lufs": -18.2,
+  "attacco_ms": 10.0,
+  "coda_db": -29.3,
+  "secondo_evento_db": 0.0,
+  "centroide_hz": 4283,
+  "campioni_saturi": 0
+ },
+ {
+  "file": "banco_raschietto_02.wav",
+  "src": "649080",
+  "range_s": [
+   6.912,
+   7.11
+  ],
+  "use": "raschiata breve sul legno",
+  "edits": "mono, tratto 6.912-7.110 s, passa-alto 300 Hz, inizio a 8 ms prima dell'attacco (6.920 s), dissolvenze 8/50 ms, picco -3 dBFS",
+  "dur": 0.198,
+  "channels": 1,
+  "peak_dbfs": -3.0,
+  "lufs": -18.6,
+  "attacco_ms": 10.0,
+  "coda_db": -22.4,
+  "secondo_evento_db": 0.0,
+  "centroide_hz": 4758,
+  "campioni_saturi": 0
+ },
+ {
+  "file": "banco_raschietto_03.wav",
+  "src": "649080",
+  "range_s": [
+   13.716,
+   13.925
+  ],
+  "use": "raschiata breve sul legno",
+  "edits": "mono, tratto 13.716-13.925 s, passa-alto 300 Hz, inizio a 8 ms prima dell'attacco (13.724 s), dissolvenze 8/50 ms, picco -3 dBFS",
+  "dur": 0.209,
+  "channels": 1,
+  "peak_dbfs": -3.0,
+  "lufs": -20.2,
+  "attacco_ms": 10.0,
+  "coda_db": -18.4,
+  "secondo_evento_db": 0.0,
+  "centroide_hz": 3528,
+  "campioni_saturi": 0
+ },
+ {
+  "file": "banco_raschietto_04.wav",
+  "src": "767324",
+  "range_s": [
+   29.866,
+   30.035
+  ],
+  "use": "lama tenuta di traverso che raschia il legno",
+  "edits": "mono, tratto 29.866-30.035 s, passa-alto 250 Hz, inizio a 8 ms prima dell'attacco (29.874 s), dissolvenze 8/50 ms, picco -3 dBFS",
+  "dur": 0.169,
+  "channels": 1,
+  "peak_dbfs": -3.0,
+  "lufs": -19.5,
+  "attacco_ms": 0.0,
+  "coda_db": -19.0,
+  "secondo_evento_db": 0.0,
+  "centroide_hz": 8246,
+  "campioni_saturi": 0
+ },
+ {
+  "file": "banco_raschietto_05.wav",
+  "src": "847375",
+  "range_s": [
+   6.25,
+   6.47
+  ],
+  "use": "velo sottilissimo (pialletto regolato fine): fruscio acuto da raschietto",
+  "edits": "mono, tratto 6.250-6.470 s, passa-alto 400 Hz, dissolvenze 12/70 ms, picco -3 dBFS, poi -3.2 dB per pareggiare il volume",
+  "dur": 0.22,
+  "channels": 1,
+  "peak_dbfs": -6.2,
+  "lufs": -18.2,
+  "attacco_ms": 0.0,
+  "coda_db": -15.3,
+  "secondo_evento_db": 0.0,
+  "centroide_hz": 6695,
+  "campioni_saturi": 0
+ },
+ {
+  "file": "banco_sega_01.wav",
+  "src": "566040",
+  "range_s": [
+   2.285,
+   2.605
+  ],
+  "use": "corsa di taglio (forte)",
+  "edits": "mono, tratto 2.285-2.605 s, passa-alto 120 Hz, inizio a 8 ms prima dell'attacco (2.293 s), dissolvenze 8/60 ms, picco -3 dBFS",
+  "dur": 0.32,
+  "channels": 1,
+  "peak_dbfs": -3.0,
+  "lufs": -19.1,
+  "attacco_ms": 10.0,
+  "coda_db": -45.6,
+  "secondo_evento_db": 0.0,
+  "centroide_hz": 1887,
+  "campioni_saturi": 0
+ },
+ {
+  "file": "banco_sega_02.wav",
+  "src": "566040",
+  "range_s": [
+   2.617,
+   2.995
+  ],
+  "use": "corsa di ritorno (leggera)",
+  "edits": "mono, tratto 2.617-2.995 s, passa-alto 120 Hz, inizio a 8 ms prima dell'attacco (2.625 s), dissolvenze 8/60 ms, picco -3 dBFS, poi -2.5 dB per pareggiare il volume",
+  "dur": 0.378,
+  "channels": 1,
+  "peak_dbfs": -5.5,
+  "lufs": -17.1,
+  "attacco_ms": 10.0,
+  "coda_db": -20.7,
+  "secondo_evento_db": 0.0,
+  "centroide_hz": 3325,
+  "campioni_saturi": 0
+ },
+ {
+  "file": "banco_sega_03.wav",
+  "src": "566040",
+  "range_s": [
+   6.671,
+   6.995
+  ],
+  "use": "corsa di taglio (forte)",
+  "edits": "mono, tratto 6.671-6.995 s, passa-alto 120 Hz, inizio a 8 ms prima dell'attacco (6.679 s), dissolvenze 8/60 ms, picco -3 dBFS",
+  "dur": 0.324,
+  "channels": 1,
+  "peak_dbfs": -3.0,
+  "lufs": -18.9,
+  "attacco_ms": 10.0,
+  "coda_db": -50.7,
+  "secondo_evento_db": 9.0,
+  "centroide_hz": 1359,
+  "campioni_saturi": 0
+ },
+ {
+  "file": "banco_sega_04.wav",
+  "src": "566040",
+  "range_s": [
+   8.425,
+   8.805
+  ],
+  "use": "corsa di ritorno (leggera)",
+  "edits": "mono, tratto 8.425-8.805 s, passa-alto 120 Hz, inizio a 8 ms prima dell'attacco (8.433 s), dissolvenze 8/60 ms, picco -3 dBFS, poi -0.9 dB per pareggiare il volume",
+  "dur": 0.38,
+  "channels": 1,
+  "peak_dbfs": -3.9,
+  "lufs": -17.1,
+  "attacco_ms": 10.0,
+  "coda_db": -34.3,
+  "secondo_evento_db": 0.0,
+  "centroide_hz": 4333,
+  "campioni_saturi": 0
+ },
+ {
+  "file": "banco_sega_05.wav",
+  "src": "566037",
+  "range_s": [
+   3.883,
+   4.195
+  ],
+  "use": "corsa di taglio (forte)",
+  "edits": "mono, tratto 3.883-4.195 s, passa-alto 120 Hz, inizio a 8 ms prima dell'attacco (3.891 s), dissolvenze 8/60 ms, picco -3 dBFS",
+  "dur": 0.312,
+  "channels": 1,
+  "peak_dbfs": -3.0,
+  "lufs": -18.9,
+  "attacco_ms": 10.0,
+  "coda_db": -39.3,
+  "secondo_evento_db": 0.0,
+  "centroide_hz": 2895,
+  "campioni_saturi": 0
+ },
+ {
+  "file": "banco_sega_06.wav",
+  "src": "566037",
+  "range_s": [
+   4.195,
+   4.53
+  ],
+  "use": "corsa di ritorno (leggera)",
+  "edits": "mono, tratto 4.195-4.530 s, passa-alto 120 Hz, inizio a 8 ms prima dell'attacco (4.203 s), dissolvenze 8/60 ms, picco -3 dBFS",
+  "dur": 0.335,
+  "channels": 1,
+  "peak_dbfs": -3.0,
+  "lufs": -17.6,
+  "attacco_ms": 0.0,
+  "coda_db": -27.9,
+  "secondo_evento_db": 0.0,
+  "centroide_hz": 3755,
+  "campioni_saturi": 0
+ },
+ {
+  "file": "banco_sega_07.wav",
+  "src": "9887",
+  "range_s": [
+   3.021,
+   3.255
+  ],
+  "use": "corsa di sega",
+  "edits": "mono, tratto 3.021-3.255 s, passa-alto 150 Hz, inizio a 8 ms prima dell'attacco (3.029 s), dissolvenze 8/50 ms, picco -3 dBFS, poi -7.3 dB per pareggiare il volume",
+  "dur": 0.234,
+  "channels": 1,
+  "peak_dbfs": -10.3,
+  "lufs": -17.1,
+  "attacco_ms": 10.0,
+  "coda_db": -36.0,
+  "secondo_evento_db": 0.0,
+  "centroide_hz": 4443,
+  "campioni_saturi": 0
+ },
+ {
+  "file": "banco_sega_08.wav",
+  "src": "9887",
+  "range_s": [
+   5.935,
+   6.235
+  ],
+  "use": "corsa di sega decisa",
+  "edits": "mono, tratto 5.935-6.235 s, passa-alto 150 Hz, inizio a 8 ms prima dell'attacco (5.943 s), dissolvenze 8/60 ms, picco -3 dBFS, poi -4.1 dB per pareggiare il volume",
+  "dur": 0.3,
+  "channels": 1,
+  "peak_dbfs": -7.1,
+  "lufs": -17.1,
+  "attacco_ms": 10.0,
+  "coda_db": -51.7,
+  "secondo_evento_db": 0.0,
+  "centroide_hz": 4414,
+  "campioni_saturi": 0
+ },
+ {
+  "file": "banco_carta_01.wav",
+  "src": "594403",
+  "range_s": [
+   1.23,
+   1.45
+  ],
+  "use": "una passata di carta vetrata",
+  "edits": "mono, tratto 1.230-1.450 s, passa-alto 200 Hz, dissolvenze 25/60 ms, picco -3 dBFS",
+  "dur": 0.22,
+  "channels": 1,
+  "peak_dbfs": -3.0,
+  "lufs": -16.2,
+  "attacco_ms": 20.0,
+  "coda_db": -34.3,
+  "secondo_evento_db": 0.0,
+  "centroide_hz": 5918,
+  "campioni_saturi": 0
+ },
+ {
+  "file": "banco_carta_02.wav",
+  "src": "594403",
+  "range_s": [
+   2.315,
+   2.53
+  ],
+  "use": "una passata di carta vetrata",
+  "edits": "mono, tratto 2.315-2.530 s, passa-alto 200 Hz, dissolvenze 25/60 ms, picco -3 dBFS",
+  "dur": 0.215,
+  "channels": 1,
+  "peak_dbfs": -3.0,
+  "lufs": -14.9,
+  "attacco_ms": 10.0,
+  "coda_db": -27.5,
+  "secondo_evento_db": 0.0,
+  "centroide_hz": 5941,
+  "campioni_saturi": 0
+ },
+ {
+  "file": "banco_carta_03.wav",
+  "src": "383444",
+  "range_s": [
+   1.44,
+   1.705
+  ],
+  "use": "una passata di carta vetrata",
+  "edits": "mono, tratto 1.440-1.705 s, passa-alto 200 Hz, dissolvenze 25/60 ms, picco -3 dBFS, poi -0.2 dB per pareggiare il volume",
+  "dur": 0.265,
+  "channels": 1,
+  "peak_dbfs": -3.2,
+  "lufs": -14.2,
+  "attacco_ms": 10.0,
+  "coda_db": -18.5,
+  "secondo_evento_db": 0.0,
+  "centroide_hz": 5167,
+  "campioni_saturi": 0
+ },
+ {
+  "file": "banco_carta_04.wav",
+  "src": "542509",
+  "range_s": [
+   0.845,
+   1.05
+  ],
+  "use": "una passata di carta vetrata",
+  "edits": "mono, tratto 0.845-1.050 s, passa-alto 200 Hz, dissolvenze 25/60 ms, picco -3 dBFS",
+  "dur": 0.205,
+  "channels": 1,
+  "peak_dbfs": -3.0,
+  "lufs": -15.2,
+  "attacco_ms": 30.0,
+  "coda_db": -33.9,
+  "secondo_evento_db": 0.0,
+  "centroide_hz": 4020,
+  "campioni_saturi": 0
+ },
+ {
+  "file": "banco_carta_05.wav",
+  "src": "204948",
+  "range_s": [
+   1.0,
+   1.3
+  ],
+  "use": "tratto centrale di una passata lunga",
+  "edits": "mono, tratto 1.000-1.300 s, passa-alto 200 Hz, dissolvenze 25/60 ms, picco -3 dBFS, poi -0.9 dB per pareggiare il volume",
+  "dur": 0.3,
+  "channels": 1,
+  "peak_dbfs": -3.9,
+  "lufs": -14.2,
+  "attacco_ms": 10.0,
+  "coda_db": -16.3,
+  "secondo_evento_db": 0.0,
+  "centroide_hz": 4537,
+  "campioni_saturi": 0
+ },
+ {
+  "file": "banco_carta_06.wav",
+  "src": "726831",
+  "range_s": [
+   1.28,
+   1.56
+  ],
+  "use": "due passate corte e veloci (grana 60, più ruvida)",
+  "edits": "mono, tratto 1.280-1.560 s, passa-alto 200 Hz, dissolvenze 25/60 ms, picco -3 dBFS",
+  "dur": 0.28,
+  "channels": 1,
+  "peak_dbfs": -3.0,
+  "lufs": -15.8,
+  "attacco_ms": 10.0,
+  "coda_db": -15.8,
+  "secondo_evento_db": 0.0,
+  "centroide_hz": 6818,
+  "campioni_saturi": 0
+ }
+]

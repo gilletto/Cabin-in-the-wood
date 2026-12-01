@@ -1,76 +1,92 @@
 extends Node
-## Suoni provvisori generati via codice, così il prototipo non richiede file
-## audio. Andranno sostituiti con registrazioni vere (Freesound, Sonniss GDC).
+## Suoni del banco e degli oggetti di legno (non posizionali): registrazioni
+## vere (Freesound, CC0) in assets/audio/legno/, caricate per prefisso
+## (vedi assets/audio/legno/LEGGIMI.md). Si suona per nome di gruppo
+## ("banco_sega") o con i vecchi nomi brevi ("saw"), che restano validi.
 
-const RATE := 44100
+const SoundBank := preload("res://scripts/fx/sound_bank.gd")
+const SOUND_DIR := "res://assets/audio/legno/"
 
-var _streams := {}
+## Vecchi nomi brevi → gruppo di file.
+const ALIAS := {
+	"chop": "banco_ascia",
+	"knock": "banco_scalpello",
+	"tap": "banco_tocco",
+	"thud": "ciocco_urto",
+	"shave": "banco_coltello",
+	"saw": "banco_sega",
+	"sand": "banco_carta",
+}
+## Se un gruppo non ha file si usa il più simile.
+const FALLBACK := {
+	"banco_sgorbia": "banco_coltello",
+	"banco_due_manici": "banco_coltello",
+	"banco_raschietto": "banco_carta",
+	"ciocco_urto": "banco_tocco",
+	"griglia_tocco": "banco_tocco",
+	"sacco_fruscio": "banco_carta",
+	"accendifuoco": "sacco_fruscio",
+}
+## Correzione di volume per gruppo (dB): porta ogni gruppo circa al volume
+## percepito dei vecchi suoni sintetici, su cui sono tarate le chiamate a play()
+## (misurato in LUFS, 1/12/2026). Dove pareggiare del tutto farebbe saturare i
+## colpi secchi (picco del file + volume della chiamata sopra -1 dBFS) si alza meno.
+const TRIM_DB := {
+	"banco_ascia": 4.0,
+	"banco_scalpello": 4.0,
+	"banco_tocco": 8.0,
+	"banco_coltello": 4.0,
+	"banco_sgorbia": 4.0,
+	"banco_due_manici": -1.5,
+	"banco_raschietto": 3.5,
+	"banco_sega": 3.0,
+	"banco_carta": 5.0,
+	"ciocco_urto": 4.5,
+	"griglia_tocco": 3.0,
+	"sacco_fruscio": 5.0,
+	"accendifuoco": 7.0,
+}
+
+var _groups := {}
+var _last := {}
 var _players: Array[AudioStreamPlayer] = []
 var _next := 0
 
 
 func _ready() -> void:
-	_streams["knock"] = _knock(620.0, 0.18, 0.55)
-	_streams["chop"] = _knock(240.0, 0.32, 0.9)
-	_streams["tap"] = _knock(900.0, 0.08, 0.3)
-	_streams["thud"] = _knock(140.0, 0.35, 0.6)
-	_streams["shave"] = _noise(0.16, 0.3, 0.0)
-	_streams["saw"] = _noise(0.22, 0.65, 1.0)
-	_streams["sand"] = _noise(0.14, 0.85, 0.0)
+	_groups = SoundBank.load_dir(SOUND_DIR)
 	for i in 12:
 		var p := AudioStreamPlayer.new()
 		add_child(p)
 		_players.append(p)
 
 
+func has_sound(sound: String) -> bool:
+	return _resolve(sound) != ""
+
+
+## Suona una variante a caso del gruppo `sound` (o di un vecchio nome breve).
 func play(sound: String, volume_db := 0.0, pitch_var := 0.08) -> void:
-	if not _streams.has(sound):
+	var group := _resolve(sound)
+	if group == "":
 		return
+	var st := SoundBank.pick(_groups[group], group, _last)
 	var p := _players[_next]
 	_next = (_next + 1) % _players.size()
-	p.stream = _streams[sound]
-	p.volume_db = volume_db
-	p.pitch_scale = 1.0 + randf_range(-pitch_var, pitch_var)
+	p.stream = st
+	p.volume_db = volume_db + float(TRIM_DB.get(group, 0.0))
+	# registrazioni vere: poca variazione di tono basta, troppa si sente finta
+	var pv := minf(pitch_var, 0.1) * 0.6
+	p.pitch_scale = 1.0 + randf_range(-pv, pv)
 	p.play()
 
 
-# Colpo secco su legno: tre risonanze che si spengono in fretta + un "clic".
-func _knock(freq: float, dur: float, noise: float) -> AudioStreamWAV:
-	var n := int(dur * RATE)
-	var data := PackedByteArray()
-	data.resize(n * 2)
-	var lp := 0.0
-	for i in n:
-		var t := float(i) / RATE
-		var body := sin(TAU * freq * t) * exp(-t * 22.0) * 0.55
-		body += sin(TAU * freq * 2.37 * t) * exp(-t * 40.0) * 0.25
-		body += sin(TAU * freq * 0.51 * t) * exp(-t * 16.0) * 0.2
-		lp += (randf_range(-1.0, 1.0) - lp) * 0.35
-		var s := clampf(body + lp * exp(-t * 140.0) * noise, -1.0, 1.0)
-		data.encode_s16(i * 2, int(s * 30000.0))
-	return _wav(data)
-
-
-# Fruscio: rumore filtrato con un inviluppo; "rasp" aggiunge il ritmo dei denti della sega.
-func _noise(dur: float, brightness: float, rasp: float) -> AudioStreamWAV:
-	var n := int(dur * RATE)
-	var data := PackedByteArray()
-	data.resize(n * 2)
-	var lp := 0.0
-	for i in n:
-		var t := float(i) / RATE
-		var env := minf(t / 0.015, 1.0) * clampf((dur - t) / (dur * 0.6), 0.0, 1.0)
-		lp += (randf_range(-1.0, 1.0) - lp) * brightness
-		var mod := 1.0 - rasp * 0.5 * (1.0 + sin(TAU * 38.0 * t))
-		var s := clampf(lp * env * mod * 0.9, -1.0, 1.0)
-		data.encode_s16(i * 2, int(s * 30000.0))
-	return _wav(data)
-
-
-func _wav(data: PackedByteArray) -> AudioStreamWAV:
-	var w := AudioStreamWAV.new()
-	w.format = AudioStreamWAV.FORMAT_16_BITS
-	w.mix_rate = RATE
-	w.stereo = false
-	w.data = data
-	return w
+func _resolve(sound: String) -> String:
+	var g: String = ALIAS.get(sound, sound)
+	for i in 3:
+		if _groups.has(g):
+			return g
+		if not FALLBACK.has(g):
+			return ""
+		g = FALLBACK[g]
+	return ""

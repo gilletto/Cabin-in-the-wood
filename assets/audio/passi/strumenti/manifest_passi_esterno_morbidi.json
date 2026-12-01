@@ -1,0 +1,408 @@
+[
+ {
+  "file": "passo_foglie_01.wav",
+  "src": "423377",
+  "range_s": [
+   5.571,
+   6.151
+  ],
+  "use": "passo su foglie secche: scricchiolio croccante",
+  "edits": "mono (media dei canali), attacco a 5.577 s, inizio 6 ms prima, passa-alto 70 Hz, tolta la componente continua, durata 580 ms (taglio dove il passo si spegne, al più 600 ms: tetto 600 ms e prima del passo successivo a 6.47 s), dissolvenze 3/120 ms, picco -3 dBFS",
+  "dur": 0.58,
+  "channels": 1,
+  "peak_dbfs": -3.0,
+  "lufs": -22.0
+ },
+ {
+  "file": "passo_foglie_02.wav",
+  "src": "423377",
+  "range_s": [
+   19.439,
+   20.019
+  ],
+  "use": "passo su foglie secche: scricchiolio croccante",
+  "edits": "mono (media dei canali), attacco a 19.445 s, inizio 6 ms prima, passa-alto 70 Hz, tolta la componente continua, durata 580 ms (taglio dove il passo si spegne, al più 600 ms: tetto 600 ms e prima del passo successivo a 20.66 s), dissolvenze 3/120 ms, picco -3 dBFS, poi abbassata di 0.6 dB per avvicinare il volume alle altre varianti",
+  "dur": 0.58,
+  "channels": 1,
+  "peak_dbfs": -3.6,
+  "lufs": -21.6
+ },
+ {
+  "file": "passo_foglie_03.wav",
+  "src": "423377",
+  "range_s": [
+   27.88,
+   28.33
+  ],
+  "use": "passo su foglie secche: scricchiolio croccante",
+  "edits": "mono (media dei canali), attacco a 27.886 s, inizio 6 ms prima, passa-alto 70 Hz, tolta la componente continua, durata 450 ms (taglio dove il passo si spegne, al più 600 ms: tetto 600 ms e prima del passo successivo a 28.68 s), dissolvenze 3/120 ms, picco -3 dBFS",
+  "dur": 0.45,
+  "channels": 1,
+  "peak_dbfs": -3.0,
+  "lufs": -21.8
+ },
+ {
+  "file": "passo_foglie_04.wav",
+  "src": "833012",
+  "range_s": [
+   2.531,
+   2.951
+  ],
+  "use": "passo su foglie secche: scricchiolio croccante",
+  "edits": "mono (media dei canali), attacco a 2.537 s, inizio 6 ms prima, passa-alto 70 Hz, tolta la componente continua, durata 420 ms (taglio dove il passo si spegne, al più 420 ms: tetto 420 ms e prima del passo successivo a 3.19 s), dissolvenze 3/120 ms, picco -3 dBFS, poi abbassata di 3.7 dB per avvicinare il volume alle altre varianti",
+  "dur": 0.42,
+  "channels": 1,
+  "peak_dbfs": -6.7,
+  "lufs": -21.6
+ },
+ {
+  "file": "passo_foglie_05.wav",
+  "src": "833012",
+  "range_s": [
+   20.217,
+   20.597
+  ],
+  "use": "passo su foglie secche: scricchiolio croccante",
+  "edits": "mono (media dei canali), attacco a 20.223 s, inizio 6 ms prima, passa-alto 70 Hz, tolta la componente continua, durata 380 ms (taglio dove il passo si spegne, al più 388 ms: tetto 600 ms e prima del passo successivo a 20.63 s), dissolvenze 3/120 ms, picco -3 dBFS, poi abbassata di 1.3 dB per avvicinare il volume alle altre varianti",
+  "dur": 0.38,
+  "channels": 1,
+  "peak_dbfs": -4.3,
+  "lufs": -21.6
+ },
+ {
+  "file": "passo_foglie_06.wav",
+  "src": "833012",
+  "range_s": [
+   13.134,
+   13.624
+  ],
+  "use": "passo su foglie secche: scricchiolio croccante",
+  "edits": "mono (media dei canali), attacco a 13.140 s, inizio 6 ms prima, passa-alto 70 Hz, tolta la componente continua, durata 490 ms (taglio dove il passo si spegne, al più 539 ms: tetto 600 ms e prima del passo successivo a 13.70 s), dissolvenze 3/120 ms, picco -3 dBFS",
+  "dur": 0.49,
+  "channels": 1,
+  "peak_dbfs": -3.0,
+  "lufs": -21.8
+ },
+ {
+  "file": "passo_foglie_07.wav",
+  "src": "833012",
+  "range_s": [
+   16.479,
+   16.939
+  ],
+  "use": "passo su foglie secche: scricchiolio croccante",
+  "edits": "mono (media dei canali), attacco a 16.485 s, inizio 6 ms prima, passa-alto 70 Hz, tolta la componente continua, durata 460 ms (taglio dove il passo si spegne, al più 582 ms: tetto 600 ms e prima del passo successivo a 17.09 s), dissolvenze 3/120 ms, picco -3 dBFS",
+  "dur": 0.46,
+  "channels": 1,
+  "peak_dbfs": -3.0,
+  "lufs": -23.1
+ },
+ {
+  "file": "passo_foglie_08.wav",
+  "src": "861414",
+  "range_s": [
+   11.229,
+   11.529
+  ],
+  "use": "passo su foglie secche: scricchiolio croccante",
+  "edits": "mono (media dei canali), attacco a 11.235 s, inizio 6 ms prima, passa-alto 70 Hz, tolta la componente continua, durata 300 ms (taglio dove il passo si spegne, al più 600 ms: tetto 600 ms e prima del passo successivo a 11.91 s), dissolvenze 3/105 ms, picco -3 dBFS, poi abbassata di 3.7 dB per avvicinare il volume alle altre varianti",
+  "dur": 0.3,
+  "channels": 1,
+  "peak_dbfs": -6.7,
+  "lufs": -21.6
+ },
+ {
+  "file": "passo_foglie_09.wav",
+  "src": "679104",
+  "range_s": [
+   9.689,
+   10.219
+  ],
+  "use": "passo con scarponi su uno strato spesso di foglie di castagno",
+  "edits": "mono (media dei canali), attacco a 9.695 s, inizio 6 ms prima, passa-alto 120 Hz, tolta la componente continua, durata 530 ms (taglio dove il passo si spegne, al più 600 ms: tetto 600 ms e prima del passo successivo a 10.77 s), dissolvenze 3/120 ms, picco -3 dBFS (passa-alto più alto: colpi bassi del registratore tenuto in mano), poi abbassata di 1.8 dB per avvicinare il volume alle altre varianti",
+  "dur": 0.53,
+  "channels": 1,
+  "peak_dbfs": -4.8,
+  "lufs": -21.6
+ },
+ {
+  "file": "passo_foglie_10.wav",
+  "src": "679104",
+  "range_s": [
+   8.429,
+   9.009
+  ],
+  "use": "passo con scarponi su uno strato spesso di foglie di castagno",
+  "edits": "mono (media dei canali), attacco a 8.435 s, inizio 6 ms prima, passa-alto 120 Hz, tolta la componente continua, durata 580 ms (taglio dove il passo si spegne, al più 600 ms: tetto 600 ms e prima del passo successivo a 9.69 s), dissolvenze 3/120 ms, picco -3 dBFS (passa-alto più alto: colpi bassi del registratore tenuto in mano), poi abbassata di 2.7 dB per avvicinare il volume alle altre varianti",
+  "dur": 0.58,
+  "channels": 1,
+  "peak_dbfs": -5.7,
+  "lufs": -21.6
+ },
+ {
+  "file": "passo_erba_01.wav",
+  "src": "685286",
+  "range_s": [
+   34.136,
+   34.526
+  ],
+  "use": "passo sull'erba: fruscio morbido con un po' di tonfo",
+  "edits": "mono (media dei canali), attacco a 34.142 s, inizio 6 ms prima, passa-alto 70 Hz, tolta la componente continua, durata 390 ms (taglio dove il passo si spegne, al più 450 ms: tetto 450 ms e prima del passo successivo a 35.27 s), dissolvenze 3/70 ms, picco -3 dBFS",
+  "dur": 0.39,
+  "channels": 1,
+  "peak_dbfs": -3.0,
+  "lufs": -29.6
+ },
+ {
+  "file": "passo_erba_02.wav",
+  "src": "682128",
+  "range_s": [
+   2.017,
+   2.407
+  ],
+  "use": "passo sull'erba: fruscio morbido con un po' di tonfo",
+  "edits": "mono (media dei canali), attacco a 2.023 s, inizio 6 ms prima, passa-alto 70 Hz, tolta la componente continua, durata 390 ms (taglio dove il passo si spegne, al più 450 ms: tetto 450 ms e prima del passo successivo a 2.66 s), dissolvenze 3/70 ms, picco -3 dBFS, poi abbassata di 1.8 dB per avvicinare il volume alle altre varianti",
+  "dur": 0.39,
+  "channels": 1,
+  "peak_dbfs": -4.8,
+  "lufs": -28.1
+ },
+ {
+  "file": "passo_erba_03.wav",
+  "src": "682128",
+  "range_s": [
+   3.938,
+   4.378
+  ],
+  "use": "passo sull'erba: fruscio morbido con un po' di tonfo",
+  "edits": "mono (media dei canali), attacco a 3.944 s, inizio 6 ms prima, passa-alto 70 Hz, tolta la componente continua, durata 440 ms (taglio dove il passo si spegne, al più 450 ms: tetto 450 ms e prima del passo successivo a 4.62 s), dissolvenze 3/70 ms, picco -3 dBFS, poi abbassata di 1.9 dB per avvicinare il volume alle altre varianti",
+  "dur": 0.44,
+  "channels": 1,
+  "peak_dbfs": -4.9,
+  "lufs": -28.1
+ },
+ {
+  "file": "passo_erba_04.wav",
+  "src": "682128",
+  "range_s": [
+   0.558,
+   0.988
+  ],
+  "use": "passo sull'erba: fruscio morbido con un po' di tonfo",
+  "edits": "mono (media dei canali), attacco a 0.564 s, inizio 6 ms prima, passa-alto 70 Hz, tolta la componente continua, durata 430 ms (taglio dove il passo si spegne, al più 450 ms: tetto 450 ms e prima del passo successivo a 1.16 s), dissolvenze 3/70 ms, picco -3 dBFS, poi abbassata di 3.6 dB per avvicinare il volume alle altre varianti",
+  "dur": 0.43,
+  "channels": 1,
+  "peak_dbfs": -6.6,
+  "lufs": -28.1
+ },
+ {
+  "file": "passo_erba_05.wav",
+  "src": "682128",
+  "range_s": [
+   4.627,
+   4.917
+  ],
+  "use": "passo sull'erba: fruscio morbido con un po' di tonfo",
+  "edits": "mono (media dei canali), attacco a 4.633 s, inizio 6 ms prima, passa-alto 70 Hz, tolta la componente continua, durata 290 ms (taglio dove il passo si spegne, al più 338 ms: tetto 450 ms e prima del passo successivo a 4.99 s), dissolvenze 3/70 ms, picco -3 dBFS, poi abbassata di 2.5 dB per avvicinare il volume alle altre varianti",
+  "dur": 0.29,
+  "channels": 1,
+  "peak_dbfs": -5.5,
+  "lufs": -28.1
+ },
+ {
+  "file": "passo_erba_06.wav",
+  "src": "485487",
+  "range_s": [
+   8.141,
+   8.551
+  ],
+  "use": "passo sull'erba: fruscio morbido con un po' di tonfo",
+  "edits": "mono (media dei canali), attacco a 8.147 s, inizio 6 ms prima, passa-alto 70 Hz, tolta la componente continua, durata 410 ms (taglio dove il passo si spegne, al più 450 ms: tetto 450 ms e prima del passo successivo a 9.84 s), dissolvenze 3/70 ms, picco -3 dBFS, poi abbassata di 0.6 dB per avvicinare il volume alle altre varianti",
+  "dur": 0.41,
+  "channels": 1,
+  "peak_dbfs": -3.6,
+  "lufs": -28.1
+ },
+ {
+  "file": "passo_erba_07.wav",
+  "src": "485487",
+  "range_s": [
+   3.273,
+   3.603
+  ],
+  "use": "passo sull'erba: fruscio morbido con un po' di tonfo",
+  "edits": "mono (media dei canali), attacco a 3.279 s, inizio 6 ms prima, passa-alto 70 Hz, tolta la componente continua, durata 330 ms (taglio dove il passo si spegne, al più 450 ms: tetto 450 ms e prima del passo successivo a 4.80 s), dissolvenze 3/70 ms, picco -3 dBFS, poi abbassata di 2.8 dB per avvicinare il volume alle altre varianti",
+  "dur": 0.33,
+  "channels": 1,
+  "peak_dbfs": -5.8,
+  "lufs": -28.1
+ },
+ {
+  "file": "passo_erba_08.wav",
+  "src": "485487",
+  "range_s": [
+   9.83,
+   10.26
+  ],
+  "use": "passo sull'erba: fruscio morbido con un po' di tonfo",
+  "edits": "mono (media dei canali), attacco a 9.836 s, inizio 6 ms prima, passa-alto 70 Hz, tolta la componente continua, durata 430 ms (taglio dove il passo si spegne, al più 450 ms: tetto 450 ms e prima del passo successivo a 10.44 s), dissolvenze 3/70 ms, picco -3 dBFS, poi abbassata di 1.6 dB per avvicinare il volume alle altre varianti",
+  "dur": 0.43,
+  "channels": 1,
+  "peak_dbfs": -4.6,
+  "lufs": -28.1
+ },
+ {
+  "file": "passo_erba_09.wav",
+  "src": "485487",
+  "range_s": [
+   4.791,
+   5.221
+  ],
+  "use": "passo sull'erba: fruscio morbido con un po' di tonfo",
+  "edits": "mono (media dei canali), attacco a 4.797 s, inizio 6 ms prima, passa-alto 70 Hz, tolta la componente continua, durata 430 ms (taglio dove il passo si spegne, al più 450 ms: tetto 450 ms e prima del passo successivo a 5.29 s), dissolvenze 3/70 ms, picco -3 dBFS, poi abbassata di 4.5 dB per avvicinare il volume alle altre varianti",
+  "dur": 0.43,
+  "channels": 1,
+  "peak_dbfs": -7.5,
+  "lufs": -28.1
+ },
+ {
+  "file": "passo_terra_01.wav",
+  "src": "682127",
+  "range_s": [
+   0.129,
+   0.479
+  ],
+  "use": "passo su sentiero di terra: appoggio asciutto e un po' granuloso",
+  "edits": "mono (media dei canali), attacco a 0.135 s, inizio 6 ms prima, passa-alto 70 Hz, tolta la componente continua, durata 350 ms (taglio dove il passo si spegne, al più 450 ms: tetto 450 ms e prima del passo successivo a 0.67 s), dissolvenze 3/70 ms, picco -3 dBFS, poi abbassata di 5.3 dB per avvicinare il volume alle altre varianti",
+  "dur": 0.35,
+  "channels": 1,
+  "peak_dbfs": -8.3,
+  "lufs": -27.0
+ },
+ {
+  "file": "passo_terra_02.wav",
+  "src": "682127",
+  "range_s": [
+   1.095,
+   1.545
+  ],
+  "use": "passo su sentiero di terra: appoggio asciutto e un po' granuloso",
+  "edits": "mono (media dei canali), attacco a 1.101 s, inizio 6 ms prima, passa-alto 70 Hz, tolta la componente continua, durata 450 ms (taglio dove il passo si spegne, al più 450 ms: tetto 450 ms e prima del passo successivo a 1.61 s), dissolvenze 3/70 ms, picco -3 dBFS, poi abbassata di 5.1 dB per avvicinare il volume alle altre varianti",
+  "dur": 0.45,
+  "channels": 1,
+  "peak_dbfs": -8.1,
+  "lufs": -27.0
+ },
+ {
+  "file": "passo_terra_03.wav",
+  "src": "682127",
+  "range_s": [
+   2.652,
+   2.992
+  ],
+  "use": "passo su sentiero di terra: appoggio asciutto e un po' granuloso",
+  "edits": "mono (media dei canali), attacco a 2.658 s, inizio 6 ms prima, passa-alto 70 Hz, tolta la componente continua, durata 340 ms (taglio dove il passo si spegne, al più 450 ms: tetto 450 ms e prima del passo successivo a 3.13 s), dissolvenze 3/70 ms, picco -3 dBFS, poi abbassata di 5.8 dB per avvicinare il volume alle altre varianti",
+  "dur": 0.34,
+  "channels": 1,
+  "peak_dbfs": -8.8,
+  "lufs": -27.0
+ },
+ {
+  "file": "passo_terra_04.wav",
+  "src": "682127",
+  "range_s": [
+   3.13,
+   3.45
+  ],
+  "use": "passo su sentiero di terra: appoggio asciutto e un po' granuloso",
+  "edits": "mono (media dei canali), attacco a 3.136 s, inizio 6 ms prima, passa-alto 70 Hz, tolta la componente continua, durata 320 ms (taglio dove il passo si spegne, al più 345 ms: tetto 450 ms e prima del passo successivo a 3.50 s), dissolvenze 3/70 ms, picco -3 dBFS, poi abbassata di 3.9 dB per avvicinare il volume alle altre varianti",
+  "dur": 0.32,
+  "channels": 1,
+  "peak_dbfs": -6.9,
+  "lufs": -27.0
+ },
+ {
+  "file": "passo_terra_05.wav",
+  "src": "580700",
+  "range_s": [
+   8.818,
+   9.118
+  ],
+  "use": "passo su sentiero di terra: appoggio asciutto e un po' granuloso",
+  "edits": "mono (media dei canali), attacco a 8.824 s, inizio 6 ms prima, passa-alto 70 Hz, tolta la componente continua, durata 300 ms (taglio dove il passo si spegne, al più 450 ms: tetto 450 ms e prima del passo successivo a 9.30 s), dissolvenze 3/70 ms, picco -3 dBFS, poi abbassata di 3.3 dB per avvicinare il volume alle altre varianti",
+  "dur": 0.3,
+  "channels": 1,
+  "peak_dbfs": -6.3,
+  "lufs": -27.0
+ },
+ {
+  "file": "passo_terra_06.wav",
+  "src": "580700",
+  "range_s": [
+   11.81,
+   12.1
+  ],
+  "use": "passo su sentiero di terra: appoggio asciutto e un po' granuloso",
+  "edits": "mono (media dei canali), attacco a 11.816 s, inizio 6 ms prima, passa-alto 70 Hz, tolta la componente continua, durata 290 ms (taglio dove il passo si spegne, al più 450 ms: tetto 450 ms e prima del passo successivo a 12.34 s), dissolvenze 3/70 ms, picco -3 dBFS, poi abbassata di 2.4 dB per avvicinare il volume alle altre varianti",
+  "dur": 0.29,
+  "channels": 1,
+  "peak_dbfs": -5.4,
+  "lufs": -27.0
+ },
+ {
+  "file": "passo_terra_07.wav",
+  "src": "580700",
+  "range_s": [
+   9.351,
+   9.721
+  ],
+  "use": "passo su sentiero di terra: appoggio asciutto e un po' granuloso",
+  "edits": "mono (media dei canali), attacco a 9.357 s, inizio 6 ms prima, passa-alto 70 Hz, tolta la componente continua, durata 370 ms (taglio dove il passo si spegne, al più 424 ms: tetto 450 ms e prima del passo successivo a 9.80 s), dissolvenze 3/70 ms, picco -3 dBFS",
+  "dur": 0.37,
+  "channels": 1,
+  "peak_dbfs": -3.0,
+  "lufs": -28.5
+ },
+ {
+  "file": "passo_terra_08.wav",
+  "src": "580700",
+  "range_s": [
+   9.775,
+   10.025
+  ],
+  "use": "passo su sentiero di terra: appoggio asciutto e un po' granuloso",
+  "edits": "mono (media dei canali), attacco a 9.781 s, inizio 6 ms prima, passa-alto 70 Hz, tolta la componente continua, durata 250 ms (taglio dove il passo si spegne, al più 450 ms: tetto 450 ms e prima del passo successivo a 10.25 s), dissolvenze 3/70 ms, picco -3 dBFS, poi abbassata di 6.4 dB per avvicinare il volume alle altre varianti",
+  "dur": 0.25,
+  "channels": 1,
+  "peak_dbfs": -9.4,
+  "lufs": -27.0
+ },
+ {
+  "file": "passo_terra_09.wav",
+  "src": "353799",
+  "range_s": [
+   4.182,
+   4.622
+  ],
+  "use": "passo su sentiero di terra: appoggio asciutto e un po' granuloso",
+  "edits": "mono (media dei canali), attacco a 4.188 s, inizio 6 ms prima, passa-alto 70 Hz, tolta la componente continua, durata 440 ms (taglio dove il passo si spegne, al più 450 ms: tetto 450 ms e prima del passo successivo a 5.15 s), dissolvenze 3/70 ms, picco -3 dBFS, poi abbassata di 4.7 dB per avvicinare il volume alle altre varianti",
+  "dur": 0.44,
+  "channels": 1,
+  "peak_dbfs": -7.7,
+  "lufs": -27.0
+ },
+ {
+  "file": "passo_terra_10.wav",
+  "src": "353799",
+  "range_s": [
+   3.207,
+   3.617
+  ],
+  "use": "passo su sentiero di terra: appoggio asciutto e un po' granuloso",
+  "edits": "mono (media dei canali), attacco a 3.213 s, inizio 6 ms prima, passa-alto 70 Hz, tolta la componente continua, durata 410 ms (taglio dove il passo si spegne, al più 450 ms: tetto 450 ms e prima del passo successivo a 4.19 s), dissolvenze 3/70 ms, picco -3 dBFS, poi abbassata di 1.6 dB per avvicinare il volume alle altre varianti",
+  "dur": 0.41,
+  "channels": 1,
+  "peak_dbfs": -4.6,
+  "lufs": -27.0
+ }
+]

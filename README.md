@@ -303,6 +303,11 @@ Tutto CC0, l'elenco completo è in `CREDITS.md`.
 - Texture della casetta e del banco: `assets/textures/LEGGIMI.md`.
 - Suoni del camino: `assets/audio/fire/LEGGIMI.md` (15 registrazioni Freesound, con link, autore
   e tagli di ogni file; gli originali sono in `assets/audio/fire/originali/`).
+- Suoni del banco e degli oggetti del camino (sacco, ciocchi, griglia, accendifuoco):
+  `assets/audio/legno/LEGGIMI.md`. Passi (legno in casa; fuori foglie, erba, terra, fango,
+  ghiaia, roccia, acqua secondo la texture del terreno): `assets/audio/passi/LEGGIMI.md`.
+  Tutte registrazioni Freesound CC0: nessun suono è più generato via codice, tranne le riserve
+  di `fire_audio.gd` che non suonano finché ci sono i file.
 
 ### Da fare (camino)
 Rimandato su richiesta, da riprendere:
@@ -311,7 +316,7 @@ Rimandato su richiesta, da riprendere:
   (`--mirror`, `--real`). Se le lingue sembrano più sottili: `vorticity` da 16 a ~20 in `fire_sim.gd`.
 - **Suoni**: ascoltati e approvati per ora, controllo completo alla fine. Ricontrollare le licenze
   sulle pagine Freesound. L'attizzatoio ancora non suona quando si attizza (va collegato in
-  `fire_station.gd`); manca un suono di accensione (`camino_soffio_*.wav` verrebbe usato da solo).
+  `fire_station.gd`); il suono di accensione ora c'è (`camino_soffio_*.wav`), il suo volume in `fire_audio.gd` era tarato sul sintetico: da ascoltare.
   Peso: ~26 MB di WAV + 31 MB di originali (si possono convertire in OGG).
 - **Brace nei ciocchi**: manca una fase affidabile in cui il ciocco resta intero e cova; oggi il
   carbone cade nel letto di braci.

@@ -442,7 +442,7 @@ func take_log_from_bag(kind := "") -> RigidBody3D:
 	b.angular_velocity = Vector3.ZERO
 	_register_log(b)
 	bag.rustle()
-	sfx.play("shave", -20.0, 0.15)
+	sfx.play("sacco_fruscio", -20.0, 0.15)
 	return b
 
 
@@ -484,7 +484,7 @@ func return_log_to_bag(wood: RigidBody3D) -> void:
 	tw.tween_property(wood, "global_position", mouth - Vector3(0, 0.25, 0), 0.22)
 	tw.tween_callback(wood.queue_free)
 	bag.rustle()
-	sfx.play("shave", -18.0, 0.15)
+	sfx.play("sacco_fruscio", -18.0, 0.15)
 
 
 func log_half_length(b: Node3D) -> float:
@@ -623,10 +623,10 @@ func _on_log_contact(other: Node, b: RigidBody3D) -> void:
 	if cam:
 		var d := cam.global_position.distance_to(b.global_position)
 		db -= 20.0 * log(maxf(d, 1.0)) / log(10.0)
-	var sound := "knock" if other is RigidBody3D or other is StaticBody3D else "tap"
+	var sound := "ciocco_urto"
 	if other is StaticBody3D and HearthBuilder.in_firebox(to_local(b.global_position), 0.02) \
 			and to_local(b.global_position).y < HearthBuilder.GRATE_TOP + 0.12:
-		sound = "tap" # sulla griglia di ferro
+		sound = "griglia_tocco" # sulla griglia di ferro
 	sfx.play(sound, db, 0.18)
 
 
@@ -659,7 +659,7 @@ func ignite() -> void:
 	if combustion and combustion.has_method("ignite_pilot"):
 		combustion.call("ignite_pilot", world + Vector3(0, 0.02, 0), PILOT_KW, FIRELIGHTER_LIFE)
 	_spawn_firelighter(world)
-	sfx.play("shave", -16.0, 0.3)
+	sfx.play("accendifuoco", -16.0, 0.3)
 
 
 func _ignite_spot() -> Vector3:

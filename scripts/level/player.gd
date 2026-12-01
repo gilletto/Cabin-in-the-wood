@@ -1,10 +1,27 @@
 extends CharacterBody3D
 ## Giocatore in prima persona nella casetta: WASD per camminare, Maiusc per
 ## correre, mouse per guardarsi intorno. Accelerazione morbida, oscillazione
-## della testa leggera e passi sul pavimento di legno (suoni generati via codice).
+## della testa leggera e passi registrati (assets/audio/passi/) che cambiano con
+## quello che c'è sotto i piedi: assi di legno in casa, fuori la texture del
+## terreno (foglie, erba, terra, fango, ghiaia, roccia), sassi e acqua del torrente.
 ## Layer 8 (giocatore), collide solo con il mondo statico (layer 1).
 
-const RATE := 44100
+const SoundBank := preload("res://scripts/fx/sound_bank.gd")
+const STEP_DIR := "res://assets/audio/passi/"
+## Texture del terreno (id di forest_layout.gd TEX) → gruppo di passi.
+const TERRAIN_STEPS := ["passo_foglie", "passo_terra", "passo_fango", "passo_terra", "passo_erba",
+	"passo_roccia", "passo_ghiaia"]
+## Se una superficie non ha file si usa la più simile.
+const STEP_FALLBACK := {"passo_foglie": "passo_terra", "passo_erba": "passo_terra", "passo_fango": "passo_terra",
+	"passo_ghiaia": "passo_terra", "passo_roccia": "passo_terra", "passo_acqua": "passo_fango",
+	"passo_terra": "passo_legno"}
+## Volume di ogni superficie (dB, camminando): pareggia registrazioni diverse
+## (misurate in LUFS) al volume dei vecchi passi; le foglie restano un filo più
+## forti e l'erba più piana, come nella realtà.
+const STEP_DB := {"passo_legno": -16.0, "passo_foglie": -20.0, "passo_erba": -16.5, "passo_terra": -16.0,
+	"passo_fango": -18.0, "passo_ghiaia": -15.5, "passo_roccia": -15.5, "passo_acqua": -14.5}
+## Distanza dal centro del torrente (m) entro cui si cammina nell'acqua.
+const WATER_REACH := 0.5
 
 @export var walk_speed := 1.9
 @export var run_speed := 3.5
@@ -30,9 +47,11 @@ var pitch := 0.0
 var _bob_phase := 0.0
 var _bob_weight := 0.0
 var _step_dist := 0.0
-var _steps: Array[AudioStreamWAV] = []
-var _creak: AudioStreamWAV
-var _step_player: AudioStreamPlayer
+var _sounds := {}
+var _last_variant := {}
+var _step_players: Array[AudioStreamPlayer] = []
+var _step_next := 0
+var _surface := "passo_legno"
 var _last_step_side := 1.0
 var _ignore_motion_until := 0
 
@@ -45,12 +64,12 @@ func _ready() -> void:
 	yaw = rotation.y
 	rotation = Vector3(0.0, yaw, 0.0)
 	_apply_look()
-	_step_player = AudioStreamPlayer.new()
-	_step_player.volume_db = -19.0
-	add_child(_step_player)
-	for i in 4:
-		_steps.append(_footstep(i))
-	_creak = _make_creak()
+	_sounds = SoundBank.load_dir(STEP_DIR)
+	# due voci alternate: la coda di un passo non viene tagliata dal successivo
+	for i in 2:
+		var p := AudioStreamPlayer.new()
+		add_child(p)
+		_step_players.append(p)
 
 
 func set_active(on: bool) -> void:
@@ -184,79 +203,69 @@ func _apply_look() -> void:
 
 
 func _play_step(speed: float) -> void:
-	if _steps.is_empty():
+	_surface = _floor_surface(_surface)
+	var group := _surface
+	for i in 4:
+		if _sounds.has(group) or not STEP_FALLBACK.has(group):
+			break
+		group = STEP_FALLBACK[group]
+	if not _sounds.has(group):
 		return
 	_last_step_side = -_last_step_side
-	_step_player.stream = _steps[randi() % _steps.size()]
-	_step_player.pitch_scale = randf_range(0.92, 1.06) * (1.0 + 0.03 * _last_step_side)
-	_step_player.volume_db = -21.0 + clampf(speed - walk_speed, 0.0, 2.0) * 2.5
-	_step_player.play()
+	var p := _step_players[_step_next]
+	_step_next = (_step_next + 1) % _step_players.size()
+	p.stream = SoundBank.pick(_sounds[group], group, _last_variant)
+	p.pitch_scale = randf_range(0.96, 1.04) * (1.0 + 0.015 * _last_step_side)
+	p.volume_db = float(STEP_DB.get(group, -20.0)) + clampf(speed - walk_speed, 0.0, 2.0) * 2.5 			+ randf_range(-1.5, 0.5)
+	p.play()
 	# ogni tanto un'asse del pavimento scricchiola
-	if randf() < 0.07 and _creak != null:
-		var p := AudioStreamPlayer.new()
-		p.stream = _creak
-		p.volume_db = -26.0
-		p.pitch_scale = randf_range(0.8, 1.2)
-		add_child(p)
-		p.play()
-		p.finished.connect(p.queue_free)
+	if group == "passo_legno" and randf() < 0.07 and _sounds.has("asse_scricchiolio"):
+		var c := AudioStreamPlayer.new()
+		c.stream = SoundBank.pick(_sounds["asse_scricchiolio"], "asse_scricchiolio", _last_variant)
+		c.volume_db = -27.0
+		c.pitch_scale = randf_range(0.92, 1.08)
+		add_child(c)
+		c.play()
+		c.finished.connect(c.queue_free)
 
 
-# Passo su tavolato: tonfo sordo (risonanza bassa dell'asse) + un fruscio breve
-# della suola. Variazioni diverse per non sentire sempre lo stesso suono.
-func _footstep(variant: int) -> AudioStreamWAV:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 91 + variant * 17
-	var dur := 0.2
-	var n := int(dur * RATE)
-	var data := PackedByteArray()
-	data.resize(n * 2)
-	var f0 := rng.randf_range(78.0, 102.0)
-	var f1 := rng.randf_range(180.0, 240.0)
-	var lp := 0.0
-	var lp2 := 0.0
-	for i in n:
-		var t := float(i) / RATE
-		var att := minf(t / 0.004, 1.0)
-		var body := sin(TAU * f0 * t) * exp(-t * 30.0) * 0.7 + sin(TAU * f1 * t) * exp(-t * 55.0) * 0.25
-		lp += (rng.randf_range(-1.0, 1.0) - lp) * 0.18
-		lp2 += (lp - lp2) * 0.3
-		var scuff := lp2 * exp(-t * 38.0) * 1.6
-		var s := clampf((body + scuff) * att, -1.0, 1.0)
-		data.encode_s16(i * 2, int(s * 26000.0))
-	return _wav(data)
+## Su cosa poggiano i piedi (gruppo di passi). Se non si tocca niente resta l'ultimo.
+func _floor_surface(current: String) -> String:
+	for i in get_slide_collision_count():
+		var col := get_slide_collision(i)
+		if col.get_normal().y >= 0.5 and col.get_collider() != null:
+			return _surface_of(col.get_collider())
+	# in discesa l'aggancio al suolo tiene giù il giocatore senza un urto:
+	# allora si guarda con un raggio sotto i piedi
+	var from := global_position + Vector3.UP * 0.3
+	var q := PhysicsRayQueryParameters3D.create(from, from + Vector3.DOWN * 0.7, collision_mask, [get_rid()])
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	if not hit.is_empty() and hit.collider != null:
+		return _surface_of(hit.collider)
+	return current
 
 
-# Scricchiolio: rumore filtrato da una risonanza che scivola di frequenza.
-func _make_creak() -> AudioStreamWAV:
-	var dur := 0.45
-	var n := int(dur * RATE)
-	var data := PackedByteArray()
-	data.resize(n * 2)
-	var y1 := 0.0
-	var y2 := 0.0
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 5
-	for i in n:
-		var t := float(i) / RATE
-		var f := 420.0 + 260.0 * sin(t * 7.0) + 120.0 * t
-		var r := 0.995
-		var c := 2.0 * r * cos(TAU * f / RATE)
-		# impulsi irregolari (stick-slip del legno) dentro un risuonatore
-		var x := rng.randf_range(-1.0, 1.0) * (0.15 + 0.85 * float(rng.randf() < 0.02))
-		var y := x + c * y1 - r * r * y2
-		y2 = y1
-		y1 = y
-		var env := sin(PI * t / dur)
-		var s := clampf(y * 0.05 * env, -1.0, 1.0)
-		data.encode_s16(i * 2, int(s * 24000.0))
-	return _wav(data)
+func _surface_of(obj: Object) -> String:
+	if obj.is_class("Terrain3D"):
+		return _terrain_surface(obj as Node)
+	if obj is Node and (obj as Node).name == "Ostacoli":
+		return "passo_roccia" # massi e pietre del guado (forest_scatter.gd)
+	return "passo_legno" # pavimento, portico, gradino, ceppi e tronchi
 
 
-func _wav(data: PackedByteArray) -> AudioStreamWAV:
-	var w := AudioStreamWAV.new()
-	w.format = AudioStreamWAV.FORMAT_16_BITS
-	w.mix_rate = RATE
-	w.stereo = false
-	w.data = data
-	return w
+func _terrain_surface(terrain: Node) -> String:
+	var pos := global_position
+	# nel torrente: la distanza dal centro dell'acqua la sa il bosco
+	var forest := terrain.get_parent()
+	var scatter: Object = forest.get("scatter") if forest != null else null
+	if scatter != null and scatter.has_method("stream_d") 			and float(scatter.call("stream_d", pos.x, pos.z)) < WATER_REACH:
+		return "passo_acqua"
+	var data: Object = terrain.get("data")
+	if data == null or not data.has_method("get_texture_id"):
+		return "passo_terra"
+	var t: Vector3 = data.call("get_texture_id", pos)
+	if not t.is_finite():
+		return "passo_terra"
+	var blend := t.z / 255.0 if t.z > 1.0 else t.z
+	var id := int(t.y if blend > 0.5 else t.x)
+	return TERRAIN_STEPS[id] if id >= 0 and id < TERRAIN_STEPS.size() else "passo_terra"

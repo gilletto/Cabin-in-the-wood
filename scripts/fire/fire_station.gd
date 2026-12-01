@@ -344,7 +344,7 @@ func begin_hold(b: RigidBody3D, grab_world: Vector3, from_bag := false) -> void:
 	_set_log_highlight(b, true)
 	if b.has_method("set_held"):
 		b.call("set_held", true)
-	fp.sfx.play("tap" if _hot else "knock", -22.0, 0.2)
+	fp.sfx.play("griglia_tocco" if _hot else "ciocco_urto", -22.0, 0.2)
 
 
 ## Lascia il ciocco senza toccarne la velocità (test, ciocco rimosso...).
@@ -400,7 +400,7 @@ func _finish_hold(mode: String) -> void:
 			f = f.normalized()
 			b.linear_velocity = f * 1.3 + Vector3(0, 1.1, 0)
 			b.angular_velocity = b.global_basis.y * randf_range(-3.0, 3.0)
-			fp.sfx.play("shave", -24.0, 0.2)
+			fp.sfx.play("sacco_fruscio", -24.0, 0.2)
 	b.sleeping = false
 
 
@@ -567,7 +567,7 @@ func _setdown(delta: float) -> void:
 	var arrived := _sd_t >= 1.0 and pos.distance_to(_sd_to) < 0.006
 	if blocked or arrived or _sd_t >= 1.35:
 		_finish_hold("gentle")
-		fp.sfx.play("knock", -20.0, 0.2)
+		fp.sfx.play("ciocco_urto", -20.0, 0.2)
 
 
 func _touching_wood(b: RigidBody3D) -> bool:
@@ -898,9 +898,9 @@ func poke(point: Vector3, dir: Vector3, target: Node = null) -> void:
 		rb.apply_impulse(push.normalized() * rb.mass * 0.4, point - rb.global_position)
 		if rb.has_method("knock_ash"):
 			rb.call("knock_ash")
-		fp.sfx.play("knock", -14.0, 0.2)
+		fp.sfx.play("griglia_tocco", -14.0, 0.2) # ferro dell'attizzatoio sul ciocco
 	else:
-		fp.sfx.play("tap", -16.0, 0.2)
+		fp.sfx.play("griglia_tocco", -16.0, 0.2)
 	var lp := fp.to_local(point)
 	if HearthBuilder.in_firebox(lp, 0.0) and lp.y < HearthBuilder.FLOOR_Y + 0.25:
 		if fp.ember_bed and fp.ember_bed.has_method("stir"):

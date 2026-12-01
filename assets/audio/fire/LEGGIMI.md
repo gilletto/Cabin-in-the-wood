@@ -27,7 +27,7 @@ varianti). Se un gruppo non ha file, usa il suono sintetizzato in codice di prim
 | `camino_crollo_` | evento `collapse` (un ciocco che crolla o si assesta) |
 | `camino_brace_` | ticchettii radi delle braci quando le fiamme calano |
 | `camino_attizzatoio_` | evento `stir` (attizzatoio) |
-| `camino_soffio_` | (nessun file per ora) evento `ignite`: resta il "vuff" sintetico |
+| `camino_soffio_` | evento `ignite`: il "vuff" quando il fuoco prende (4 file, preparati con i suoni del banco: vedi `assets/audio/legno/LEGGIMI.md`) |
 
 Regole del codice: tono a caso ±6%, volume a caso, piccolo spostamento della
 posizione, mai lo stesso file due volte di fila, al massimo 10 voci insieme.
