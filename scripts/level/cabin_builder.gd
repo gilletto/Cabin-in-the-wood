@@ -101,13 +101,27 @@ static func build(parent: Node3D) -> Dictionary:
 				holes.append(Vector4(o[1], o[2], s * int(o[3]), s * int(o[4])))
 		wall_seed += 1
 		_mi(frame, _wall_mesh(length, holes, wall_seed * 101), Transform3D(), log_mat)
-		# collisione: un blocco unico, le finestre non si attraversano comunque
-		_box_body(frame, Vector3(length + 0.8, H + 0.4, 0.4), Transform3D(Basis(), Vector3(length * 0.5, H * 0.5, -0.15)))
+		# collisione: un blocco unico (le finestre non si attraversano comunque),
+		# tranne attorno alla porta, che si apre e si attraversa
+		var door_hole := Vector4.ZERO
+		for o: Array in OPENINGS:
+			if o[0] == key and o[5] == "porta":
+				door_hole = Vector4(o[1], o[2], s * int(o[3]), s * int(o[4]))
+		if door_hole == Vector4.ZERO:
+			_box_body(frame, Vector3(length + 0.8, H + 0.4, 0.4), Transform3D(Basis(), Vector3(length * 0.5, H * 0.5, -0.15)))
+		else:
+			var left := door_hole.x + 0.4
+			var right := length + 0.4 - door_hole.y
+			_box_body(frame, Vector3(left, H + 0.4, 0.4), Transform3D(Basis(), Vector3(door_hole.x - left * 0.5, H * 0.5, -0.15)))
+			_box_body(frame, Vector3(right, H + 0.4, 0.4), Transform3D(Basis(), Vector3(door_hole.y + right * 0.5, H * 0.5, -0.15)))
+			var above := H + 0.2 - door_hole.w
+			_box_body(frame, Vector3(door_hole.y - door_hole.x, above, 0.4),
+				Transform3D(Basis(), Vector3((door_hole.x + door_hole.y) * 0.5, door_hole.w + above * 0.5, -0.15)))
 		for o: Array in OPENINGS:
 			if o[0] == key:
 				var hole := Vector4(o[1], o[2], s * int(o[3]), s * int(o[4]))
 				if o[5] == "porta":
-					_door(frame, hole)
+					out["door"] = _door(frame, hole)
 				elif o[5] == "finestra":
 					out["window_lights"].append(_window(frame, hole))
 
@@ -313,12 +327,27 @@ static func _window(frame: Node3D, hole: Vector4) -> OmniLight3D:
 	return l
 
 
-static func _door(frame: Node3D, hole: Vector4) -> void:
+## La porta: l'anta e la sua ferramenta stanno sotto un perno sul lato dei
+## cardini (hole.y, dove arrivano le bandelle) e si apre verso l'interno
+## ruotando il perno (vedi cabin.gd). Restituisce il perno.
+static func _door(frame: Node3D, hole: Vector4) -> Node3D:
 	var trim := _planks(1.0, Color(0.34, 0.24, 0.15), Color(0.2, 0.14, 0.09), 61.0, 0.5)
 	_casing(frame, hole, trim, false)
-	var cx := (hole.x + hole.y) * 0.5
 	var hw := hole.y - hole.x
 	var hh := hole.w - hole.z
+	var pivot := Node3D.new()
+	pivot.name = "DoorPivot"
+	pivot.position = Vector3(hole.y - 0.008, 0.0, -0.07)
+	pivot.set_meta("width", hw)
+	pivot.set_meta("height", hh)
+	frame.add_child(pivot)
+	# da qui in poi le coordinate sono relative al perno
+	var leaf := Node3D.new()
+	leaf.name = "Leaf"
+	leaf.position = -pivot.position
+	pivot.add_child(leaf)
+	frame = leaf
+	var cx := (hole.x + hole.y) * 0.5
 	# anta di assi verticali
 	var door_mat := _planks(0.15, Color(0.38, 0.26, 0.16), Color(0.24, 0.16, 0.1), 63.0)
 	_board(frame, Vector3(cx, hh * 0.5, -0.07), hh - 0.012, hw - 0.012, 0.05, Vector3.UP, Vector3.BACK, door_mat)
@@ -349,6 +378,45 @@ static func _door(frame: Node3D, hole: Vector4) -> void:
 	var bar := BoxMesh.new()
 	bar.size = Vector3(0.22, 0.018, 0.012)
 	_mi(frame, bar, Transform3D(Basis(), Vector3(hole.x + 0.16, 1.1, -0.03)), iron)
+	# maniglia anche fuori
+	var pull := TorusMesh.new()
+	pull.inner_radius = 0.03
+	pull.outer_radius = 0.038
+	pull.rings = 16
+	pull.ring_segments = 8
+	_mi(frame, pull, Transform3D(Basis(Vector3.RIGHT, PI * 0.5).rotated(Vector3.RIGHT, -0.25), Vector3(hole.x + 0.12, 0.965, -0.112)), iron)
+	var plate_out := BoxMesh.new()
+	plate_out.size = Vector3(0.07, 0.11, 0.008)
+	_mi(frame, plate_out, Transform3D(Basis(), Vector3(hole.x + 0.12, 1.02, -0.1)), iron)
+	# collisione dell'anta (si muove col perno) e area per aprirla e chiuderla
+	var body := AnimatableBody3D.new()
+	body.name = "DoorBody"
+	body.sync_to_physics = false
+	body.collision_layer = 1
+	body.collision_mask = 0
+	var cs := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(hw - 0.02, hh - 0.02, 0.06)
+	cs.shape = box
+	cs.position = Vector3(cx, hh * 0.5, -0.07)
+	body.add_child(cs)
+	frame.add_child(body)
+	var area := Area3D.new()
+	area.name = "DoorArea"
+	area.collision_layer = 32
+	area.collision_mask = 0
+	area.monitoring = false
+	area.monitorable = true
+	area.add_to_group("interact_door")
+	area.set_meta("prompt", "E — Apri la porta")
+	var acs := CollisionShape3D.new()
+	var abox := BoxShape3D.new()
+	abox.size = Vector3(hw, hh, 0.3)
+	acs.shape = abox
+	acs.position = Vector3(cx, hh * 0.5, -0.07)
+	area.add_child(acs)
+	frame.add_child(area)
+	return frame.get_parent() as Node3D
 
 
 # --- Luci e arredi -------------------------------------------------------------------

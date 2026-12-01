@@ -1,0 +1,852 @@
+extends RefCounted
+## Dispone alberi, rocce, piante, legno morto e il torrente sul terreno del bosco.
+## Regole "da bosco vero" invece di una griglia:
+## - alberi adulti con distanza minima per specie (le chiome non si compenetrano),
+##   le specie a macchie: abeti in alto e a nord, betulle (pioniere) ai margini
+##   della radura e lungo il torrente, querce sparse, faggi dappertutto il resto;
+## - giovani alberi nelle radure tra le chiome e sui margini, non sotto i grandi;
+## - rocce a gruppi (una grande e qualche piccola, mezze interrate) sui pendii e
+##   sulle sponde; pietre del guado in fila irregolare;
+## - felci dove è umido e in ombra, erba dove c'è luce (radura, bordi del sentiero),
+##   cespugli ai margini, ceppi tagliati vicino alla casetta (il falegname!), qualche
+##   tronco caduto e rami secchi nel bosco.
+## Tutto deterministico (stesso seme = stesso bosco). Gli oggetti uguali vengono
+## disegnati insieme (MultiMesh) a pezzi di 32 m, con distanze di visibilità.
+
+const Layout := preload("res://scripts/outdoor/forest_layout.gd")
+const FOLIAGE := preload("res://shaders/outdoor/foliage.gdshader")
+const BARK := preload("res://shaders/outdoor/tree_bark.gdshader")
+const PLANT := preload("res://shaders/outdoor/plant.gdshader")
+const WATER := preload("res://shaders/outdoor/stream_water.gdshader")
+const TREES_DIR := "res://assets/nature/alberi/"
+const MODELS_DIR := "res://assets/nature/modelli/"
+const CHUNK := 16.0
+## oltre questa distanza gli alberi sono impostori (per qualità Bassa/Media/Alta)
+const NEAR_TREES := [28.0, 38.0, 60.0]
+const IMPOSTOR := preload("res://shaders/outdoor/tree_impostor.gdshader")
+const Impostors := preload("res://scripts/outdoor/forest_impostors.gd")
+
+## Specie: cartella dei ciocchi per la corteccia, foglia di EZ-Tree, tavolozza d'autunno.
+const SPECIES := {
+	"faggio": {"bark": "res://assets/textures/ciocchi/faggio/Bark005", "leaf": "aspen_color.png", "uv": Vector2(1.0, 1.0),
+		"a": Color(0.8, 0.43, 0.12), "b": Color(0.6, 0.28, 0.08), "c": Color(0.9, 0.66, 0.2), "green": 0.18,
+		"back": Color(0.6, 0.36, 0.1), "spacing": 8.5, "bark_tint": Color(1.0, 1.0, 1.0), "desat": 0.2},
+	"quercia": {"bark": "res://assets/textures/ciocchi/quercia/jolcham_oak_bark_01", "leaf": "oak_color.png", "uv": Vector2(1.0, 1.0),
+		"a": Color(0.62, 0.45, 0.16), "b": Color(0.46, 0.3, 0.11), "c": Color(0.72, 0.58, 0.22), "green": 0.3,
+		"back": Color(0.45, 0.33, 0.1), "spacing": 10.0, "bark_tint": Color(1.0, 1.0, 1.0), "desat": 0.0},
+	"betulla": {"bark": "res://assets/textures/ciocchi/betulla/BirchBark01", "leaf": "aspen_color.png", "uv": Vector2(1.0, 1.0),
+		"a": Color(0.95, 0.78, 0.22), "b": Color(0.86, 0.6, 0.1), "c": Color(0.98, 0.86, 0.4), "green": 0.12,
+		"back": Color(0.75, 0.58, 0.12), "spacing": 6.0, "bark_tint": Color(1.0, 1.0, 1.0), "desat": 0.0},
+	"abete": {"bark": "res://assets/textures/ciocchi/abete/Bark014", "leaf": "pine_color.png", "uv": Vector2(1.0, 1.0),
+		"a": Color(0.2, 0.26, 0.12), "b": Color(0.15, 0.2, 0.1), "c": Color(0.24, 0.3, 0.14), "green": 0.0,
+		"back": Color(0.12, 0.16, 0.05), "spacing": 5.2, "bark_tint": Color(0.95, 0.92, 0.9), "desat": 0.0},
+}
+
+var layout: Layout
+var terrain: Node3D ## Terrain3D
+var root: Node3D
+var rng := RandomNumberGenerator.new()
+var quality := 1
+## campi a 1 m (generatore): R sentiero, G torrente, B fondo, A quota
+var _fields: Image
+var _fn := 256
+## Gruppi da disegnare: chiave -> {"mesh", "xforms", "custom", "vis", "shadow"}
+var _groups := {}
+var _bodies: Array = [] ## [Shape3D, Transform3D]
+var _foliage_mats: Array[ShaderMaterial] = []
+var _far_items: Array = [] ## [file, Transform3D] degli alberi, per gli impostori
+var _tree_nodes := {} ## pezzo -> MultiMeshInstance3D degli alberi veri
+var _impostor_mat: ShaderMaterial
+var _ranged: Array = [] ## [MultiMeshInstance3D, distanza di base, è una pianta]
+var _far_nodes: Array = [] ## gruppi di impostori
+var _plant_mats: Array[ShaderMaterial] = []
+var _mesh_cache := {}
+var _tree_meta := {}
+var trees: Array = [] ## [{pos, species, file, scale, r_trunk}]
+var stats := {}
+
+
+func build(parent: Node3D, t3d: Node3D, fields: Image, q: int) -> void:
+	var t0 := Time.get_ticks_msec()
+	root = Node3D.new()
+	root.name = "Vegetazione"
+	parent.add_child(root)
+	terrain = t3d
+	quality = q
+	_fields = fields
+	_fn = fields.get_width()
+	layout = Layout.new()
+	rng.seed = Layout.SEED + 99
+	_load_tree_meta()
+	_place_trees()
+	_place_young()
+	_place_rocks()
+	_place_ford()
+	_place_plants()
+	_place_deadwood()
+	_build_groups()
+	_build_bodies(parent)
+	_build_water(parent)
+	_build_bounds(parent)
+	stats["ms"] = Time.get_ticks_msec() - t0
+	print("BOSCO: %s" % [stats])
+
+
+func near_trees() -> float:
+	return NEAR_TREES[clampi(quality, 0, 2)]
+
+
+## Rocce e piante: quanto lontano si vedono rispetto alla Media.
+func _range_factor() -> float:
+	return [0.7, 1.0, 1.6][clampi(quality, 0, 2)]
+
+
+## Qualità cambiata con F4 a partita in corso: distanze e ombre (la quantità di
+## piante resta quella scelta all'avvio).
+func set_quality(q: int) -> void:
+	quality = q
+	for r: Array in _ranged:
+		var mmi: MultiMeshInstance3D = r[0]
+		if not is_instance_valid(mmi):
+			continue
+		mmi.visibility_range_end = float(r[1]) * _range_factor()
+		if r[2]:
+			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if q >= 2 				else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for mmi: MultiMeshInstance3D in _far_nodes:
+		if is_instance_valid(mmi):
+			mmi.visibility_range_begin = near_trees()
+
+
+# --- Lettura del terreno -------------------------------------------------------------
+
+func height_at(x: float, z: float) -> float:
+	var h: float = terrain.data.get_height(Vector3(x, 0.0, z))
+	if is_nan(h):
+		return field(x, z, 3)
+	return h
+
+
+func normal_at(x: float, z: float) -> Vector3:
+	var e := 0.5
+	var hx := height_at(x + e, z) - height_at(x - e, z)
+	var hz := height_at(x, z + e) - height_at(x, z - e)
+	return Vector3(-hx / (2.0 * e), 1.0, -hz / (2.0 * e)).normalized()
+
+
+## Campo a 1 m: 0 sentiero, 1 torrente, 2 fondo, 3 quota.
+func field(x: float, z: float, ch: int) -> float:
+	var fx := clampi(int(x + Layout.HALF), 0, _fn - 1)
+	var fz := clampi(int(z + Layout.HALF), 0, _fn - 1)
+	var c := _fields.get_pixel(fx, fz)
+	return [c.r, c.g, c.b, c.a][ch]
+
+
+func path_d(x: float, z: float) -> float:
+	return field(x, z, 0)
+
+
+func stream_d(x: float, z: float) -> float:
+	return field(x, z, 1)
+
+
+# --- Alberi ------------------------------------------------------------------------
+
+func _load_tree_meta() -> void:
+	var f := FileAccess.open(TREES_DIR + "alberi.json", FileAccess.READ)
+	if f == null:
+		return
+	var d: Variant = JSON.parse_string(f.get_as_text())
+	if d is Dictionary:
+		_tree_meta = (d as Dictionary).get("alberi", {})
+
+
+## Che specie a (x, z): pesi dal disegno del bosco + caso.
+func _pick_species(x: float, z: float, h: float) -> String:
+	var c := layout.clearing(x, z)
+	var ds := stream_d(x, z)
+	var sw := layout.spruce_weight(x, z, h)
+	var edge := smoothstep(0.0, 0.25, c) * (1.0 - smoothstep(0.5, 0.9, c))
+	var w := {
+		"abete": sw * 3.0,
+		"betulla": 0.25 + 2.2 * edge + 1.4 * (1.0 - smoothstep(3.0, 12.0, ds)) + 0.8 * smoothstep(0.3, 0.7, layout.n2(x, z, 30.0, 1)),
+		"quercia": 0.35 + 0.5 * smoothstep(0.2, 0.6, layout.n2(x + 200.0, z, 45.0)),
+		"faggio": 1.6 * (1.0 - sw),
+	}
+	var total := 0.0
+	for k: String in w:
+		total += w[k]
+	var r := rng.randf() * total
+	for k: String in w:
+		r -= w[k]
+		if r <= 0.0:
+			return k
+	return "faggio"
+
+
+## Si può mettere un albero qui? (fuori da radura, sentiero, alveo, casetta)
+func _tree_ok(x: float, z: float, margin: float) -> bool:
+	if Layout.cabin_dist(x, z) < 7.0 + margin:
+		return false
+	if layout.clearing(x, z) > 0.3:
+		return false
+	if path_d(x, z) < 2.2 + margin:
+		return false
+	if stream_d(x, z) < 1.9 + margin:
+		return false
+	return true
+
+
+func _place_trees() -> void:
+	# lancio di freccette con distanza minima variabile (Poisson a raggio variabile)
+	var grid := {}
+	var cell := 4.0
+	var tries := 26000
+	for i in tries:
+		var x := rng.randf_range(-Layout.HALF + 1.0, Layout.HALF - 1.0)
+		var z := rng.randf_range(-Layout.HALF + 1.0, Layout.HALF - 1.0)
+		if not _tree_ok(x, z, 0.0):
+			continue
+		var h := field(x, z, 3)
+		var sp := _pick_species(x, z, h)
+		var spacing: float = SPECIES[sp]["spacing"] * rng.randf_range(0.85, 1.2)
+		# un po' più fitto lontano dalla casetta (il bosco "vero")
+		spacing *= lerpf(1.15, 0.95, smoothstep(20.0, 60.0, Layout.cabin_dist(x, z)))
+		if not _free(grid, cell, x, z, spacing):
+			continue
+		var scale := rng.randf_range(0.82, 1.12)
+		var variant := rng.randi_range(1, 3)
+		var file := "%s/%s_%d.glb" % [sp, sp, variant]
+		var meta: Dictionary = _tree_meta.get(file, {})
+		var tr := {"pos": Vector2(x, z), "species": sp, "file": file, "scale": scale, "spacing": spacing,
+			"r_trunk": float(meta.get("trunk_base_radius_m", 0.25)) * scale, "young": false}
+		trees.append(tr)
+		_insert(grid, cell, x, z, spacing)
+	stats["alberi"] = trees.size()
+
+
+func _place_young() -> void:
+	var grid := {}
+	var cell := 4.0
+	for t: Dictionary in trees:
+		var p: Vector2 = t["pos"]
+		_insert(grid, cell, p.x, p.y, float(t["spacing"]) * 0.55)
+	var n := 0
+	for i in 9000:
+		var x := rng.randf_range(-Layout.HALF + 1.0, Layout.HALF - 1.0)
+		var z := rng.randf_range(-Layout.HALF + 1.0, Layout.HALF - 1.0)
+		var c := layout.clearing(x, z)
+		# sui margini della radura ne crescono di più
+		var edge := c > 0.05 and c < 0.45
+		if not edge and rng.randf() > 0.35:
+			continue
+		if Layout.cabin_dist(x, z) < 6.0 or path_d(x, z) < 1.8 or stream_d(x, z) < 1.6 or c > 0.5:
+			continue
+		var sp := _pick_species(x, z, field(x, z, 3))
+		if sp == "abete":
+			sp = "abete"
+		var spacing := 3.2 * rng.randf_range(0.9, 1.3)
+		if not _free(grid, cell, x, z, spacing):
+			continue
+		_insert(grid, cell, x, z, spacing)
+		var file := ""
+		var scale := 1.0
+		if sp == "abete":
+			file = "abete/abete_%d.glb" % rng.randi_range(1, 3)
+			scale = rng.randf_range(0.16, 0.3) # abetini
+		else:
+			file = "%s/%s_giovane_%d.glb" % [sp, sp, rng.randi_range(1, 2)]
+			scale = rng.randf_range(0.8, 1.2)
+		var meta: Dictionary = _tree_meta.get(file, {})
+		trees.append({"pos": Vector2(x, z), "species": sp, "file": file, "scale": scale, "spacing": spacing,
+			"r_trunk": float(meta.get("trunk_base_radius_m", 0.08)) * scale, "young": true})
+		n += 1
+	stats["giovani"] = n
+
+
+func _free(grid: Dictionary, cell: float, x: float, z: float, r: float) -> bool:
+	var cx := int(floor(x / cell))
+	var cz := int(floor(z / cell))
+	var span := int(ceil(14.0 / cell))
+	for gz in range(cz - span, cz + span + 1):
+		for gx in range(cx - span, cx + span + 1):
+			var k := Vector2i(gx, gz)
+			if not grid.has(k):
+				continue
+			for e: Vector3 in grid[k]:
+				var need := maxf(r, e.z)
+				if Vector2(e.x, e.y).distance_squared_to(Vector2(x, z)) < need * need:
+					return false
+	return true
+
+
+func _insert(grid: Dictionary, cell: float, x: float, z: float, r: float) -> void:
+	var k := Vector2i(int(floor(x / cell)), int(floor(z / cell)))
+	if not grid.has(k):
+		grid[k] = []
+	grid[k].append(Vector3(x, z, r))
+
+
+## Distanza dal tronco adulto più vicino (per ombra e piante).
+func _near_tree(x: float, z: float) -> float:
+	var best := 1e9
+	for t: Dictionary in trees:
+		if t["young"]:
+			continue
+		var p: Vector2 = t["pos"]
+		var d := absf(p.x - x) + absf(p.y - z)
+		if d < best * 1.5:
+			best = minf(best, p.distance_to(Vector2(x, z)))
+	return best
+
+
+# --- Rocce -------------------------------------------------------------------------
+
+func _rock_meshes() -> Array:
+	var out: Array = []
+	for slug: String in ["rock_moss_set_01", "rock_moss_set_02"]:
+		out.append_array(_model_meshes(slug))
+	return out
+
+
+func _place_rocks() -> void:
+	var rocks := _rock_meshes()
+	if rocks.is_empty():
+		return
+	var big := _model_meshes("rock_face_02") + _model_meshes("rock_face_01")
+	var centres: Array[Vector2] = []
+	var n := 0
+	for i in 5000:
+		var x := rng.randf_range(-Layout.HALF + 3.0, Layout.HALF - 3.0)
+		var z := rng.randf_range(-Layout.HALF + 3.0, Layout.HALF - 3.0)
+		var nrm := normal_at(x, z)
+		var slope := rad_to_deg(acos(nrm.y))
+		var ds := stream_d(x, z)
+		var p := 0.04 + 0.5 * smoothstep(12.0, 30.0, slope) + 0.5 * (1.0 - smoothstep(1.5, 6.0, ds)) * smoothstep(0.8, 1.6, ds)
+		if rng.randf() > p:
+			continue
+		if Layout.cabin_dist(x, z) < 9.0 or path_d(x, z) < 1.6 or layout.clearing(x, z) > 0.5:
+			continue
+		var ok := true
+		for c in centres:
+			if c.distance_to(Vector2(x, z)) < 16.0:
+				ok = false
+				break
+		if not ok:
+			continue
+		centres.append(Vector2(x, z))
+		# un gruppo: una pietra principale e qualche sorella più piccola intorno
+		var count := rng.randi_range(1, 6)
+		var main_scale := rng.randf_range(0.45, 1.1)
+		for j in count:
+			var a := rng.randf() * TAU
+			var dist := 0.0 if j == 0 else rng.randf_range(0.8, 3.2) * main_scale * 1.4
+			var px := x + cos(a) * dist
+			var pz := z + sin(a) * dist
+			if path_d(px, pz) < 1.2 or stream_d(px, pz) < 0.9:
+				continue
+			var mesh: Mesh = rocks[rng.randi() % rocks.size()]
+			var s := main_scale * (1.0 if j == 0 else rng.randf_range(0.25, 0.6))
+			if j == 0 and not big.is_empty() and rng.randf() < 0.12 and smoothstep(15.0, 30.0, slope) > 0.5:
+				mesh = big[rng.randi() % big.size()]
+				s = rng.randf_range(0.35, 0.6)
+			_add_rock(mesh, px, pz, s, 0.3)
+			n += 1
+	# sponde del torrente: sassi sparsi lungo l'acqua
+	var st := layout.stream
+	var i2 := 0
+	while i2 < st.size():
+		var p := st[i2]
+		var tangent := (st[mini(i2 + 1, st.size() - 1)] - st[maxi(i2 - 1, 0)]).normalized()
+		var side := Vector2(-tangent.y, tangent.x) * (1.0 if rng.randf() < 0.5 else -1.0)
+		var off := side * rng.randf_range(0.9, 2.2)
+		var mesh2: Mesh = rocks[rng.randi() % rocks.size()]
+		if path_d(p.x + off.x, p.y + off.y) > 1.5:
+			_add_rock(mesh2, p.x + off.x, p.y + off.y, rng.randf_range(0.12, 0.35), 0.35)
+			n += 1
+		i2 += rng.randi_range(5, 16)
+	stats["rocce"] = n
+
+
+func _add_rock(mesh: Mesh, x: float, z: float, s: float, sink: float) -> void:
+	var aabb := mesh.get_aabb()
+	var nrm := normal_at(x, z)
+	var b := Basis(Vector3.UP, rng.randf() * TAU)
+	# un po' adagiata sul pendio, un po' storta
+	var tilt := Quaternion(Vector3.UP, nrm.lerp(Vector3.UP, 0.4).normalized())
+	b = Basis(tilt) * b * Basis(Vector3(rng.randf_range(-1, 1), 0, rng.randf_range(-1, 1)).normalized(), rng.randf_range(0.0, 0.25))
+	b = b.scaled(Vector3.ONE * s)
+	var y := height_at(x, z) - (aabb.position.y + aabb.size.y * sink) * s
+	var xf := Transform3D(b, Vector3(x, y, z)) * Transform3D(Basis(), -Vector3(aabb.get_center().x, 0.0, aabb.get_center().z))
+	# le pietre piccole si vedono solo da vicino, i massi da lontano
+	var size := aabb.size.length() * s
+	_add_instance(mesh, xf, clampf(25.0 + 60.0 * size, 25.0, 150.0), size > 0.6)
+	if size > 0.9:
+		_add_body(mesh, xf)
+
+
+## Pietre del guado: una fila irregolare attraverso l'acqua, dove passa il sentiero.
+func _place_ford() -> void:
+	var rocks := _model_meshes("rock_moss_set_02")
+	if rocks.is_empty():
+		return
+	var best := Vector2.ZERO
+	var bd := 1e9
+	var bi := 0
+	for p in layout.path:
+		for j in range(0, layout.stream.size(), 2):
+			var d := p.distance_squared_to(layout.stream[j])
+			if d < bd:
+				bd = d
+				best = layout.stream[j]
+				bi = j
+	var st := layout.stream
+	var tangent := (st[mini(bi + 2, st.size() - 1)] - st[maxi(bi - 2, 0)]).normalized()
+	var across := Vector2(-tangent.y, tangent.x)
+	var bed := layout.stream_bed()[bi]
+	for k in 7:
+		var t := (k - 3) * 0.62
+		var p := best + across * t + tangent * rng.randf_range(-0.15, 0.15)
+		var mesh: Mesh = rocks[rng.randi() % rocks.size()]
+		var aabb := mesh.get_aabb()
+		var s := 0.7 / maxf(maxf(aabb.size.x, aabb.size.z), 0.01)
+		var top := bed + 0.38 + rng.randf_range(-0.03, 0.03)
+		var b := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s * 0.8, s))
+		var y := top - (aabb.position.y + aabb.size.y) * s * 0.8
+		var xf := Transform3D(b, Vector3(p.x, y, p.y)) * Transform3D(Basis(), -Vector3(aabb.get_center().x, 0.0, aabb.get_center().z))
+		_add_instance(mesh, xf, 90.0, true)
+		_add_body(mesh, xf)
+	stats["guado"] = best
+
+
+# --- Piante, legno morto --------------------------------------------------------------
+
+func _place_plants() -> void:
+	# poche varianti per tipo: ogni variante è un gruppo (una chiamata) in più per pezzo
+	var ferns := _model_meshes("fern_02").slice(0, 3)
+	var shrubs := _model_meshes("shrub_02").slice(0, 2) + _model_meshes("shrub_03").slice(0, 1)
+	var grass := _model_meshes("grass_medium_02").slice(0, 3)
+	var weeds := _model_meshes("weed_plant_02").slice(0, 2) + _model_meshes("nettle_plant").slice(0, 1)
+	var moss := _model_meshes("moss_01").slice(0, 3)
+	var branches := _model_meshes("dry_branches_medium_01").slice(0, 2)
+	var counts := {"felci": 0, "cespugli": 0, "erba": 0, "erbacce": 0, "muschio": 0, "rami": 0}
+	var budget: float = [0.45, 0.75, 1.0][quality]
+	for i in int(110000 * budget):
+		var x := rng.randf_range(-Layout.HALF + 1.0, Layout.HALF - 1.0)
+		var z := rng.randf_range(-Layout.HALF + 1.0, Layout.HALF - 1.0)
+		var cd := Layout.cabin_dist(x, z)
+		if cd < 0.8:
+			continue
+		var dp := path_d(x, z)
+		var ds := stream_d(x, z)
+		if dp < 0.7 or ds < 1.1:
+			continue
+		var c := layout.clearing(x, z)
+		var moist := 1.0 - smoothstep(2.0, 14.0, ds)
+		var patch := layout.n2(x, z, 9.0, 1)
+		var light := clampf(c * 1.4 + (1.0 - smoothstep(0.8, 2.6, dp)) * 0.9 + 0.1, 0.0, 1.5)
+		var r := rng.randf()
+		var p_fern := 0.08 * (0.3 + moist) * smoothstep(-0.25, 0.35, patch) * (1.0 - c)
+		var p_grass := p_fern + 0.16 * light * smoothstep(-0.4, 0.3, layout.n2(x, z, 4.0))
+		var p_shrub := p_grass + 0.004 + 0.02 * (smoothstep(0.05, 0.3, c) * (1.0 - smoothstep(0.4, 0.7, c))) + 0.006 * moist
+		var p_weed := p_shrub + 0.012 * (0.3 + moist + c)
+		var p_moss := p_weed + 0.01 * (0.4 + moist) * (1.0 - c)
+		var p_branch := p_moss + 0.003 * (1.0 - c)
+		if not ferns.is_empty() and r < p_fern:
+			_add_plant(ferns[rng.randi() % ferns.size()], x, z, rng.randf_range(0.7, 1.3), 48.0, 0.65)
+			counts["felci"] += 1
+		elif not grass.is_empty() and r < p_grass:
+			_add_plant(grass[rng.randi() % grass.size()], x, z, rng.randf_range(0.8, 1.5), 30.0, 0.55, false)
+			counts["erba"] += 1
+		elif not shrubs.is_empty() and r < p_shrub:
+			if cd > 4.0:
+				_add_plant(shrubs[rng.randi() % shrubs.size()], x, z, rng.randf_range(0.7, 1.15), 80.0, 0.55)
+				counts["cespugli"] += 1
+		elif not weeds.is_empty() and r < p_weed:
+			_add_plant(weeds[rng.randi() % weeds.size()], x, z, rng.randf_range(1.0, 2.2), 28.0, 0.6, false)
+			counts["erbacce"] += 1
+		elif not moss.is_empty() and r < p_moss:
+			_add_plant(moss[rng.randi() % moss.size()], x, z, rng.randf_range(2.0, 4.0), 22.0, 0.2, false)
+			counts["muschio"] += 1
+		elif not branches.is_empty() and r < p_branch:
+			_add_plant(branches[rng.randi() % branches.size()], x, z, rng.randf_range(0.7, 1.2), 45.0, 0.0, false)
+			counts["rami"] += 1
+	stats.merge(counts)
+
+
+func _add_plant(mesh: Mesh, x: float, z: float, s: float, vis: float, autumn: float, shadow := true) -> void:
+	var aabb := mesh.get_aabb()
+	var nrm := normal_at(x, z)
+	var b := Basis(Quaternion(Vector3.UP, nrm.lerp(Vector3.UP, 0.5).normalized())) * Basis(Vector3.UP, rng.randf() * TAU)
+	b = b.scaled(Vector3.ONE * s)
+	var y := height_at(x, z) - 0.02
+	var xf := Transform3D(b, Vector3(x, y, z)) * Transform3D(Basis(), -Vector3(aabb.get_center().x, aabb.position.y, aabb.get_center().z))
+	# ombre delle piante basse solo in Alta (le chiamate in più costano sulla scheda integrata)
+	_add_instance(mesh, xf, vis, shadow, autumn)
+
+
+func _place_deadwood() -> void:
+	var stump := _model_meshes("tree_stump_01")
+	var log := _model_meshes("dead_tree_trunk_02")
+	var n := 0
+	# ceppi di alberi tagliati attorno alla casetta (qui lavora un falegname)
+	if not stump.is_empty():
+		for i in 400:
+			if n >= 9:
+				break
+			var a := rng.randf() * TAU
+			var d := rng.randf_range(9.0, 24.0)
+			var x := 0.0 + cos(a) * d
+			var z := 2.7 + sin(a) * d
+			if path_d(x, z) < 1.8 or stream_d(x, z) < 2.0 or Layout.cabin_dist(x, z) < 6.0:
+				continue
+			_add_rock(stump[0], x, z, rng.randf_range(0.6, 0.85), 0.12)
+			n += 1
+	# un paio di tronchi caduti nel bosco
+	if not log.is_empty():
+		var placed := 0
+		for i in 400:
+			if placed >= 3:
+				break
+			var x := rng.randf_range(-100.0, 100.0)
+			var z := rng.randf_range(-100.0, 100.0)
+			if not _tree_ok(x, z, 1.5) or normal_at(x, z).y < 0.94:
+				continue
+			_add_rock(log[0], x, z, rng.randf_range(0.9, 1.2), 0.18)
+			placed += 1
+		n += placed
+	stats["legno_morto"] = n
+
+
+# --- Modelli e materiali ------------------------------------------------------------
+
+## Le mesh di un modello Poly Haven (una per pezzo del set), con i materiali
+## convertiti per il bosco (trasparenza a ritaglio, vento, tinta d'autunno).
+func _model_meshes(slug: String) -> Array:
+	if _mesh_cache.has(slug):
+		return _mesh_cache[slug]
+	var out: Array = []
+	var path := MODELS_DIR + slug + "/" + slug + ".gltf"
+	if not ResourceLoader.exists(path):
+		_mesh_cache[slug] = out
+		return out
+	var ps := load(path) as PackedScene
+	var inst := ps.instantiate()
+	for mi: MeshInstance3D in inst.find_children("*", "MeshInstance3D", true, false):
+		if mi.mesh == null:
+			continue
+		var m := mi.mesh.duplicate() as ArrayMesh
+		var height := m.get_aabb().size.y
+		for s in m.get_surface_count():
+			var mat := m.surface_get_material(s) as BaseMaterial3D
+			if mat != null and mat.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
+				m.surface_set_material(s, _plant_material(mat, height))
+		out.append(m)
+	inst.free()
+	_mesh_cache[slug] = out
+	return out
+
+
+func _plant_material(src: BaseMaterial3D, height: float) -> ShaderMaterial:
+	var sm := ShaderMaterial.new()
+	sm.shader = PLANT
+	sm.set_shader_parameter("albedo_tex", src.albedo_texture)
+	sm.set_shader_parameter("albedo_color", src.albedo_color)
+	sm.set_shader_parameter("normal_tex", src.normal_texture)
+	sm.set_shader_parameter("has_normal", 1.0 if src.normal_texture != null else 0.0)
+	sm.set_shader_parameter("alpha_cut", clampf(src.alpha_scissor_threshold, 0.25, 0.6))
+	sm.set_shader_parameter("plant_height", maxf(height, 0.1))
+	_plant_mats.append(sm)
+	return sm
+
+
+func _tree_mesh(file: String) -> ArrayMesh:
+	if _mesh_cache.has(file):
+		return _mesh_cache[file]
+	var path := TREES_DIR + file
+	if not ResourceLoader.exists(path):
+		_mesh_cache[file] = null
+		return null
+	var ps := load(path) as PackedScene
+	var inst := ps.instantiate()
+	var mi := inst.find_children("*", "MeshInstance3D", true, false)
+	var mesh: ArrayMesh = null
+	if not mi.is_empty():
+		mesh = (mi[0] as MeshInstance3D).mesh.duplicate() as ArrayMesh
+	inst.free()
+	if mesh != null:
+		var sp := file.get_slice("/", 0)
+		var meta: Dictionary = _tree_meta.get(file, {})
+		var height := float(meta.get("height_m", 15.0))
+		var cbase := float(meta.get("crown_base_height_m", height * 0.4))
+		var cxz: Array = meta.get("crown_center_xz", [0.0, 0.0])
+		var centre := Vector3(float(cxz[0]), (cbase + height) * 0.5, float(cxz[1]))
+		for s in mesh.get_surface_count():
+			var mname := ""
+			var old := mesh.surface_get_material(s)
+			if old != null:
+				mname = old.resource_name
+			if s == 0 or mname.begins_with("cortec"):
+				mesh.surface_set_material(s, _bark_material(sp, height))
+			else:
+				mesh.surface_set_material(s, _leaf_material(sp, height, centre))
+	_mesh_cache[file] = mesh
+	return mesh
+
+
+func _bark_material(sp: String, height: float) -> ShaderMaterial:
+	var key := "bark_" + sp + str(snappedf(height, 1.0))
+	if _mesh_cache.has(key):
+		return _mesh_cache[key]
+	var info: Dictionary = SPECIES[sp]
+	var sm := ShaderMaterial.new()
+	sm.shader = BARK
+	var base: String = info["bark"]
+	var dir := base.get_base_dir()
+	for f in DirAccess.get_files_at(dir):
+		var low := f.to_lower()
+		if low.ends_with(".import"):
+			continue
+		var p := dir + "/" + f
+		if "diff" in low or "color" in low:
+			sm.set_shader_parameter("bark_albedo", load(p))
+		elif "nor_gl" in low or "normalgl" in low:
+			sm.set_shader_parameter("bark_normal", load(p))
+		elif "arm" in low:
+			sm.set_shader_parameter("bark_arm", load(p))
+	sm.set_shader_parameter("uv_scale", info["uv"])
+	sm.set_shader_parameter("tint", info["bark_tint"])
+	sm.set_shader_parameter("desaturate", info["desat"])
+	sm.set_shader_parameter("tree_height", height)
+	sm.set_shader_parameter("moss_amount", 0.15 if sp == "betulla" else 0.55)
+	_mesh_cache[key] = sm
+	return sm
+
+
+func _leaf_material(sp: String, height: float, centre: Vector3) -> ShaderMaterial:
+	var info: Dictionary = SPECIES[sp]
+	var sm := ShaderMaterial.new()
+	sm.shader = FOLIAGE
+	sm.set_shader_parameter("leaf_tex", load(TREES_DIR + "_texture_eztree/" + str(info["leaf"])))
+	sm.set_shader_parameter("col_a", info["a"])
+	sm.set_shader_parameter("col_b", info["b"])
+	sm.set_shader_parameter("col_c", info["c"])
+	sm.set_shader_parameter("green_amount", info["green"])
+	sm.set_shader_parameter("backlight_color", info["back"])
+	sm.set_shader_parameter("recolor", 0.0 if sp == "abete" else 1.0)
+	sm.set_shader_parameter("tree_height", height)
+	sm.set_shader_parameter("crown_center", centre)
+	sm.set_shader_parameter("bend", 0.18 if sp == "abete" else 0.35)
+	_foliage_mats.append(sm)
+	return sm
+
+
+# --- Gruppi (MultiMesh a pezzi) ------------------------------------------------------
+
+func _add_instance(mesh: Mesh, xf: Transform3D, vis: float, shadow: bool, autumn := -1.0, tree := false) -> void:
+	var ck := Vector2i(int(floor((xf.origin.x + Layout.HALF) / CHUNK)), int(floor((xf.origin.z + Layout.HALF) / CHUNK)))
+	var key := [mesh.get_instance_id(), ck, shadow, vis, tree]
+	if not _groups.has(key):
+		_groups[key] = {"mesh": mesh, "xforms": [], "custom": [], "vis": vis, "shadow": shadow, "chunk": ck, "tree": tree,
+			"plant": autumn >= 0.0}
+	var g: Dictionary = _groups[key]
+	g["xforms"].append(xf)
+	(g["custom"] as Array).append(Color(rng.randf(), rng.randf(), autumn, 0.0))
+
+
+func _build_groups() -> void:
+	# alberi: dopo tutto il resto, così i gruppi delle piante esistono già
+	for t: Dictionary in trees:
+		var mesh := _tree_mesh(t["file"])
+		if mesh == null:
+			continue
+		var p: Vector2 = t["pos"]
+		var s: float = t["scale"]
+		var y := height_at(p.x, p.y) - 0.05
+		var b := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * s)
+		var xf := Transform3D(b, Vector3(p.x, y, p.y))
+		# vicino: l'albero vero (fino a NEAR_TREES, poi l'impostore; vedi bake_far)
+		_add_instance(mesh, xf, near_trees(), true, -1.0, true)
+		_far_items.append([t["file"], xf])
+		var cyl := CylinderShape3D.new()
+		cyl.radius = maxf(float(t["r_trunk"]) * 0.9, 0.05)
+		cyl.height = 4.0
+		_bodies.append([cyl, Transform3D(Basis(), Vector3(p.x, y + 2.0, p.y))])
+	var mmi_count := 0
+	for key: Array in _groups:
+		var g: Dictionary = _groups[key]
+		var mmi := _make_mmi(g["mesh"], g["xforms"], g["custom"], g["shadow"])
+		mmi.visibility_range_end = g["vis"] * _range_factor()
+		mmi.visibility_range_end_margin = 3.0
+		root.add_child(mmi)
+		if not g["tree"]:
+			_ranged.append([mmi, float(g["vis"]), bool(g["plant"]) and bool(g["shadow"])])
+			if g["plant"] and quality < 2:
+				mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if g["tree"]:
+			var ck: Vector2i = g["chunk"]
+			if not _tree_nodes.has(ck):
+				_tree_nodes[ck] = []
+			_tree_nodes[ck].append(mmi)
+		mmi_count += 1
+	stats["gruppi"] = mmi_count
+
+
+func _make_mmi(mesh: Mesh, xfs: Array, custom: Array, shadow: bool) -> MultiMeshInstance3D:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_custom_data = true
+	mm.mesh = mesh
+	mm.instance_count = xfs.size()
+	for i in xfs.size():
+		mm.set_instance_transform(i, xfs[i])
+		mm.set_instance_custom_data(i, custom[i])
+	var mmi := MultiMeshInstance3D.new()
+	mmi.multimesh = mm
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
+	return mmi
+
+
+## Gli alberi lontani: fa le foto (impostori) e mette un quadrato per albero, un
+## gruppo per pezzo di bosco. Gli alberi veri di quel pezzo diventano "figli di
+## visibilità" del gruppo lontano: Godot mostra gli uni o l'altro, mai insieme.
+func bake_far(host: Node) -> void:
+	var files: Array = []
+	for it: Array in _far_items:
+		if not files.has(it[0]):
+			files.append(it[0])
+	var imp := Impostors.new()
+	await imp.bake(host, files, _tree_mesh, func(f: String) -> Dictionary: return _tree_meta.get(f, {}))
+	var mat := ShaderMaterial.new()
+	mat.shader = IMPOSTOR
+	mat.set_shader_parameter("atlas", imp.atlas)
+	mat.set_shader_parameter("grid", imp.grid)
+	_impostor_mat = mat
+	var quad := QuadMesh.new()
+	quad.size = Vector2(1.0, 1.0)
+	quad.center_offset = Vector3(0.0, 0.5, 0.0)
+	quad.material = mat
+	var per_chunk := {}
+	for it: Array in _far_items:
+		var cell: Dictionary = imp.cells.get(it[0], {})
+		if cell.is_empty():
+			continue
+		var xf: Transform3D = it[1]
+		var side: float = cell["size"]
+		var ck := Vector2i(int(floor((xf.origin.x + Layout.HALF) / CHUNK)), int(floor((xf.origin.z + Layout.HALF) / CHUNK)))
+		if not per_chunk.has(ck):
+			per_chunk[ck] = [[], []]
+		per_chunk[ck][0].append(Transform3D(xf.basis.scaled(Vector3.ONE * side), xf.origin))
+		per_chunk[ck][1].append(Color(rng.randf(), 0.0, float(cell["index"]), 0.0))
+	for ck: Vector2i in per_chunk:
+		var mmi := _make_mmi(quad, per_chunk[ck][0], per_chunk[ck][1], false)
+		mmi.name = "Lontani_%d_%d" % [ck.x, ck.y]
+		mmi.visibility_range_begin = near_trees()
+		mmi.visibility_range_begin_margin = 3.0
+		root.add_child(mmi)
+		_far_nodes.append(mmi)
+		for near: MultiMeshInstance3D in _tree_nodes.get(ck, []):
+			near.visibility_range_end = 0.0
+			near.visibility_parent = near.get_path_to(mmi)
+	stats["impostori"] = files.size()
+	print("BOSCO: impostori %d modelli, %d pezzi" % [files.size(), per_chunk.size()])
+
+
+func _add_body(mesh: Mesh, xf: Transform3D) -> void:
+	var key := "shape_%d" % mesh.get_instance_id()
+	var shape: Shape3D = _mesh_cache.get(key)
+	if shape == null:
+		shape = mesh.create_convex_shape(true, true)
+		_mesh_cache[key] = shape
+	_bodies.append([shape, xf])
+
+
+func _build_bodies(parent: Node3D) -> void:
+	var body := StaticBody3D.new()
+	body.name = "Ostacoli"
+	body.collision_layer = 1
+	body.collision_mask = 0
+	parent.add_child(body)
+	for b: Array in _bodies:
+		var cs := CollisionShape3D.new()
+		cs.shape = b[0]
+		cs.transform = b[1]
+		body.add_child(cs)
+	stats["collisioni"] = _bodies.size()
+
+
+## Muri invisibili poco dentro le creste del bordo.
+func _build_bounds(parent: Node3D) -> void:
+	var body := StaticBody3D.new()
+	body.name = "Confini"
+	body.collision_layer = 1
+	body.collision_mask = 0
+	parent.add_child(body)
+	var lim := Layout.HALF - 10.0
+	for side in 4:
+		var cs := CollisionShape3D.new()
+		var box := BoxShape3D.new()
+		box.size = Vector3(Layout.HALF * 2.0, 80.0, 2.0)
+		cs.shape = box
+		var b := Basis(Vector3.UP, side * PI * 0.5)
+		cs.transform = Transform3D(b, b * Vector3(0.0, 20.0, -lim - 1.0))
+		body.add_child(cs)
+
+
+# --- Torrente -----------------------------------------------------------------------
+
+func _build_water(parent: Node3D) -> void:
+	var st := layout.stream
+	var bed := layout.stream_bed()
+	var verts := PackedVector3Array()
+	var uvs := PackedVector2Array()
+	var nrms := PackedVector3Array()
+	var idx := PackedInt32Array()
+	var acc := 0.0
+	var ford := stats.get("guado", Vector2(1e9, 1e9)) as Vector2
+	for i in st.size():
+		var p := st[i]
+		if i > 0:
+			acc += p.distance_to(st[i - 1])
+		var tangent := (st[mini(i + 1, st.size() - 1)] - st[maxi(i - 1, 0)]).normalized()
+		var side := Vector2(-tangent.y, tangent.x)
+		var fk := exp(-pow(p.distance_to(ford) / 5.0, 2.0))
+		var w := (0.78 + 0.32 * layout.n2(p.x, p.y, 13.0)) * (1.0 + 0.9 * fk) + 0.45
+		var y := bed[i] + 0.22
+		for s in 2:
+			var q := p + side * w * (-1.0 if s == 0 else 1.0)
+			verts.append(Vector3(q.x, y, q.y))
+			uvs.append(Vector2(float(s), acc))
+			nrms.append(Vector3.UP)
+		if i > 0:
+			var a := (i - 1) * 2
+			idx.append_array([a, a + 1, a + 2, a + 1, a + 3, a + 2])
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = verts
+	arr[Mesh.ARRAY_NORMAL] = nrms
+	arr[Mesh.ARRAY_TEX_UV] = uvs
+	arr[Mesh.ARRAY_INDEX] = idx
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	var mi := MeshInstance3D.new()
+	mi.name = "Torrente"
+	mi.mesh = mesh
+	var mat := ShaderMaterial.new()
+	mat.shader = WATER
+	mat.set_shader_parameter("use_screen", 1.0 if quality >= 1 else 0.0)
+	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(mi)
+
+
+# --- Stile e qualità ---------------------------------------------------------------
+
+func set_look(look: int) -> void:
+	var warm := look != 1
+	for m in _foliage_mats:
+		m.set_shader_parameter("look_tint", Color(1.04, 1.0, 0.92) if warm else Color(0.98, 1.0, 1.02))
+	for m in _plant_mats:
+		m.set_shader_parameter("look_tint", Color(1.04, 1.0, 0.92) if warm else Color(1.0, 1.0, 1.0))
+	if _impostor_mat != null:
+		_impostor_mat.set_shader_parameter("look_tint", Color(1.04, 1.0, 0.92) if warm else Color(0.98, 1.0, 1.02))

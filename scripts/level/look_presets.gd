@@ -11,9 +11,12 @@ extends RefCounted
 ## della casetta), le luci della casetta e del banco (non quelle del fuoco) e i
 ## ShaderMaterial di assi, tronchi delle pareti, pietre del camino e legno del pezzo.
 ## Ricorda i valori di partenza e lo stile 0 li rimette tutti com'erano.
-## Restano procedurali in tutti gli stili i ciocchi del camino e la legna che
-## brucia, il tappeto, la stoffa e gli oggetti (vasetti, libri, ferro): il
-## confronto riguarda assi, pareti, pietre e il pezzo sul banco.
+## I ciocchi del camino hanno la loro corteccia fotografica per specie
+## (scripts/fire/bark_textures.gd, solo negli stili 1 e 2): li governa il camino,
+## non questo file. Restano procedurali il tappeto, la stoffa e gli oggetti
+## (vasetti, libri, ferro): il confronto riguarda assi, pareti, pietre e il pezzo sul banco.
+## Il bosco fuori (scripts/outdoor/) è sempre fotografico: lo stile sceglie solo
+## tra resa neutra (1) e calda (2, anche per 0 e 3), vedi forest.gd e outdoor_light.gd.
 ## Non accende né spegne niente di costoso (occlusione ambientale, nebbia, bagliore):
 ## quelli restano della qualità grafica (F4). Gli stili cambiano solo colori,
 ## intensità e i parametri delle texture.
@@ -179,6 +182,27 @@ func set_quality(q: int) -> void:
 func next() -> int:
 	apply(current + 1)
 	return current
+
+
+## Cambia la "base" di ambienti e luci (per esempio l'ora del giorno del bosco):
+## rimette i valori di partenza, chiama `mutate`, li ricorda come nuova
+## partenza e riapplica lo stile corrente. I materiali non si toccano.
+func rebase_lighting(mutate: Callable) -> void:
+	for env: Environment in _envs:
+		var o: Dictionary = _envs[env]
+		for p: String in o:
+			env.set(p, o[p])
+	for l: Variant in _lights:
+		if is_instance_valid(l):
+			(l as Light3D).light_color = _lights[l]["color"]
+			(l as Light3D).light_energy = _lights[l]["energy"]
+	mutate.call()
+	_envs.clear()
+	_lights.clear()
+	var keep := current
+	current = 0
+	scan()
+	apply(keep)
 
 
 func current_name() -> String:

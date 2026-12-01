@@ -1,0 +1,18 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/outdoor/forest.gd" id="1_q84nf"]
+[ext_resource type="Terrain3DMaterial" path="res://scenes/bosco/terreno_materiale.tres" id="2_mvyqt"]
+[ext_resource type="Terrain3DAssets" path="res://scenes/bosco/terreno_texture.tres" id="3_2lxh3"]
+
+[node name="Bosco" type="Node3D" unique_id=509497322]
+script = ExtResource("1_q84nf")
+
+[node name="Terrain3D" type="Terrain3D" parent="." unique_id=69348046]
+data_directory = "res://scenes/bosco/terreno"
+material = ExtResource("2_mvyqt")
+assets = ExtResource("3_2lxh3")
+mesh_lods = 6
+mesh_size = 40
+vertex_spacing = 0.5
+displacement_sharpness = 0.5
+free_editor_textures = false

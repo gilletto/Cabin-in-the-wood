@@ -46,3 +46,13 @@ Texture CC0 (pubblico dominio), in `assets/textures/ciocchi/<specie>/` (dettagli
 - quercia: Poly Haven "Jolcham Oak Bark 01", https://polyhaven.com/a/jolcham_oak_bark_01 (1K)
 - betulla: cgbookcase "Birch Bark 01", https://www.cgbookcase.com/textures/birch-bark-01 (1K)
 - abete: ambientCG "Bark 014", https://ambientcg.com/view?id=Bark014 (1K)
+
+## Bosco esterno
+Tutto CC0 o MIT, dettagli in `assets/nature/LEGGIMI.md` e `assets/nature/alberi/LEGGIMI.md`.
+- Strati del terreno, rocce, piante, ceppi, tronchi caduti: Poly Haven (CC0), https://polyhaven.com
+- Atlanti di foglie e fili d'erba: ambientCG (CC0 1.0), https://ambientcg.com
+- Alberi: generati con EZ-Tree di Dan Greenheck (MIT), https://github.com/dgreenheck/ez-tree
+  (`tools/eztree/`); le foglie PNG di EZ-Tree sono MIT (`assets/nature/alberi/_texture_eztree/`).
+  Le cortecce sono quelle CC0 dei ciocchi del camino.
+- Terreno: Terrain3D di Cory Petkovsek, Roope Palmroos e contributori (MIT),
+  https://github.com/TokisanGames/Terrain3D (`addons/terrain_3d/`).

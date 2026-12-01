@@ -2,3 +2,11 @@
 *.tmp
 # registrazioni originali dei suoni del camino (31 MB): restano solo sul disco
 assets/audio/fire/originali/
+
+# dipendenze del generatore di alberi (npm install in tools/eztree)
+tools/eztree/node_modules/
+
+# foto originali del terreno (Poly Haven, ~100 MB): restano solo sul disco;
+# il gioco usa le versioni impacchettate in _impacchettate/ (tools/bosco/impacchetta_terreno.py)
+assets/nature/terreno/*/
+!assets/nature/terreno/_impacchettate/

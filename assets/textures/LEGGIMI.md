@@ -22,7 +22,7 @@ cambiarne la luminosità) e il rilievo è più morbido. Alcune correzioni sono s
 `look_presets.gd`: `TINT_OVERRIDE` e `MIX_OVERRIDE` (tinta e quanto copre la foto, per stile e
 cartella), `BARK_DESAT` / `BARK_TINT` (toglie il verde del muschio dalla corteccia) e `CHINK`
 (colore della malta tra i tronchi). In qualità Bassa si usa solo il colore delle foto.
-I ciocchi del camino restano sempre con la corteccia procedurale. Il legno intagliato dentro resta sempre procedurale (venatura volumetrica):
+I ciocchi del camino hanno una corteccia fotografica per specie (cartella `ciocchi/`, vedi il suo LEGGIMI), sempre negli stili 1 e 2. Il legno intagliato dentro resta sempre procedurale (venatura volumetrica):
 una foto non funzionerebbe sulle superfici scolpite.
 
 ## Per cambiare una foto

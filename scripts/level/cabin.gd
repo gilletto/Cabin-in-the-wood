@@ -7,20 +7,23 @@ extends Node3D
 ## altro flag "--" va al banco, come prima).
 
 const CabinBuilder := preload("res://scripts/level/cabin_builder.gd")
+const CabinExterior := preload("res://scripts/level/cabin_exterior.gd")
 const Player := preload("res://scripts/level/player.gd")
 const CabinHud := preload("res://scripts/level/cabin_hud.gd")
 const LookPresets := preload("res://scripts/level/look_presets.gd")
 const WorkbenchScript := preload("res://scripts/workbench.gd")
 const SKY_SHADER := preload("res://shaders/level/dusk_sky.gdshader")
 const FIREPLACE_SCENE := "res://scenes/fireplace.tscn"
+const FOREST_SCENE := "res://scenes/bosco.tscn"
+const OutdoorLight := preload("res://scripts/outdoor/outdoor_light.gd")
 
 enum Mode { WALK, BENCH, FIRE, SEATED, TRANSIT }
 const MODE_NAMES := ["cammino", "banco", "camino", "seduto", "transizione"]
 
 ## Flag della riga di comando che appartengono alla casetta; tutti gli altri
 ## "--qualcosa" sono test del banco e fanno partire subito la modalità banco.
-const OWN_FLAGS := ["--camino", "--casetta", "--senza-camino", "--looks"]
-const OWN_PREFIXES := ["--shots=", "--tempo=", "--look="]
+const OWN_FLAGS := ["--camino", "--casetta", "--senza-camino", "--looks", "--bosco", "--senza-bosco"]
+const OWN_PREFIXES := ["--shots=", "--tempo=", "--look=", "--ora=", "--qualita="]
 
 const QUALITY_NAMES := ["Bassa", "Media", "Alta"]
 const TIME_SCALES := [1.0, 3.0, 10.0, 30.0]
@@ -63,6 +66,18 @@ var _mouse_released := false
 ## Stili grafici (F6): qui per tutta la casetta, banco compreso.
 var looks: LookPresets
 
+# porta di casa (perno sul lato dei cardini, vedi cabin_builder._door)
+const DOOR_OPEN_ANGLE := deg_to_rad(100.0)
+const DOOR_TIME := 0.9
+var _door: Node3D = null
+var _door_open := false
+var _door_t := 0.0 ## 0 chiusa .. 1 aperta
+
+## Il bosco fuori e la sua luce (Sole, cielo, ora del giorno F7). Null nei test
+## del banco e con --senza-bosco: allora tutto come prima (sera, niente Sole).
+var forest: Node3D = null
+var outdoor: OutdoorLight = null
+
 # transizione della telecamera in corso
 var _trans_active := false
 var _trans_from := Transform3D()
@@ -101,9 +116,32 @@ func _ready() -> void:
 	var wall := wb.get_node_or_null("Wall") as Node3D
 	if wall != null:
 		wall.visible = false
+	# il piano infinito del banco diventa il solo pavimento della casetta (fino alla
+	# soglia): fuori c'è il terreno del bosco, più in basso
+	var floor_shape := wb.get_node_or_null("Floor/Shape") as CollisionShape3D
+	if floor_shape != null:
+		var fb := BoxShape3D.new()
+		fb.size = Vector3(CabinBuilder.X1 - CabinBuilder.X0 + 0.2, 1.0, CabinBuilder.Z1 + 0.42 - CabinBuilder.Z0)
+		floor_shape.shape = fb
+		floor_shape.position = Vector3(0.0, -0.5, (CabinBuilder.Z0 + CabinBuilder.Z1 + 0.42) * 0.5)
 	_shell = CabinBuilder.build(self)
+	CabinExterior.build(self)
+	_door = _shell.get("door") as Node3D
 	_make_bench_area()
 	_make_environments()
+	# qualità grafica prima del bosco (il bosco la legge quando nasce): --qualita=N per i test
+	var q0: Variant = wb.get("quality")
+	quality = int(q0) if q0 != null else 1
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--qualita="):
+			quality = clampi(a.trim_prefix("--qualita=").to_int(), 0, QUALITY_NAMES.size() - 1)
+			if wb.has_method("set_quality"):
+				wb.call("set_quality", quality)
+	if _foreign_flags().is_empty() and not ("--senza-bosco" in OS.get_cmdline_user_args()):
+		outdoor = OutdoorLight.new()
+		outdoor.setup(self, [_env_walk, _env_view] as Array[Environment], _shell.get("window_lights", []))
+		outdoor.apply_time(_start_time_index())
+		_spawn_forest()
 	view_cam = Camera3D.new()
 	view_cam.name = "ViewCam"
 	view_cam.environment = _env_view
@@ -142,6 +180,8 @@ func _ready() -> void:
 		_camino_test.call_deferred()
 	elif "--looks" in OS.get_cmdline_user_args():
 		_looks_test.call_deferred()
+	elif "--bosco" in OS.get_cmdline_user_args():
+		_bosco_test.call_deferred()
 	else:
 		hud.set_fade(1.0)
 		hud.fade_to(0.0, 1.4)
@@ -229,6 +269,39 @@ func _make_environments() -> void:
 	e.adjustment_contrast = 1.03
 	_env_walk = e
 	_env_view = e.duplicate() as Environment
+
+
+## Ora del giorno di partenza: --ora=N (0 pomeriggio, 1 tramonto, 2 sera).
+func _start_time_index() -> int:
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--ora="):
+			return clampi(a.trim_prefix("--ora=").to_int(), 0, OutdoorLight.TIME_NAMES.size() - 1)
+	return 1
+
+
+func _spawn_forest() -> void:
+	if not ResourceLoader.exists(FOREST_SCENE):
+		print("Casetta: scenes/bosco.tscn non c'è ancora, niente bosco")
+		return
+	var ps := load(FOREST_SCENE) as PackedScene
+	if ps == null:
+		push_warning("Casetta: impossibile caricare " + FOREST_SCENE)
+		return
+	forest = ps.instantiate() as Node3D
+	forest.name = "Bosco"
+	add_child(forest)
+
+
+## F7: ora del giorno. Gli stili grafici ricordano la nuova base di luci e ambienti.
+func _cycle_time() -> void:
+	if outdoor == null:
+		return
+	var next := outdoor.time_index + 1
+	looks.rebase_lighting(func() -> void: outdoor.apply_time(next))
+	outdoor.apply_look(looks.current)
+	if forest != null and forest.has_method("set_time"):
+		forest.call("set_time", outdoor.time_index)
+	hud.toast("Ora: " + outdoor.time_name())
 
 
 func _spawn_fireplace() -> void:
@@ -578,6 +651,7 @@ func _blend_env(k: float) -> void:
 func _process(delta: float) -> void:
 	if _trans_active:
 		_update_transition(delta)
+	_update_door(delta)
 	match mode:
 		Mode.BENCH:
 			if _bench_latch and not _any_latch_key():
@@ -623,7 +697,8 @@ func _update_target() -> void:
 	var area: Area3D = null
 	if not hit.is_empty() and hit["collider"] is Area3D:
 		var a := hit["collider"] as Area3D
-		if a.is_in_group("interact_bench") or a.is_in_group("interact_fireplace") or a.is_in_group("interact_chair"):
+		if a.is_in_group("interact_bench") or a.is_in_group("interact_fireplace") or a.is_in_group("interact_chair") \
+				or a.is_in_group("interact_door"):
 			area = a
 	_target = area
 	if area == null:
@@ -631,6 +706,8 @@ func _update_target() -> void:
 		hud.set_crosshair(not _mouse_released, false)
 		return
 	var text := str(area.get_meta("prompt", "E — Interagisci"))
+	if area.is_in_group("interact_door"):
+		text = "E — Chiudi la porta" if _door_open else "E — Apri la porta"
 	if area.is_in_group("interact_fireplace") and fireplace != null and fireplace.has_method("is_lit") and not fireplace.call("is_lit"):
 		text += "     F — Accendi il fuoco"
 	hud.set_prompt(text)
@@ -646,11 +723,33 @@ func _interact() -> void:
 		_enter_fire()
 	elif _target.is_in_group("interact_chair"):
 		_enter_seated()
+	elif _target.is_in_group("interact_door"):
+		toggle_door()
+
+
+func toggle_door() -> void:
+	_door_open = not _door_open
+
+
+## Anima la porta verso aperta/chiusa (rallenta alla fine, come una porta pesante).
+func _update_door(delta: float) -> void:
+	if _door == null:
+		return
+	var goal := 1.0 if _door_open else 0.0
+	if is_equal_approx(_door_t, goal):
+		return
+	_door_t = move_toward(_door_t, goal, delta / DOOR_TIME)
+	var e := 1.0 - pow(1.0 - _door_t, 2.2) if _door_open else pow(_door_t, 1.6)
+	_door.rotation.y = DOOR_OPEN_ANGLE * e
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	var key := event as InputEventKey
 	var pressed := key != null and key.pressed and not key.echo
+	if pressed and key.keycode == KEY_F7 and outdoor != null:
+		_cycle_time()
+		get_viewport().set_input_as_handled()
+		return
 	if pressed and key.keycode == KEY_F6:
 		# in tutte le modalità, anche al banco (il banco dentro la casetta non lo gestisce)
 		_apply_look(looks.current + 1, true)
@@ -757,6 +856,10 @@ func _set_time_index(i: int) -> void:
 ## colori, intensità e texture.
 func _apply_look(i: int, with_toast: bool) -> void:
 	looks.apply(i)
+	if outdoor != null:
+		outdoor.apply_look(looks.current)
+	if forest != null and forest.has_method("set_look"):
+		forest.call("set_look", looks.current)
 	if "look_name" in wb:
 		wb.set("look_name", looks.current_name())
 	if with_toast:
@@ -791,9 +894,15 @@ func _apply_quality(q: int) -> void:
 		l.shadow_enabled = q >= 1
 	if fireplace != null and fireplace.has_method("set_quality"):
 		fireplace.call("set_quality", q)
+	# livelli di dettaglio: in Bassa si passa prima alle versioni semplificate
+	get_viewport().mesh_lod_threshold = [4.0, 2.0, 1.0][q]
 	# in Bassa gli stili con le foto leggono solo il colore (niente normal map)
 	if looks != null:
 		looks.set_quality(q)
+	if outdoor != null:
+		outdoor.apply_quality(q)
+	if forest != null and forest.has_method("set_quality"):
+		forest.call("set_quality", q)
 
 
 func _update_hints() -> void:
@@ -802,7 +911,7 @@ func _update_hints() -> void:
 			if _mouse_released:
 				hud.set_hints("Clic nella finestra per riprendere")
 			else:
-				hud.set_hints("WASD: cammina   Maiusc: corri   Mouse: guardati intorno\nE: interagisci   Esc: libera il mouse   F3: prestazioni   F4: qualità   F6: stile")
+				hud.set_hints("WASD: cammina   Maiusc: corri   Mouse: guardati intorno\nE: interagisci   Esc: libera il mouse   F3: prestazioni   F4: qualità   F6: stile   F7: ora")
 		Mode.FIRE:
 			var t := ""
 			if fireplace != null and fireplace.has_method("hints_text"):
@@ -1139,6 +1248,62 @@ func _log_desc(lg: Variant) -> String:
 # l'altra per ogni inquadratura, così fuoco e pezzo sono uguali in tutte:
 # a) la stanza dall'ingresso verso banco e camino, b) il camino (acceso),
 # c) il pezzo grezzo al banco (faccia sopra + corteccia), d) dopo qualche passata.
+
+# --- Test: godot --path . -- --bosco --shots=<cartella> [--ora=N] [--look=N] ---------
+## Giro di foto fuori (e una da dentro verso la porta aperta), con i tempi della
+## scheda video per ogni inquadratura. Le pose sono telecamere libere (niente fisica).
+func _bosco_test() -> void:
+	print("BOSCO-TEST: inizio (bosco: %s, ora: %s, stile: %s, qualità: %s)" % [forest != null,
+		outdoor.time_name() if outdoor != null else "-", looks.current_name(), QUALITY_NAMES[quality]])
+	player.mouse_sensitivity = 0.0
+	hud.set_fade(0.0)
+	hud.visible = false
+	_door_open = true
+	await _wait(5.0)
+	var views := [
+		["01_dentro_verso_porta", Vector3(1.2, 1.6, 2.4), Vector3(2.6, 1.2, 8.0)],
+		["02_soglia_verso_sud", Vector3(2.5, 1.45, 7.4), Vector3(8.0, 0.6, 24.0)],
+		["03_casetta_da_sud_est", Vector3(13.0, 1.7, 15.0), Vector3(0.5, 1.8, 2.5)],
+		["04_casetta_da_ovest", Vector3(-14.0, 2.2, 8.0), Vector3(-3.0, 2.2, 2.8)],
+		["05_radura_da_nord", Vector3(-2.0, 2.0, -12.0), Vector3(1.0, 1.0, 8.0)],
+		["06_sentiero_nel_bosco", Vector3(8.5, 1.7, 21.5), Vector3(13.0, 0.5, 33.0)],
+		["07_guado", Vector3(11.0, 1.5, 30.5), Vector3(14.0, -0.5, 35.0)],
+		["08_torrente_a_monte", Vector3(-14.0, 1.6, 24.0), Vector3(-36.0, 0.5, 14.0)],
+		["09_faggeta", Vector3(-35.0, 1.7, 40.0), Vector3(-60.0, 3.0, 55.0)],
+		["10_abeti", Vector3(-30.0, 1.7, -40.0), Vector3(-50.0, 5.0, -60.0)],
+		["11_dall_alto", Vector3(30.0, 28.0, 45.0), Vector3(0.0, 0.0, 5.0)],
+	]
+	view_cam.make_current()
+	view_cam.fov = WALK_FOV
+	view_cam.environment = _env_walk
+	for v: Array in views:
+		var pos: Vector3 = v[1]
+		var target: Vector3 = v[2]
+		pos.y += _ground_y(pos.x, pos.z)
+		target.y += _ground_y(target.x, target.z)
+		view_cam.global_position = pos
+		view_cam.look_at(target, Vector3.UP)
+		await _wait(1.2)
+		await _shot("bosco_" + v[0])
+		var vp := get_viewport().get_viewport_rid()
+		print("BOSCO-TEST %s: scheda video %.1f ms, CPU %.1f ms, chiamate %d, oggetti %d, triangoli %dk" % [v[0],
+			RenderingServer.viewport_get_measured_render_time_gpu(vp), RenderingServer.viewport_get_measured_render_time_cpu(vp),
+			Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),
+			Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME),
+			int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1000.0)])
+	print("BOSCO-TEST: fine")
+	get_tree().quit()
+
+
+## Quota del terreno (0 se il bosco non c'è; dentro la casetta il pavimento).
+func _ground_y(x: float, z: float) -> float:
+	if x > CabinBuilder.X0 and x < CabinBuilder.X1 and z > CabinBuilder.Z0 and z < CabinBuilder.Z1:
+		return 0.0
+	if forest == null or not ("terrain" in forest) or forest.get("terrain") == null:
+		return 0.0
+	var h: float = (forest.get("terrain") as Node).get("data").call("get_height", Vector3(x, 0.0, z))
+	return 0.0 if is_nan(h) else h
+
 
 func _looks_test() -> void:
 	print("STILI: inizio (camino presente: %s)" % (fireplace != null))
