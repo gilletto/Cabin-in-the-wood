@@ -50,8 +50,10 @@ signal hit_done(info: Dictionary)
 signal creaking(level: float)
 signal fell(report: Dictionary)
 signal landed(strength: float)
-## Il legno SDF è pronto e si vede: il bosco può togliere la sua istanza (scambio invisibile).
+## Il legno SDF si vede: il bosco può togliere la sua istanza (scambio invisibile).
 signal shown
+## Il legno SDF è pronto (preparato in sottofondo), ma non ancora mostrato.
+signal prepared
 
 var species := "faggio"
 var tree_index := -1
@@ -99,7 +101,18 @@ var _rest_t := 0.0
 
 ## tree: il dizionario dell'albero del bosco (pos, species, file, scale, xf);
 ## mesh: la mesh con i materiali del bosco; meta: i dati di alberi.json.
+## Per i test: il lavoro più lungo fatto sul thread principale in un fotogramma (µs).
+static var main_us_max := 0
+static var setup_us_max := 0
+
+
 func setup(tree: Dictionary, mesh: ArrayMesh, meta: Dictionary, terrain_node: Node3D) -> void:
+	var t0 := Time.get_ticks_usec()
+	_setup(tree, mesh, meta, terrain_node)
+	setup_us_max = maxi(setup_us_max, Time.get_ticks_usec() - t0)
+
+
+func _setup(tree: Dictionary, mesh: ArrayMesh, meta: Dictionary, terrain_node: Node3D) -> void:
 	species = str(tree.get("species", "faggio"))
 	tree_index = int(tree.get("index", -1))
 	terrain = terrain_node
@@ -109,59 +122,19 @@ func setup(tree: Dictionary, mesh: ArrayMesh, meta: Dictionary, terrain_node: No
 	tree_height = float(meta.get("height_m", 18.0)) * _scale
 	crown_base = float(meta.get("crown_base_height_m", tree_height * 0.4)) * _scale
 	crown_radius = float(meta.get("crown_radius_m", 5.0)) * _scale
-	_measure_trunk(mesh)
-	# il modello: stessa mesh, corteccia tagliata sotto la fascia
-	var m := mesh.duplicate() as ArrayMesh
-	for s in m.get_surface_count():
-		var mat := m.surface_get_material(s) as ShaderMaterial
-		if mat != null and mat.shader != null and mat.shader.resource_path.ends_with("tree_bark.gdshader"):
-			var c := ShaderMaterial.new()
-			c.shader = BARK_CLIP
-			for p: Dictionary in RenderingServer.get_shader_parameter_list(mat.shader.get_rid()):
-				var v: Variant = mat.get_shader_parameter(p["name"])
-				if v != null:
-					c.set_shader_parameter(p["name"], v)
-			c.set_shader_parameter("clip_below", (Y1 - 0.01) / _scale)
-			m.surface_set_material(s, c)
-			_wood_mat = _make_wood_material(mat)
-	if _wood_mat == null:
-		_wood_mat = _make_wood_material(null)
+	# mesh del modello, del piede e vertici per la misura: una volta per file
+	# (le copie e le letture dalla scheda video costano), poi condivise
+	var c: Dictionary = _model_cache(str(tree.get("file", "")), mesh)
+	_mesh_verts = c["verts"]
+	_mesh_idx = c["idx"]
+	_wood_mat = _make_wood_material(c["bark"])
+	var custom: Color = tree.get("custom", Color(0, 0, 0, 0))
 	# lo stesso albero del bosco, disegnato allo stesso modo: MultiMesh di una sola
 	# istanza con gli stessi dati (fase del vento, caso) dell'istanza originale
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.use_custom_data = true
-	mm.mesh = m
-	mm.instance_count = 1
-	mm.set_instance_transform(0, Transform3D(Basis().scaled(Vector3.ONE * _scale), Vector3.ZERO))
-	mm.set_instance_custom_data(0, tree.get("custom", Color(0, 0, 0, 0)))
-	var mmi := MultiMeshInstance3D.new()
-	mmi.name = "Modello"
-	mmi.multimesh = mm
-	_model = mmi
-	add_child(_model)
-	# il piede (sotto la fascia): la corteccia del modello con le sue radici; resta col ceppo
-	var foot := ArrayMesh.new()
-	for si in m.get_surface_count():
-		var fm := m.surface_get_material(si) as ShaderMaterial
-		if fm != null and fm.shader == BARK_CLIP:
-			foot.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, m.surface_get_arrays(si))
-			var bm := fm.duplicate() as ShaderMaterial
-			bm.set_shader_parameter("clip_below", -100.0)
-			bm.set_shader_parameter("clip_above", (Y0 + 0.01) / _scale)
-			foot.surface_set_material(foot.get_surface_count() - 1, bm)
-	if foot.get_surface_count() > 0:
-		var fmm := MultiMesh.new()
-		fmm.transform_format = MultiMesh.TRANSFORM_3D
-		fmm.use_custom_data = true
-		fmm.mesh = foot
-		fmm.instance_count = 1
-		fmm.set_instance_transform(0, Transform3D(Basis().scaled(Vector3.ONE * _scale), Vector3.ZERO))
-		fmm.set_instance_custom_data(0, tree.get("custom", Color(0, 0, 0, 0)))
-		var fmi := MultiMeshInstance3D.new()
-		fmi.name = "Piede"
-		fmi.multimesh = fmm
-		add_child(fmi)
+	_model = _one_instance(c["model"], custom, "Modello")
+	if c["foot"] != null:
+		# il piede (sotto la fascia): la corteccia del modello con le sue radici; resta col ceppo
+		_one_instance(c["foot"], custom, "Piede")
 	_band = Node3D.new()
 	_band.name = "Fascia"
 	add_child(_band)
@@ -170,16 +143,73 @@ func setup(tree: Dictionary, mesh: ArrayMesh, meta: Dictionary, terrain_node: No
 	WorkerThreadPool.add_task(_build_grid)
 
 
+static var _cache := {}
+
+
+## Per ogni file di albero: il modello con la corteccia tagliata nella fascia
+## (Y0..Y1, in metri veri: vale per tutte le scale), il solo piede, i vertici e
+## gli indici del tronco per la misura, il materiale di corteccia d'origine.
+static func _model_cache(file: String, mesh: ArrayMesh) -> Dictionary:
+	if _cache.has(file):
+		return _cache[file]
+	var arr := mesh.surface_get_arrays(0)
+	var model := mesh.duplicate() as ArrayMesh
+	var foot: ArrayMesh = null
+	var bark: ShaderMaterial = null
+	for si in model.get_surface_count():
+		var mat := model.surface_get_material(si) as ShaderMaterial
+		if mat == null or mat.shader == null or not mat.shader.resource_path.ends_with("tree_bark.gdshader"):
+			continue
+		bark = mat
+		var clip := ShaderMaterial.new()
+		clip.shader = BARK_CLIP
+		for pinfo: Dictionary in RenderingServer.get_shader_parameter_list(mat.shader.get_rid()):
+			var v: Variant = mat.get_shader_parameter(pinfo["name"])
+			if v != null:
+				clip.set_shader_parameter(pinfo["name"], v)
+		clip.set_shader_parameter("clip_below", Y1 - 0.01)
+		model.surface_set_material(si, clip)
+		foot = ArrayMesh.new()
+		foot.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr if si == 0 else model.surface_get_arrays(si))
+		var fm := clip.duplicate() as ShaderMaterial
+		fm.set_shader_parameter("clip_below", -100.0)
+		fm.set_shader_parameter("clip_above", Y0 + 0.01)
+		foot.surface_set_material(0, fm)
+	var c := {"model": model, "foot": foot, "bark": bark,
+		"verts": arr[Mesh.ARRAY_VERTEX], "idx": arr[Mesh.ARRAY_INDEX]}
+	_cache[file] = c
+	return c
+
+
+func _one_instance(mesh: Mesh, custom: Color, node_name: String) -> MultiMeshInstance3D:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_custom_data = true
+	mm.mesh = mesh
+	mm.instance_count = 1
+	mm.set_instance_transform(0, Transform3D(Basis().scaled(Vector3.ONE * _scale), Vector3.ZERO))
+	mm.set_instance_custom_data(0, custom)
+	var mmi := MultiMeshInstance3D.new()
+	mmi.name = node_name
+	mmi.multimesh = mm
+	add_child(mmi)
+	return mmi
+
+
+var _mesh_verts := PackedVector3Array()
+var _mesh_idx := PackedInt32Array()
+## Blocchetti pronti da trasformare in mesh, pochi per fotogramma (niente scatti).
+var _mesh_queue: Array = []
+const MESHES_PER_FRAME := 6
+
+
 ## Raggio e asse del tronco misurati sulla mesh: si tagliano i triangoli della
 ## corteccia con due piani orizzontali (y = 0,3 m e y = Y1) e si misura il
 ## cerchio che ne esce (centro = media dei punti, raggio = distanza media). Vale
 ## qualunque sia la forma del tronco (anelli storti, tronco inclinato); i pezzi
 ## di ramo che toccano il piano (abeti) si scartano perché troppo lontani.
 ## Così la fascia SDF combacia con il modello alla quota Y1.
-func _measure_trunk(mesh: ArrayMesh) -> void:
-	var arr := mesh.surface_get_arrays(0)
-	var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
-	var idx: PackedInt32Array = arr[Mesh.ARRAY_INDEX]
+func _measure_trunk(verts: PackedVector3Array, idx: PackedInt32Array) -> void:
 	var a: Variant = _slice_circle(verts, idx, Y0 / _scale)
 	var b: Variant = _slice_circle(verts, idx, Y1 / _scale)
 	if a == null or b == null:
@@ -298,6 +328,9 @@ func _make_wood_material(bark_src: ShaderMaterial) -> ShaderMaterial:
 # --- Griglia SDF (in un thread) -------------------------------------------------------
 
 func _build_grid() -> void:
+	_measure_trunk(_mesh_verts, _mesh_idx)
+	_mesh_verts = PackedVector3Array()
+	_mesh_idx = PackedInt32Array()
 	var rmax := maxf(_radius_at(Y0), _radius_at(Y1)) + 0.04
 	var off := center0 + lean * ((Y0 + Y1) * 0.5)
 	var half := rmax + lean.length() * (Y1 - Y0) * 0.5 + 0.03
@@ -340,7 +373,11 @@ func _mesh_chunks(g: PackedFloat32Array, list: Array[Vector3i]) -> Dictionary:
 
 func _apply_meshes(meshes: Dictionary, first: bool) -> void:
 	if first:
-		state = "in_piedi"
+		for c: Vector3i in meshes:
+			if not (meshes[c] as Array).is_empty():
+				_mesh_queue.append([c, meshes[c]])
+		_mesh_queue.append(["fine"])
+		return
 	for c: Vector3i in meshes:
 		var res: Array = meshes[c]
 		var mi: MeshInstance3D = _chunks.get(c)
@@ -361,10 +398,57 @@ func _apply_meshes(meshes: Dictionary, first: bool) -> void:
 			_band.add_child(mi)
 			_chunks[c] = mi
 		mi.mesh = am
-	if first:
-		# tutto pronto: si scambia con l'albero del bosco nello stesso fotogramma
-		visible = true
-		shown.emit()
+
+
+## Trasforma in mesh qualche blocchetto della coda; finita la coda l'albero è pronto.
+func _drain_queue() -> void:
+	var t0 := Time.get_ticks_usec()
+	_drain_queue_inner()
+	main_us_max = maxi(main_us_max, Time.get_ticks_usec() - t0)
+
+
+func _drain_queue_inner() -> void:
+	var n := 0
+	while not _mesh_queue.is_empty() and n < MESHES_PER_FRAME:
+		var item: Array = _mesh_queue.pop_front()
+		if item.size() == 1:
+			_on_prepared()
+			return
+		_apply_meshes({item[0]: item[1]}, false)
+		n += 1
+
+
+func _on_prepared() -> void:
+	# misure del tronco arrivate dal thread: anche lo shader le usa
+	for pname: String in ["lean", "center0", "radius_base", "radius_top"]:
+		_wood_mat.set_shader_parameter(pname, get(pname))
+	state = "in_piedi"
+	prepared.emit()
+	if _want_reveal:
+		reveal()
+
+
+## Mostra l'albero da abbattere al posto di quello del bosco (appena è pronto).
+func reveal() -> void:
+	_want_reveal = true
+	if state == "preparazione" or revealed:
+		return
+	revealed = true
+	visible = true
+	shown.emit()
+
+
+## Torna "nascosto" (se non è mai stato colpito): rimane l'albero del bosco.
+func conceal() -> void:
+	_want_reveal = false
+	if not revealed or hits > 0 or state != "in_piedi":
+		return
+	revealed = false
+	visible = false
+
+
+var revealed := false
+var _want_reveal := false
 
 
 func is_ready() -> bool:
@@ -457,6 +541,8 @@ func local_height(world_point: Vector3) -> float:
 func chop(point: Vector3, swing: Vector3, tilt_deg: float, power: float) -> bool:
 	if state == "preparazione" or state == "cade" or state == "a_terra":
 		return false
+	if not revealed:
+		reveal()
 	if hits == 0:
 		_t_first = Time.get_ticks_msec() / 1000.0
 	hits += 1
@@ -880,6 +966,8 @@ func _ground(p: Vector3) -> float:
 
 
 func _process(delta: float) -> void:
+	if not _mesh_queue.is_empty():
+		_drain_queue()
 	if _stem == null:
 		return
 	if state == "cade":

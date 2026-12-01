@@ -42,12 +42,13 @@ void vertex() {
 }
 
 void fragment() {
+	vec3 pm = v_local * v_scale; // metri veri, sistema dell'albero
 #ifdef CLIP_BELOW
-	if (v_local.y < clip_below || v_local.y > clip_above) {
+	// in metri veri: lo stesso materiale vale per alberi di scala diversa
+	if (pm.y < clip_below || pm.y > clip_above) {
 		discard;
 	}
 #endif
-	vec3 pm = v_local * v_scale; // metri veri, sistema dell'albero
 	// quanto comandano le UV del modello (sui rami, lontano dall'asse, e in alto)
 	float k = 1.0;
 	if (pm.y < cyl_until) {

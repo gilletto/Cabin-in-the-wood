@@ -17,6 +17,7 @@ const FIREPLACE_SCENE := "res://scenes/fireplace.tscn"
 const FOREST_SCENE := "res://scenes/bosco.tscn"
 const OutdoorLight := preload("res://scripts/outdoor/outdoor_light.gd")
 const AxeScript := preload("res://scripts/felling/axe.gd")
+const FellingTreeScript := preload("res://scripts/felling/felling_tree.gd")
 const WOOD_SHADER := preload("res://shaders/felling/felling_wood.gdshader")
 ## Il ceppo da spacco con l'ascia piantata, accanto alla porta (fuori).
 const AXE_BLOCK_POS := Vector2(6.3, 9.4)
@@ -26,7 +27,7 @@ const MODE_NAMES := ["cammino", "banco", "camino", "seduto", "transizione"]
 
 ## Flag della riga di comando che appartengono alla casetta; tutti gli altri
 ## "--qualcosa" sono test del banco e fanno partire subito la modalità banco.
-const OWN_FLAGS := ["--camino", "--casetta", "--senza-camino", "--looks", "--bosco", "--senza-bosco", "--abbatti", "--ascia"]
+const OWN_FLAGS := ["--camino", "--casetta", "--senza-camino", "--looks", "--bosco", "--senza-bosco", "--abbatti", "--ascia", "--prepara"]
 const OWN_PREFIXES := ["--shots=", "--tempo=", "--look=", "--ora=", "--qualita=", "--specie="]
 
 const QUALITY_NAMES := ["Bassa", "Media", "Alta"]
@@ -205,9 +206,11 @@ func _ready() -> void:
 		_abbatti_test.call_deferred()
 	elif "--ascia" in OS.get_cmdline_user_args():
 		_ascia_test.call_deferred()
+	elif "--prepara" in OS.get_cmdline_user_args():
+		_prepara_test.call_deferred()
 	else:
 		hud.set_fade(1.0)
-		hud.fade_to(0.0, 1.4)
+		_start_after_loading()
 
 
 func _foreign_flags() -> Array[String]:
@@ -759,12 +762,38 @@ func _interact() -> void:
 		_update_hints()
 
 
+## Avvio normale: schermo nero con "Preparazione del bosco… n/m" finché il bosco
+## non ha preparato gli alberi vicini alla casetta, poi la dissolvenza.
+func _start_after_loading() -> void:
+	if forest == null or not forest.has_signal("loaded") or bool(forest.get("loading_done")):
+		hud.fade_to(0.0, 1.4)
+		return
+	var layer := CanvasLayer.new()
+	layer.layer = 100
+	add_child(layer)
+	var label := Label.new()
+	label.set_anchors_preset(Control.PRESET_FULL_RECT)
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	label.add_theme_font_size_override("font_size", 22)
+	label.add_theme_color_override("font_color", Color(0.92, 0.86, 0.76))
+	label.text = "Preparazione del bosco…"
+	layer.add_child(label)
+	forest.connect("loading_progress", func(done: int, total: int) -> void:
+		label.text = "Preparazione del bosco…  %d / %d" % [done, total])
+	await forest.loaded
+	layer.queue_free()
+	hud.fade_to(0.0, 1.4)
+
+
 ## L'ascia si vede e funziona solo camminando (non al banco, al camino, seduti).
 ## Qui anche il tremolio della visuale ai colpi.
 func _sync_axe(delta: float) -> void:
 	if axe == null:
 		return
 	var show := holding_axe and mode == Mode.WALK and not _mouse_released
+	if forest != null and "prepare_enabled" in forest:
+		forest.set("prepare_enabled", holding_axe)
 	if show != _axe_shown:
 		_axe_shown = show
 		axe.set_enabled(show)
@@ -1640,6 +1669,69 @@ func _ascia_test() -> void:
 
 
 const STRIKE_WAIT := 0.2
+
+
+# --- Test: godot --path . -- --prepara [--qualita=N] -----------------------------------
+## Con l'ascia in mano nel bosco: quanti alberi si preparano in sottofondo, in
+## quanto tempo, e se il gioco va a scatti mentre lo fa.
+func _prepara_test() -> void:
+	hud.set_fade(0.0)
+	player.mouse_sensitivity = 0.0
+	await _wait(5.0)
+	var spot := Vector3(-58.0, 0.0, 62.0)
+	spot.y = _ground_y(spot.x, spot.z)
+	player.place(spot, 0.0)
+	player.look_toward(spot + Vector3(-10.0, 1.5, 8.0))
+	await _wait(1.0)
+	# prima senza ascia (niente preparazione): il riferimento
+	var bt := 0.0
+	var bworst := 0.0
+	var bslow := 0
+	var bframes := 0
+	while bt < 10.0:
+		await get_tree().process_frame
+		var bdt := get_process_delta_time()
+		bt += bdt
+		bframes += 1
+		bworst = maxf(bworst, bdt)
+		if bdt > 0.0334:
+			bslow += 1
+	print("PREPARA: senza ascia: fotogramma peggiore %.0f ms, %d/%d oltre 33 ms" % [bworst * 1000.0, bslow, bframes])
+	holding_axe = true
+	var t := 0.0
+	var worst := 0.0
+	var slow := 0
+	var frames := 0
+	var first_ready := -1.0
+	while t < 20.0:
+		await get_tree().process_frame
+		var dt := get_process_delta_time()
+		t += dt
+		frames += 1
+		worst = maxf(worst, dt)
+		if dt > 0.0334:
+			slow += 1
+		if first_ready < 0.0:
+			for ft: Node in (forest.get("felling") as Dictionary).values():
+				if ft.call("is_ready"):
+					first_ready = t
+	var fel: Dictionary = forest.get("felling")
+	var ready := 0
+	for ft: Node in fel.values():
+		if ft.call("is_ready"):
+			ready += 1
+	print("PREPARA: thread principale: preparazione di un albero al massimo %.1f ms, mesh per fotogramma al massimo %.1f ms" % [
+		float(FellingTreeScript.setup_us_max) / 1000.0, float(FellingTreeScript.main_us_max) / 1000.0])
+	print("PREPARA: qualità %s, %d alberi preparati (%d pronti) in 20 s, il primo dopo %.1f s; fotogramma peggiore %.0f ms, %d/%d fotogrammi oltre 33 ms" % [
+		QUALITY_NAMES[quality], fel.size(), ready, first_ready, worst * 1000.0, slow, frames])
+	# allontanarsi: si liberano
+	var away := spot + Vector3(40.0, 0.0, -40.0)
+	away.y = _ground_y(away.x, away.z)
+	player.place(away, 0.0)
+	holding_axe = false
+	await _wait(2.0)
+	print("PREPARA: dopo essersi allontanati restano %d alberi preparati" % (forest.get("felling") as Dictionary).size())
+	get_tree().quit()
 
 
 func _until_idle(ft: Node) -> void:
