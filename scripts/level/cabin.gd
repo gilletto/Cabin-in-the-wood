@@ -26,7 +26,7 @@ const MODE_NAMES := ["cammino", "banco", "camino", "seduto", "transizione"]
 
 ## Flag della riga di comando che appartengono alla casetta; tutti gli altri
 ## "--qualcosa" sono test del banco e fanno partire subito la modalità banco.
-const OWN_FLAGS := ["--camino", "--casetta", "--senza-camino", "--looks", "--bosco", "--senza-bosco", "--abbatti"]
+const OWN_FLAGS := ["--camino", "--casetta", "--senza-camino", "--looks", "--bosco", "--senza-bosco", "--abbatti", "--ascia"]
 const OWN_PREFIXES := ["--shots=", "--tempo=", "--look=", "--ora=", "--qualita=", "--specie="]
 
 const QUALITY_NAMES := ["Bassa", "Media", "Alta"]
@@ -203,6 +203,8 @@ func _ready() -> void:
 		_bosco_test.call_deferred()
 	elif "--abbatti" in OS.get_cmdline_user_args():
 		_abbatti_test.call_deferred()
+	elif "--ascia" in OS.get_cmdline_user_args():
+		_ascia_test.call_deferred()
 	else:
 		hud.set_fade(1.0)
 		hud.fade_to(0.0, 1.4)
@@ -1586,6 +1588,56 @@ func _abbatti_test() -> void:
 
 
 var TEST_TILT := 0.0
+
+
+# --- Test: godot --path . -- --ascia --shots=<cartella> ---------------------------------
+## Le pose dell'ascia davanti a un albero (lato, inclinazione, carica, colpo).
+func _ascia_test() -> void:
+	hud.set_fade(0.0)
+	player.mouse_sensitivity = 0.0
+	await _wait(5.0)
+	var sc: Variant = forest.get("scatter")
+	var trees: Array = sc.get("trees")
+	var best := -1
+	var bd := 1e9
+	for i in trees.size():
+		var t: Dictionary = trees[i]
+		if t.get("young", false) or str(t["species"]) != "faggio" or not t.has("xf"):
+			continue
+		var d := (t["pos"] as Vector2).distance_to(Vector2(0.0, 3.0))
+		if d > 12.0 and d < bd:
+			bd = d
+			best = i
+	var base: Vector3 = (trees[best]["xf"] as Transform3D).origin
+	var toward := Vector3(-base.x, 0.0, 3.0 - base.z).normalized()
+	var stand := base + toward * 1.25
+	stand.y = _ground_y(stand.x, stand.z)
+	player.place(stand, 0.0)
+	player.look_toward(base + Vector3.UP * 0.75)
+	holding_axe = true
+	await _wait(3.0) # il legno del tronco si prepara
+	var poses := [["a_destra_dritta", 1.0, 0.0], ["b_destra_45", 1.0, 45.0], ["c_sinistra_dritta", -1.0, 0.0], ["d_sinistra_45", -1.0, 45.0]]
+	for ps: Array in poses:
+		axe.side = ps[1]
+		axe.tilt_deg = ps[2]
+		await _wait(0.8)
+		await _shot("ascia_" + ps[0])
+	axe.side = 1.0
+	axe.tilt_deg = 0.0
+	await _wait(0.6)
+	axe.call("_begin_charge")
+	axe.power = 0.85
+	await _wait(0.6)
+	await _shot("ascia_e_carica")
+	axe.call("_release")
+	await _wait(STRIKE_WAIT)
+	await _shot("ascia_f_piantata")
+	await _wait(1.0)
+	await _shot("ascia_g_dopo")
+	get_tree().quit()
+
+
+const STRIKE_WAIT := 0.2
 
 
 func _until_idle(ft: Node) -> void:
