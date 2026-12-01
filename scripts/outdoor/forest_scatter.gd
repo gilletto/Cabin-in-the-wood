@@ -823,6 +823,16 @@ func hide_tree(i: int) -> void:
 		(_far_by_chunk[far[0]] as MultiMeshInstance3D).multimesh.set_instance_transform(far[1], gone)
 
 
+## I dati per istanza (caso, fase del vento) dell'albero i nel suo gruppo.
+func instance_custom(i: int) -> Color:
+	var near: Array = trees[i].get("near", [])
+	if not near.is_empty() and _groups.has(near[0]):
+		var mmi: MultiMeshInstance3D = _groups[near[0]].get("mmi")
+		if mmi != null:
+			return mmi.multimesh.get_instance_custom_data(near[1])
+	return Color(0, 0, 0, 0)
+
+
 ## Rimette l'albero i nel disegno del bosco (se lo si era staccato senza colpirlo).
 func show_tree(i: int) -> void:
 	var t: Dictionary = trees[i]

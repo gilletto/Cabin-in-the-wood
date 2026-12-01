@@ -48,6 +48,8 @@ signal hit_done(info: Dictionary)
 signal creaking(level: float)
 signal fell(report: Dictionary)
 signal landed(strength: float)
+## Il legno SDF è pronto e si vede: il bosco può togliere la sua istanza (scambio invisibile).
+signal shown
 
 var species := "faggio"
 var tree_index := -1
@@ -57,6 +59,7 @@ var crown_radius := 6.0
 var radius_base := 0.25 ## raggio a y = 0.3
 var radius_top := 0.2 ## raggio a y = 1.3
 var lean := Vector2.ZERO ## spostamento del midollo per metro d'altezza
+var center0 := Vector2.ZERO ## dove sta il midollo a y = 0 (sistema dell'albero)
 var terrain: Node3D = null
 
 var state := "preparazione" ## preparazione, in_piedi, scricchiola, cade, a_terra
@@ -65,7 +68,7 @@ var held_frac := 1.0
 var report := {}
 
 var _scale := 1.0
-var _model: MeshInstance3D
+var _model: Node3D
 var _wood_mat: ShaderMaterial
 var _nx := 0
 var _ny := 0
@@ -117,70 +120,95 @@ func setup(tree: Dictionary, mesh: ArrayMesh, meta: Dictionary, terrain_node: No
 				if v != null:
 					c.set_shader_parameter(p["name"], v)
 			c.set_shader_parameter("clip_below", (Y1 - 0.01) / _scale)
-			c.set_shader_parameter("model_scale", _scale)
-			c.set_shader_parameter("cyl_lean", lean)
-			c.set_shader_parameter("cyl_until", 3.0)
-			c.set_shader_parameter("uv_scale", Vector2.ONE)
 			m.surface_set_material(s, c)
 			_wood_mat = _make_wood_material(mat)
 	if _wood_mat == null:
 		_wood_mat = _make_wood_material(null)
-	_model = MeshInstance3D.new()
-	_model.name = "Modello"
-	_model.mesh = m
-	_model.scale = Vector3.ONE * _scale
+	# lo stesso albero del bosco, disegnato allo stesso modo: MultiMesh di una sola
+	# istanza con gli stessi dati (fase del vento, caso) dell'istanza originale
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_custom_data = true
+	mm.mesh = m
+	mm.instance_count = 1
+	mm.set_instance_transform(0, Transform3D(Basis().scaled(Vector3.ONE * _scale), Vector3.ZERO))
+	mm.set_instance_custom_data(0, tree.get("custom", Color(0, 0, 0, 0)))
+	var mmi := MultiMeshInstance3D.new()
+	mmi.name = "Modello"
+	mmi.multimesh = mm
+	_model = mmi
 	add_child(_model)
 	_band = Node3D.new()
 	_band.name = "Fascia"
 	add_child(_band)
-	# finché la griglia non è pronta, un cilindro semplice al posto della fascia
-	var tmp := MeshInstance3D.new()
-	tmp.name = "Provvisorio"
-	var cyl := CylinderMesh.new()
-	cyl.top_radius = _radius_at(Y1)
-	cyl.bottom_radius = _radius_at(Y0)
-	cyl.height = Y1 - Y0
-	cyl.radial_segments = 24
-	tmp.mesh = cyl
-	tmp.position = Vector3(lean.x * (Y0 + Y1) * 0.5, (Y0 + Y1) * 0.5, lean.y * (Y0 + Y1) * 0.5)
-	tmp.material_override = _wood_mat
-	_band.add_child(tmp)
+	# finché il legno non è pronto non si vede niente di questo nodo: resta l'albero del bosco
+	visible = false
 	WorkerThreadPool.add_task(_build_grid)
 
 
-## Raggio e inclinazione del tronco misurati sulla mesh (i vertici della corteccia
-## a due altezze): così la fascia SDF combacia con il modello.
+## Raggio e inclinazione del tronco misurati sulla mesh: gli anelli di vertici
+## del tronco (EZ-Tree ne mette uno ogni ~0,7 m: stessa quota, una decina di
+## vertici attorno all'asse) e un'interpolazione tra anelli. Così la fascia SDF
+## combacia con il modello alla quota Y1.
 func _measure_trunk(mesh: ArrayMesh) -> void:
-	var arr := mesh.surface_get_arrays(0)
-	var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
-	var stats := {}
-	for h: float in [0.55, 1.45]:
-		var hl := h / _scale
-		var c := Vector2.ZERO
-		var n := 0
-		var pts: Array[Vector2] = []
-		for v in verts:
-			if absf(v.y - hl) < 0.06 / _scale and Vector2(v.x, v.z).length() < 1.0:
-				pts.append(Vector2(v.x, v.z) * _scale)
-				c += Vector2(v.x, v.z) * _scale
-				n += 1
-		if n < 6:
+	var verts: PackedVector3Array = mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var groups := {}
+	var top := 4.0 / _scale
+	for v in verts:
+		if v.y < -0.8 or v.y > top or Vector2(v.x, v.z).length() > 0.9:
 			continue
-		c /= n
+		var key := int(round(v.y * 400.0))
+		if not groups.has(key):
+			groups[key] = []
+		groups[key].append(v)
+	var rings: Array = [] # [y metri, centro metri, raggio metri]
+	for key: int in groups:
+		var g: Array = groups[key]
+		if g.size() < 6:
+			continue
+		var c := Vector2.ZERO
+		var y := 0.0
+		for v: Vector3 in g:
+			c += Vector2(v.x, v.z)
+			y += v.y
+		c /= g.size()
+		y /= g.size()
 		var r := 0.0
-		for p in pts:
-			r += p.distance_to(c)
-		stats[h] = [c, r / n]
-	if stats.size() == 2:
-		var a: Array = stats[0.55]
-		var b: Array = stats[1.45]
-		lean = ((b[0] as Vector2) - (a[0] as Vector2)) / 0.9
-		var slope := (float(b[1]) - float(a[1])) / 0.9
-		radius_top = float(a[1]) + slope * (1.3 - 0.55)
-		radius_base = float(a[1]) + slope * (0.3 - 0.55) + 0.01 # un filo di svasatura alla base
-	else:
+		for v: Vector3 in g:
+			r += Vector2(v.x, v.z).distance_to(c)
+		r /= g.size()
+		# solo anelli del tronco: vicino all'asse e abbastanza grossi
+		if c.length() < 0.15 + 0.05 * absf(y) and r > 0.03:
+			rings.append([y * _scale, c * _scale, r * _scale])
+	rings.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	if rings.size() < 2:
 		radius_base = 0.25 * _scale
 		radius_top = 0.2 * _scale
+		return
+	var r03: Array = _ring_at(rings, 0.3)
+	var r15: Array = _ring_at(rings, Y1)
+	# un poligono di ~10 lati: il cerchio SDF un filo più stretto dei vertici
+	var k := 0.975
+	radius_base = float(r03[1]) * k
+	radius_top = radius_base + (float(r15[1]) * k - radius_base) / (Y1 - 0.3)
+	lean = ((r15[0] as Vector2) - (r03[0] as Vector2)) / (Y1 - 0.3)
+	center0 = (r03[0] as Vector2) - lean * 0.3
+
+
+## [centro, raggio] interpolati tra gli anelli a quota y (metri).
+func _ring_at(rings: Array, y: float) -> Array:
+	var lo: Array = rings[0]
+	var hi: Array = rings[rings.size() - 1]
+	for r: Array in rings:
+		if float(r[0]) <= y:
+			lo = r
+		if float(r[0]) >= y:
+			hi = r
+			break
+	var t := 0.0
+	if float(hi[0]) > float(lo[0]):
+		t = clampf((y - float(lo[0])) / (float(hi[0]) - float(lo[0])), 0.0, 1.0)
+	return [(lo[1] as Vector2).lerp(hi[1], t), lerpf(float(lo[2]), float(hi[2]), t)]
 
 
 func _radius_at(y: float) -> float:
@@ -189,7 +217,7 @@ func _radius_at(y: float) -> float:
 
 ## Distanza firmata dal tronco intatto (negativa dentro).
 func _trunk_sdf(p: Vector3) -> float:
-	var c := lean * p.y
+	var c := center0 + lean * p.y
 	return Vector2(p.x - c.x, p.z - c.y).length() - _radius_at(p.y)
 
 
@@ -201,15 +229,21 @@ func _make_wood_material(bark_src: ShaderMaterial) -> ShaderMaterial:
 	m.set_shader_parameter("heart_color", cols[1])
 	m.set_shader_parameter("late_color", cols[2])
 	m.set_shader_parameter("lean", lean)
+	m.set_shader_parameter("center0", center0)
 	m.set_shader_parameter("radius_base", radius_base)
 	m.set_shader_parameter("radius_top", radius_top)
 	m.set_shader_parameter("ring_density", 70.0 if species == "quercia" else 95.0)
 	m.set_shader_parameter("bark_thickness", 0.006 if species == "faggio" or species == "betulla" else 0.014)
+	m.set_shader_parameter("model_scale", _scale)
 	if bark_src != null:
 		for p: String in ["bark_albedo", "bark_normal", "bark_arm"]:
 			m.set_shader_parameter(p, bark_src.get_shader_parameter(p))
 		m.set_shader_parameter("bark_tint", bark_src.get_shader_parameter("tint"))
 		m.set_shader_parameter("bark_desat", bark_src.get_shader_parameter("desaturate"))
+		for pair: Array in [["moss_amount", "moss_amount"], ["moss_color", "moss_color"], ["normal_strength", "normal_strength"]]:
+			var v: Variant = bark_src.get_shader_parameter(pair[0])
+			if v != null:
+				m.set_shader_parameter(pair[1], v)
 	return m
 
 
@@ -217,7 +251,7 @@ func _make_wood_material(bark_src: ShaderMaterial) -> ShaderMaterial:
 
 func _build_grid() -> void:
 	var rmax := maxf(_radius_at(Y0), _radius_at(Y1)) + 0.04
-	var off := lean * ((Y0 + Y1) * 0.5)
+	var off := center0 + lean * ((Y0 + Y1) * 0.5)
 	var half := rmax + lean.length() * (Y1 - Y0) * 0.5 + 0.03
 	_nx = int(ceil(half * 2.0 / VOXEL)) + 1
 	_nz = _nx
@@ -230,7 +264,7 @@ func _build_grid() -> void:
 		var pz := _origin.z + z * VOXEL
 		for y in _ny:
 			var py := _origin.y + y * VOXEL
-			var c := lean * py
+			var c := center0 + lean * py
 			var r := _radius_at(py)
 			for x in _nx:
 				var px := _origin.x + x * VOXEL
@@ -258,9 +292,6 @@ func _mesh_chunks(g: PackedFloat32Array, list: Array[Vector3i]) -> Dictionary:
 
 func _apply_meshes(meshes: Dictionary, first: bool) -> void:
 	if first:
-		var tmp := _band.get_node_or_null("Provvisorio")
-		if tmp != null:
-			tmp.queue_free()
 		state = "in_piedi"
 	for c: Vector3i in meshes:
 		var res: Array = meshes[c]
@@ -282,6 +313,10 @@ func _apply_meshes(meshes: Dictionary, first: bool) -> void:
 			_band.add_child(mi)
 			_chunks[c] = mi
 		mi.mesh = am
+	if first:
+		# tutto pronto: si scambia con l'albero del bosco nello stesso fotogramma
+		visible = true
+		shown.emit()
 
 
 func is_ready() -> bool:
@@ -517,7 +552,7 @@ func _analyze(g: PackedFloat32Array) -> Dictionary:
 	var yc0 := clampi(int((CUT_MIN - 0.08 - _origin.y) / VOXEL), 0, _ny - 1)
 	var yc1 := clampi(int((CUT_MAX + 0.08 - _origin.y) / VOXEL), 0, _ny - 1)
 	var ymid := (CUT_MIN + CUT_MAX) * 0.5
-	var cmid := lean * ymid
+	var cmid := center0 + lean * ymid
 	var rmid := _radius_at(ymid) - 0.006
 	for z in range(0, _nz, stride):
 		for x in range(0, _nx, stride):
@@ -622,7 +657,7 @@ func _start_fall(an: Dictionary) -> void:
 	_fall_dir = (global_transform.basis * dir3).normalized()
 	_fall_axis = Vector3.UP.cross(dir3).normalized()
 	var split_y := float(an["cut_y"])
-	var hinge3 := Vector3(hinge_c.x, split_y, hinge_c.y) + Vector3(lean.x, 0.0, lean.y) * split_y
+	var hinge3 := Vector3(hinge_c.x, split_y, hinge_c.y) + Vector3(center0.x + lean.x * split_y, 0.0, center0.y + lean.y * split_y)
 	WorkerThreadPool.add_task(_split_job.bind(split_y, pts, hinge3))
 	fell.emit(report)
 
@@ -637,7 +672,7 @@ func _notch_report(face: Vector2, radius: float) -> Dictionary:
 	for i in steps:
 		var along := radius - i * VOXEL # dal bordo verso il centro e oltre
 		var ymid := (CUT_MIN + CUT_MAX) * 0.5
-		var c := lean * ymid + face * along
+		var c := center0 + lean * ymid + face * along
 		var ix := int((c.x - _origin.x) / VOXEL)
 		var iz := int((c.y - _origin.z) / VOXEL)
 		if ix < 0 or iz < 0 or ix >= _nx or iz >= _nz:

@@ -1,4 +1,8 @@
 // Corpo comune degli shader della corteccia (tree_bark e tree_bark_clip).
+// Nella parte bassa del tronco (fino a ~3 m) la corteccia usa una proiezione
+// cilindrica attorno all'asse del modello, la stessa della fascia SDF degli alberi
+// da abbattere (felling_wood.gdshader): quando un albero passa dal bosco
+// all'ascia, il tronco non cambia aspetto. Più in alto e sui rami: le UV di EZ-Tree.
 #include "res://shaders/outdoor/wind.gdshaderinc"
 
 uniform sampler2D bark_albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -14,25 +18,21 @@ uniform float moss_amount = 0.6;
 uniform float tree_height = 20.0;
 uniform float bend = 0.35;
 uniform float branch = 0.12;
+uniform float cyl_until = 3.0;   // metri veri: fin qui la proiezione cilindrica
+uniform float cyl_fade = 0.6;
+uniform float cyl_tile = 0.6;    // metri di corteccia per ripetizione (come la fascia SDF)
 // l'albero che si sta abbattendo: sotto questa quota il tronco lo disegna la fascia SDF
 uniform float clip_below = -100.0;
-#ifdef CLIP_BELOW
-// sotto cyl_until (metri del modello) la corteccia usa la stessa proiezione
-// cilindrica della fascia SDF (felling_wood.gdshader): niente giuntura visibile
-uniform float cyl_until = 3.0;
-uniform float cyl_fade = 0.6;
-uniform float model_scale = 1.0;
-uniform vec2 cyl_lean = vec2(0.0);  // spostamento del midollo per metro (metri veri)
-uniform float cyl_tile = 0.6;
-#endif
 
 varying vec3 v_local;
 varying vec3 v_wn;
+varying float v_scale;
 
 void vertex() {
 	float phase = INSTANCE_CUSTOM.y * 6.2831;
 	vec3 origin = (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
 	v_local = VERTEX;
+	v_scale = length(MODEL_MATRIX[1].xyz);
 	// i rami grossi si muovono meno delle foglie: niente tremolio
 	VERTEX += wind_offset(VERTEX, origin, tree_height, phase, bend, branch * 0.6, 0.0);
 	v_wn = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
@@ -45,18 +45,14 @@ void fragment() {
 	}
 #endif
 	vec2 uv = UV * uv_scale;
-#ifdef CLIP_BELOW
-	{
-		vec3 pm = v_local * model_scale;
-		if (pm.y < cyl_until) {
-			vec2 d = pm.xz - cyl_lean * pm.y;
-			float r = length(d);
-			vec2 cuv = vec2(atan(d.y, d.x) * r / cyl_tile, pm.y / cyl_tile);
-			// oltre cyl_until - cyl_fade si torna alle UV del modello (sui rami)
-			uv = mix(cuv, uv, smoothstep(cyl_until - cyl_fade, cyl_until, pm.y));
-		}
+	vec3 pm = v_local * v_scale; // metri veri, sistema dell'albero
+	if (pm.y < cyl_until) {
+		float r = length(pm.xz);
+		vec2 cuv = vec2(atan(pm.z, pm.x) * r / cyl_tile, pm.y / cyl_tile);
+		// sui rami (lontano dall'asse) e oltre cyl_until le UV del modello
+		float k = smoothstep(cyl_until - cyl_fade, cyl_until, pm.y) + smoothstep(0.45, 0.6, r);
+		uv = mix(cuv, uv, clamp(k, 0.0, 1.0));
 	}
-#endif
 	vec3 c = texture(bark_albedo, uv).rgb;
 	float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
 	c = mix(c, vec3(l), desaturate) * tint;

@@ -13,6 +13,7 @@ render_mode diffuse_burley, specular_schlick_ggx;
 
 uniform mat4 wood_to_tree = mat4(1.0);   // dal sistema della mesh a quello dell'albero
 uniform vec2 lean = vec2(0.0);           // spostamento del midollo per metro di altezza (x, z)
+uniform vec2 center0 = vec2(0.0);        // il midollo a y = 0
 uniform float radius_base = 0.25;        // raggio a y = 0.3 m
 uniform float radius_top = 0.2;          // raggio a y = 1.3 m
 uniform float bark_thickness = 0.012;
@@ -32,9 +33,15 @@ uniform vec3 bark_tint : source_color = vec3(1.0);
 uniform float bark_desat = 0.0;
 uniform float use_normal = 1.0;
 uniform float fresh = 1.0;               // legno appena tagliato: più chiaro e un filo lucido
+// come la corteccia del bosco (tree_bark.gdshaderinc), per uno scambio invisibile
+uniform vec3 moss_color : source_color = vec3(0.24, 0.29, 0.12);
+uniform float moss_amount = 0.0;
+uniform float model_scale = 1.0;         // scala del modello EZ-Tree (per le quote del muschio)
+uniform float normal_strength = 1.0;
 
 varying vec3 v_tree;
 varying vec3 v_tn;
+varying vec3 v_wn;
 
 float hash12(vec2 p) {
 	vec3 p3 = fract(vec3(p.xyx) * 0.1031);
@@ -57,7 +64,8 @@ float radius_at(float y) {
 void vertex() {
 	v_tree = (wood_to_tree * vec4(VERTEX, 1.0)).xyz;
 	v_tn = normalize((wood_to_tree * vec4(NORMAL, 0.0)).xyz);
-	vec2 c = lean * v_tree.y;
+	v_wn = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+	vec2 c = center0 + lean * v_tree.y;
 	vec2 rd = normalize(v_tree.xz - c + vec2(1e-5));
 	// tangente lungo il giro del tronco, nel sistema della mesh
 	vec3 t_tree = vec3(-rd.y, 0.0, rd.x);
@@ -68,7 +76,7 @@ void vertex() {
 
 void fragment() {
 	vec3 p = v_tree;
-	vec2 c = lean * p.y;
+	vec2 c = center0 + lean * p.y;
 	vec2 d = p.xz - c;
 	float r = length(d);
 	float R = radius_at(p.y);
@@ -82,12 +90,19 @@ void fragment() {
 	bool outer = depth < bark_thickness * 0.6 && radial > 0.55;
 	if (outer) {
 		// corteccia vista da fuori: la foto, avvolta attorno al tronco
-		vec2 uv = vec2(ang * R / bark_tile, p.y / bark_tile);
+		// stessa proiezione della corteccia del bosco: attorno all'asse del modello
+		float rm = length(p.xz);
+		vec2 uv = vec2(atan(p.z, p.x) * rm / bark_tile, p.y / bark_tile);
 		vec3 b = texture(bark_albedo, uv).rgb;
 		float l = dot(b, vec3(0.2126, 0.7152, 0.0722));
 		col = mix(b, vec3(l), bark_desat) * bark_tint;
+		float ym = p.y / model_scale;
+		float north = smoothstep(0.1, 0.8, -v_wn.z) * smoothstep(6.0, 0.5, ym);
+		float base = smoothstep(0.9, 0.0, ym);
+		float moss = clamp(max(north, base) * moss_amount * smoothstep(0.35, 0.6, texture(bark_albedo, uv * 0.37).g + l * 0.3), 0.0, 1.0);
+		col = mix(col, moss_color * (0.7 + 0.6 * l), moss);
 		vec3 arm = texture(bark_arm, uv).rgb;
-		rough = arm.g;
+		rough = mix(arm.g, 0.95, moss);
 		AO = arm.r;
 		nmap = texture(bark_normal, uv).rgb;
 	} else if (depth < bark_thickness) {
@@ -117,5 +132,6 @@ void fragment() {
 	ROUGHNESS = rough;
 	if (use_normal > 0.5 && outer) {
 		NORMAL_MAP = nmap;
+		NORMAL_MAP_DEPTH = normal_strength;
 	}
 }

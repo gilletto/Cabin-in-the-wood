@@ -1475,10 +1475,22 @@ func _abbatti_test() -> void:
 		print("ABBATTI: nessun albero adatto")
 		get_tree().quit()
 		return
+	# foto dell'albero ancora "del bosco", poi la stessa dopo lo scambio
+	var t_pre: Dictionary = trees[best]
+	var b_pre: Vector3 = (t_pre["xf"] as Transform3D).origin
+	var tw := Vector3(-b_pre.x, 0.0, 3.0 - b_pre.z).normalized()
+	var st_pre := b_pre + tw * 1.25
+	st_pre.y = _ground_y(st_pre.x, st_pre.z)
+	player.place(st_pre, 0.0)
+	player.look_toward(b_pre + Vector3.UP * 1.3)
+	await _wait(1.0)
+	await _shot("abbatti_00_bosco")
 	var ft: Node3D = forest.call("activate_tree", best)
 	var t0 := Time.get_ticks_msec()
-	while not ft.call("is_ready"):
+	while not ft.call("is_ready") or not ft.visible:
 		await get_tree().process_frame
+	await _wait(0.3)
+	await _shot("abbatti_00_scambiato")
 	print("ABBATTI: albero %d (%s) a %.1f m, griglia pronta in %d ms, raggio %.2f-%.2f m, pendenza %s" % [best,
 		ft.get("species"), bd, Time.get_ticks_msec() - t0, ft.get("radius_base"), ft.get("radius_top"), ft.get("lean")])
 	holding_axe = true

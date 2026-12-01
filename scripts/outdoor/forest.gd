@@ -85,21 +85,24 @@ func activate_tree(i: int) -> FellingTree:
 	if felling.has(i):
 		_last_aimed = i
 		return felling[i]
-	if _last_aimed >= 0 and _last_aimed != i and felling.has(_last_aimed):
-		var old: FellingTree = felling[_last_aimed]
-		if old.hits == 0 and old.is_ready():
-			scatter.show_tree(_last_aimed)
+	# gli alberi guardati ma mai colpiti tornano al bosco (non restano in memoria)
+	for j: int in felling.keys():
+		var old: FellingTree = felling[j]
+		if j != i and old.hits == 0 and old.is_ready():
+			scatter.show_tree(j)
 			old.queue_free()
-			felling.erase(_last_aimed)
+			felling.erase(j)
 	var t: Dictionary = scatter.trees[i]
 	if t.get("young", false):
 		return null # i giovani alberi: per ora no (troppo sottili per la tacca)
 	t["index"] = i
+	t["custom"] = scatter.instance_custom(i)
 	var ft := FellingTree.new()
 	ft.name = "Abbattimento_%d" % i
 	add_child(ft)
 	ft.setup(t, scatter.tree_mesh(t["file"]), scatter.tree_meta(t["file"]), terrain)
-	scatter.hide_tree(i)
+	# l'istanza del bosco sparisce solo quando il legno è pronto e si vede
+	ft.shown.connect(func() -> void: scatter.hide_tree(i))
 	ft.fell.connect(func(_r: Dictionary) -> void: scatter.set_trunk_collision(i, false))
 	felling[i] = ft
 	_last_aimed = i
