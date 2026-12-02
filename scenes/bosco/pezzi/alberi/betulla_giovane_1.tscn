@@ -1,0 +1,10 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/outdoor/pezzo_bosco.gd" id="1_vikyg"]
+[ext_resource type="PackedScene" path="res://assets/nature/alberi/betulla/betulla_giovane_1.glb" id="2_cac4h"]
+
+[node name="betulla_giovane_1" type="Node3D" unique_id=2037565701]
+script = ExtResource("1_vikyg")
+modello = "betulla/betulla_giovane_1.glb"
+
+[node name="Modello" type="Node3D" parent="." unique_id=2056962552 instance=ExtResource("2_cac4h")]

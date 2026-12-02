@@ -1,0 +1,16 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/outdoor/pezzo_bosco.gd" id="1_g0wuh"]
+[ext_resource type="ArrayMesh" path="res://scenes/bosco/pezzi/mesh/moss_01_11.res" id="2_m0r8o"]
+
+[node name="moss_01_11" type="Node3D" unique_id=921228513]
+script = ExtResource("1_g0wuh")
+tipo = 2
+modello = "moss_01"
+indice = 11
+autunno = 0.2
+distanza = 22.0
+
+[node name="Modello" type="MeshInstance3D" parent="." unique_id=1923390872]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0030561239, 0.00040452305, -0.00017857738)
+mesh = ExtResource("2_m0r8o")

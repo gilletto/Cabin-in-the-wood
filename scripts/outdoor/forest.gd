@@ -3,15 +3,27 @@ extends Node3D
 ## tools/bosco/genera_bosco.gd): il terreno Terrain3D è già nella scena; qui si
 ## aggiungono a ogni avvio alberi, rocce, piante e il torrente (forest_scatter.gd,
 ## sempre uguali: semi fissi), e si seguono qualità (F4), stile (F6) e ora (F7).
+## Quadro a quattro mani: sotto "AMano" ci sono i pezzi messi nell'editor
+## (scenes/bosco/pezzi/: alberi, sassi, piante, zone libere; il bordo fitto è
+## lì, da tools/bosco/genera_bordo.gd). All'avvio diventano parte del bosco e lo
+## spargimento automatico non ci mette niente sopra.
+## Avviata da sola (F6 nell'editor) la scena si fa da sé cielo, Sole e giocatore.
 
 const Scatter := preload("res://scripts/outdoor/forest_scatter.gd")
 const FIELDS := "res://scenes/bosco/campi.res"
+const OutdoorLight := preload("res://scripts/outdoor/outdoor_light.gd")
+const PlayerScript := preload("res://scripts/level/player.gd")
+const LoadingScreen := preload("res://scripts/ui/loading_screen.gd")
+## A quanti metri dal bordo del terreno si avvisa (i muri invisibili sono a 10).
+const EDGE_WARN := 11.4
 
 ## Caricamento: alberi vicini alla casetta preparati per l'ascia (fatti, totale).
 signal loading_progress(done: int, total: int)
 signal loaded
 ## Avanzamento complessivo del caricamento (0..1) e la fase in corso.
 signal loading_step(fraction: float, phase: String)
+## Il giocatore è arrivato al confine (bosco troppo fitto per andare avanti).
+signal edge_reached
 
 var quality := 1
 var loading_done := false
@@ -29,12 +41,24 @@ func _ready() -> void:
 	if fields == null:
 		push_warning("Bosco: manca " + FIELDS + " (rilancia tools/bosco/genera_bosco.gd)")
 		return
-	var q: Variant = get_parent().get("quality") if get_parent() != null else null
+	_solo = get_parent() == get_tree().root
+	var q: Variant = get_parent().get("quality") if get_parent() != null and not _solo else null
 	quality = int(q) if q != null else 1
+	if _solo:
+		_setup_solo()
 	# un fotogramma prima di cominciare: la schermata di caricamento fa in tempo ad apparire
 	await get_tree().process_frame
 	scatter = Scatter.new()
 	scatter.begin(self, terrain, fields, quality)
+	# i pezzi messi a mano: entrano nel bosco, poi i nodi dell'editor se ne vanno
+	var hand_root := get_node_or_null("AMano")
+	if hand_root != null:
+		var hand: Array = []
+		for n in hand_root.find_children("*", "Node3D", true, false):
+			if n.has_method("footprint") or n.has_method("radius"):
+				hand.append(n)
+		scatter.add_hand(hand)
+		hand_root.queue_free()
 	var st: Array = scatter.steps(self)
 	for k in st.size():
 		loading_step.emit(0.45 * k / st.size(), str(st[k][0]))
@@ -47,6 +71,9 @@ func _ready() -> void:
 	loading_step.emit(0.45, "Si fotografano gli alberi lontani")
 	await scatter.bake_far(self, func(done: int, total: int) -> void:
 		loading_step.emit(0.45 + 0.2 * done / maxf(total, 1.0), "Si fotografano gli alberi lontani"))
+	loading_step.emit(0.65, "Il bosco continua oltre la collina")
+	await get_tree().process_frame
+	scatter.build_backdrop(self)
 	scatter.set_look(look)
 	# le copie dei modelli per l'ascia (lettura dalla scheda video, duplicazione):
 	# ora, all'avvio, un modello per fotogramma; in gioco resta solo il lavoro leggero
@@ -83,10 +110,135 @@ func _process(delta: float) -> void:
 		var snd := scatter.stream_sound
 		snd.global_position = target if snd.global_position.distance_to(target) > 8.0 \
 			else snd.global_position.lerp(target, 0.5)
+	# il confine: un avviso solo quando ci si arriva (si riarma allontanandosi)
+	if cam != null and loading_done:
+		var e := Scatter.edge_d(cam.global_position.x, cam.global_position.z)
+		if _edge_armed and e < EDGE_WARN:
+			_edge_armed = false
+			edge_reached.emit()
+			if _solo:
+				_solo_toast("Il bosco qui è troppo fitto: non si può andare oltre.")
+		elif e > EDGE_WARN + 3.0:
+			_edge_armed = true
 
 
 var _cam: Camera3D = null
 var _sound_timer := 0.0
+var _edge_armed := true
+
+
+# --- Scena avviata da sola ----------------------------------------------------------------
+# Senza la casetta: cielo, Sole e ore (outdoor_light.gd), il giocatore sul
+# sentiero, la schermata di caricamento. Tasti: clic = cattura il mouse, Esc =
+# libera, F7 = ora del giorno. Qualità con -- --qualita=0/1/2 (Bassa di serie).
+
+var _solo := false
+var _solo_light: OutdoorLight
+var _solo_player: CharacterBody3D
+var _solo_msg: Label
+
+
+func _setup_solo() -> void:
+	quality = 0
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--qualita="):
+			quality = clampi(a.trim_prefix("--qualita=").to_int(), 0, 2)
+	var env := Environment.new()
+	env.background_mode = Environment.BG_SKY
+	env.tonemap_mode = Environment.TONE_MAPPER_AGX
+	env.tonemap_exposure = 1.05
+	env.ssao_enabled = quality >= 1
+	env.glow_enabled = true
+	env.glow_intensity = 0.5
+	env.glow_hdr_threshold = 1.5
+	env.adjustment_enabled = true
+	env.adjustment_saturation = 1.06
+	env.adjustment_contrast = 1.03
+	var we := WorldEnvironment.new()
+	we.environment = env
+	add_child(we)
+	_solo_light = OutdoorLight.new()
+	_solo_light.setup(self, [env] as Array[Environment], [])
+	_solo_light.apply_quality(quality)
+	_solo_light.apply_time(time_index)
+	# il giocatore (come in cabin.tscn)
+	var p := CharacterBody3D.new()
+	p.name = "Giocatore"
+	var cs := CollisionShape3D.new()
+	var cap := CapsuleShape3D.new()
+	cap.radius = 0.28
+	cap.height = 1.75
+	cs.shape = cap
+	cs.position.y = 0.875
+	p.add_child(cs)
+	var eyes := Camera3D.new()
+	eyes.name = "Eyes"
+	eyes.position.y = 1.65
+	eyes.fov = 72.0
+	eyes.near = 0.04
+	p.add_child(eyes)
+	p.set_script(PlayerScript)
+	p.position = Vector3(2.5, 40.0, 12.0)
+	add_child(p)
+	p.set("active", false)
+	eyes.make_current()
+	_solo_player = p
+	# schermata di caricamento e messaggi
+	var screen: CanvasLayer = LoadingScreen.new()
+	add_child(screen)
+	loading_step.connect(func(f: float, phase: String) -> void: screen.call("set_progress", f, phase))
+	loaded.connect(func() -> void:
+		screen.call("finish")
+		var y := scatter.height_at(2.5, 12.0) + 0.05
+		p.call("place", Vector3(2.5, y, 12.0), PI)
+		p.set("active", true)
+		_solo_test_shot())
+	var layer := CanvasLayer.new()
+	add_child(layer)
+	_solo_msg = Label.new()
+	_solo_msg.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	_solo_msg.position.y -= 120.0
+	_solo_msg.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_solo_msg.add_theme_font_size_override("font_size", 22)
+	_solo_msg.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
+	_solo_msg.add_theme_constant_override("outline_size", 6)
+	_solo_msg.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_solo_msg.modulate.a = 0.0
+	layer.add_child(_solo_msg)
+
+
+## Prova: -- --shots=<cartella> fa una foto dopo il caricamento ed esce.
+func _solo_test_shot() -> void:
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--shots="):
+			await get_tree().create_timer(2.0).timeout
+			var path := a.trim_prefix("--shots=").path_join("bosco_da_solo.png")
+			get_viewport().get_texture().get_image().save_png(path)
+			print("BOSCO DA SOLO: %s, %s" % [path, scatter.stats])
+			get_tree().quit()
+
+
+func _solo_toast(text: String) -> void:
+	_solo_msg.text = text
+	var tw := create_tween()
+	tw.tween_property(_solo_msg, "modulate:a", 1.0, 0.25)
+	tw.tween_interval(2.6)
+	tw.tween_property(_solo_msg, "modulate:a", 0.0, 0.6)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not _solo:
+		return
+	if event is InputEventMouseButton and (event as InputEventMouseButton).pressed:
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	elif event is InputEventKey and (event as InputEventKey).pressed and not (event as InputEventKey).echo:
+		match (event as InputEventKey).keycode:
+			KEY_ESCAPE:
+				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+			KEY_F7:
+				_solo_light.apply_time(_solo_light.time_index + 1)
+				set_time(_solo_light.time_index)
+				_solo_toast(_solo_light.time_name())
 
 
 func set_quality(q: int) -> void:

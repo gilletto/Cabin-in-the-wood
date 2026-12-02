@@ -1,0 +1,15 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/outdoor/pezzo_bosco.gd" id="1_suetl"]
+[ext_resource type="ArrayMesh" path="res://scenes/bosco/pezzi/mesh/shrub_sorrel_01_0.res" id="2_236al"]
+
+[node name="shrub_sorrel_01_0" type="Node3D" unique_id=1444641104]
+script = ExtResource("1_suetl")
+tipo = 2
+modello = "shrub_sorrel_01"
+autunno = 0.55
+distanza = 60.0
+
+[node name="Modello" type="MeshInstance3D" parent="." unique_id=1431502626]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.0058898563, 0.0013154561, -0.0030358)
+mesh = ExtResource("2_236al")

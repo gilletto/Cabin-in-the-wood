@@ -1,0 +1,16 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/outdoor/pezzo_bosco.gd" id="1_yrgsj"]
+[ext_resource type="ArrayMesh" path="res://scenes/bosco/pezzi/mesh/rock_moss_set_02_2.res" id="2_k5odl"]
+
+[node name="rock_moss_set_02_2" type="Node3D" unique_id=85653085]
+script = ExtResource("1_yrgsj")
+tipo = 1
+modello = "rock_moss_set_02"
+indice = 2
+affonda = 0.22080309391021727
+autunno = 0.0
+
+[node name="Modello" type="MeshInstance3D" parent="." unique_id=2069227980]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.031750917, 0.032221224, 0.0045945644)
+mesh = ExtResource("2_k5odl")

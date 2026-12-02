@@ -319,6 +319,10 @@ func _spawn_forest() -> void:
 	if outdoor != null:
 		forest.set("time_index", outdoor.time_index)
 	add_child(forest)
+	if forest.has_signal("edge_reached"):
+		forest.connect("edge_reached", func() -> void:
+			if mode == Mode.WALK:
+				hud.toast("Il bosco qui è troppo fitto: non si può andare oltre.", 2.8))
 
 
 ## F7: ora del giorno. Gli stili grafici ricordano la nuova base di luci e ambienti.
@@ -1447,6 +1451,10 @@ func _bosco_test() -> void:
 		["11_dall_alto", Vector3(30.0, 28.0, 45.0), Vector3(0.0, 0.0, 5.0)],
 		["12_acqua_da_vicino", Vector3(17.5, 1.3, 35.0), Vector3(20.0, -0.6, 37.8)],
 		["13_torrente_a_valle", Vector3(26.0, 1.6, 38.5), Vector3(40.0, -0.3, 53.0)],
+		["14_sentiero_al_confine", Vector3(37.0, 1.7, 104.0), Vector3(43.0, 0.8, 125.0)],
+		["15_confine_verso_fuori", Vector3(-20.0, 1.7, -104.0), Vector3(-24.0, 3.0, -160.0)],
+		["16_confine_dall_alto", Vector3(60.0, 30.0, 70.0), Vector3(128.0, 0.0, 128.0)],
+		["17_oltre_il_bordo", Vector3(100.0, 45.0, 40.0), Vector3(175.0, 0.0, 40.0)],
 	]
 	# --viste=07,12: solo le inquadrature che cominciano così
 	for a in OS.get_cmdline_user_args():

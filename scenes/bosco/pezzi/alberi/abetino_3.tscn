@@ -1,0 +1,12 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/outdoor/pezzo_bosco.gd" id="1_vog5s"]
+[ext_resource type="PackedScene" path="res://assets/nature/alberi/abete/abete_3.glb" id="2_onnba"]
+
+[node name="abetino_3" type="Node3D" unique_id=1990846358]
+script = ExtResource("1_vog5s")
+modello = "abete/abete_3.glb"
+scala = 0.25
+
+[node name="Modello" type="Node3D" parent="." unique_id=11033526 instance=ExtResource("2_onnba")]
+transform = Transform3D(0.25, 0, 0, 0, 0.25, 0, 0, 0, 0.25, 0, 0, 0)

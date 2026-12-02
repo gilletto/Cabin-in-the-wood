@@ -1,0 +1,10 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/outdoor/pezzo_bosco.gd" id="1_nqsgc"]
+[ext_resource type="PackedScene" path="res://assets/nature/alberi/faggio/faggio_3.glb" id="2_ef7mk"]
+
+[node name="faggio_3" type="Node3D" unique_id=564801959]
+script = ExtResource("1_nqsgc")
+modello = "faggio/faggio_3.glb"
+
+[node name="Modello" type="Node3D" parent="." unique_id=687765542 instance=ExtResource("2_ef7mk")]

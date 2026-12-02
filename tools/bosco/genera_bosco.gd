@@ -260,12 +260,37 @@ func _run() -> void:
 	t2.material = load(OUT + "terreno_materiale.tres")
 	scene_root.add_child(t2)
 	t2.owner = scene_root
+	_keep_hand(scene_root)
 	var ps := PackedScene.new()
 	var err := ps.pack(scene_root)
 	if err == OK:
 		err = ResourceSaver.save(ps, "res://scenes/bosco.tscn")
 	print("BOSCO: scena salvata (%s) in %d ms" % [error_string(err), Time.get_ticks_msec() - t0])
 	quit(0 if err == OK else 1)
+
+
+## I pezzi messi a mano (nodo "AMano" della scena di prima) passano nella scena
+## nuova: rigenerare il terreno non cancella il lavoro fatto nell'editor.
+func _keep_hand(scene_root: Node3D) -> void:
+	var path := "res://scenes/bosco.tscn"
+	if not ResourceLoader.exists(path):
+		return
+	var old_ps := ResourceLoader.load(path, "", ResourceLoader.CACHE_MODE_IGNORE) as PackedScene
+	if old_ps == null:
+		return
+	var old := old_ps.instantiate(PackedScene.GEN_EDIT_STATE_INSTANCE)
+	var hand := old.get_node_or_null("AMano")
+	if hand != null:
+		var owned: Array[Node] = [hand]
+		for n in hand.find_children("*", "", true, false):
+			if n.owner == old:
+				owned.append(n)
+		old.remove_child(hand)
+		scene_root.add_child(hand)
+		for n in owned:
+			n.owner = scene_root
+		print("BOSCO: tenuti i pezzi a mano (%d nodi)" % owned.size())
+	old.free()
 
 
 func _setup_material(terrain: Terrain3D) -> void:

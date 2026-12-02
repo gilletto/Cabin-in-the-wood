@@ -1,0 +1,16 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/outdoor/pezzo_bosco.gd" id="1_fges1"]
+[ext_resource type="ArrayMesh" path="res://scenes/bosco/pezzi/mesh/fern_02_2.res" id="2_ioiy8"]
+
+[node name="fern_02_2" type="Node3D" unique_id=1126005714]
+script = ExtResource("1_fges1")
+tipo = 2
+modello = "fern_02"
+indice = 2
+autunno = 0.65
+distanza = 48.0
+
+[node name="Modello" type="MeshInstance3D" parent="." unique_id=1304756089]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.021686822, 0.028773518, 0.00455752)
+mesh = ExtResource("2_ioiy8")

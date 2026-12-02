@@ -1,0 +1,15 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/outdoor/pezzo_bosco.gd" id="1_j14gb"]
+[ext_resource type="ArrayMesh" path="res://scenes/bosco/pezzi/mesh/weed_plant_02_0.res" id="2_4urjo"]
+
+[node name="weed_plant_02_0" type="Node3D" unique_id=2042765335]
+script = ExtResource("1_j14gb")
+tipo = 2
+modello = "weed_plant_02"
+autunno = 0.6
+distanza = 28.0
+
+[node name="Modello" type="MeshInstance3D" parent="." unique_id=1106634127]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.024088494, 0.008562882, -0.0343384)
+mesh = ExtResource("2_4urjo")

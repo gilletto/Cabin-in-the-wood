@@ -108,6 +108,13 @@ func begin(parent: Node3D, t3d: Node3D, fields: Image, q: int) -> void:
 	_load_tree_meta()
 
 
+## Il caso di ogni tentativo dipende solo da (passo, tentativo), non da cosa è
+## successo prima: spostare un pezzo a mano cambia il bosco solo lì attorno, non
+## rimescola tutto il resto.
+func _reseed(step: int, i: int) -> void:
+	rng.seed = hash(Vector3i(Layout.SEED + step, i, step * 7919))
+
+
 func near_trees() -> float:
 	return NEAR_TREES[clampi(quality, 0, 2)]
 
@@ -171,6 +178,114 @@ func stream_d(x: float, z: float) -> float:
 	return field(x, z, 1)
 
 
+## Metri dal bordo del terreno (0 sul bordo, negativo fuori).
+static func edge_d(x: float, z: float) -> float:
+	return Layout.HALF - maxf(absf(x), absf(z))
+
+
+# --- Pezzi messi a mano nell'editor (pezzo_bosco.gd, zona_libera.gd) --------------------
+# Diventano come quelli sparsi da soli; lo spargimento chiede hand_free() prima di
+# mettere qualunque cosa, così niente finisce dentro un pezzo messo a mano.
+
+const HAND_CELL := 4.0
+var _hand_grid := {} ## cella -> [Vector3(x, z, raggio)] (pezzi piccoli)
+var _hand_big: Array[Vector3] = [] ## zone libere e pezzi grandi (pochi: si guardano tutti)
+
+
+## Il cerchio (x, z, r) non tocca niente di quello messo a mano?
+func hand_free(x: float, z: float, r := 0.0) -> bool:
+	for e in _hand_big:
+		var need := e.z + r
+		if (e.x - x) * (e.x - x) + (e.y - z) * (e.y - z) < need * need:
+			return false
+	if _hand_grid.is_empty():
+		return true
+	var span := int(ceil((r + HAND_CELL) / HAND_CELL))
+	var cx := int(floor(x / HAND_CELL))
+	var cz := int(floor(z / HAND_CELL))
+	for gz in range(cz - span, cz + span + 1):
+		for gx in range(cx - span, cx + span + 1):
+			for e: Vector3 in _hand_grid.get(Vector2i(gx, gz), []):
+				var need := e.z + r
+				if (e.x - x) * (e.x - x) + (e.y - z) * (e.y - z) < need * need:
+					return false
+	return true
+
+
+func _hand_insert(x: float, z: float, r: float) -> void:
+	if r > HAND_CELL:
+		_hand_big.append(Vector3(x, z, r))
+		return
+	var k := Vector2i(int(floor(x / HAND_CELL)), int(floor(z / HAND_CELL)))
+	if not _hand_grid.has(k):
+		_hand_grid[k] = []
+	_hand_grid[k].append(Vector3(x, z, r))
+
+
+## I pezzi messi a mano (nodi con pezzo_bosco.gd o zona_libera.gd): da chiamare
+## dopo begin() e prima dei passi di steps(). Gli alberi entrano nella lista degli
+## alberi (vicini, foto lontane, ascia), sassi e piante nei gruppi disegnati.
+func add_hand(nodes: Array) -> void:
+	var n_trees := 0
+	var n_other := 0
+	var n_zones := 0
+	for node: Node3D in nodes:
+		_reseed(10, int(node.global_position.x * 100.0) * 73856093 ^ int(node.global_position.z * 100.0))
+		if node.has_method("radius"): # zona libera
+			_hand_big.append(Vector3(node.global_position.x, node.global_position.z, float(node.call("radius"))))
+			n_zones += 1
+			continue
+		var xf := node.global_transform
+		var tipo := int(node.get("tipo"))
+		var k := float(node.get("scala"))
+		var sink := float(node.get("affonda"))
+		if bool(node.get("segue_terreno")):
+			xf.origin.y = height_at(xf.origin.x, xf.origin.z) - sink - (0.05 if tipo == 0 else 0.0)
+		else:
+			xf.origin.y -= sink
+		if tipo == 0:
+			var file := str(node.get("modello"))
+			if _tree_mesh(file) == null:
+				push_warning("Bosco: albero a mano senza modello: %s (%s)" % [file, node.name])
+				continue
+			var meta: Dictionary = _tree_meta.get(file, {})
+			# scala uniforme (la più grande), rotazione com'è
+			var sc := xf.basis.get_scale()
+			var s := maxf(sc.x, maxf(sc.y, sc.z)) * k
+			var young := bool(meta.get("giovane", false)) or s < 0.45
+			var sp := file.get_slice("/", 0)
+			var r_trunk := float(meta.get("trunk_base_radius_m", 0.08 if young else 0.25)) * s
+			var spacing := 3.2 if young else float((SPECIES.get(sp, {}) as Dictionary).get("spacing", 6.0))
+			trees.append({"pos": Vector2(xf.origin.x, xf.origin.z), "species": sp, "file": file, "scale": s,
+				"spacing": spacing * 0.85, "r_trunk": r_trunk, "young": young, "hand": true,
+				"xf": Transform3D(xf.basis.orthonormalized().scaled(Vector3.ONE * s), xf.origin)})
+			_hand_insert(xf.origin.x, xf.origin.z, r_trunk + 0.15)
+			n_trees += 1
+			continue
+		var meshes := _model_meshes(str(node.get("modello")))
+		var idx := int(node.get("indice"))
+		if idx < 0 or idx >= meshes.size():
+			push_warning("Bosco: pezzo a mano senza modello: %s (%s)" % [node.get("modello"), node.name])
+			continue
+		var mesh: Mesh = meshes[idx]
+		var child := node.get_node_or_null("Modello") as Node3D
+		var local := child.transform if child != null else Transform3D()
+		var full := xf * Transform3D(Basis().scaled(Vector3.ONE * k), Vector3.ZERO) * local
+		var size := mesh.get_aabb().size.length() * full.basis.get_scale().x
+		var vis := float(node.get("distanza"))
+		if vis <= 0.0:
+			vis = clampf(25.0 + 60.0 * size, 25.0, 150.0)
+		if tipo == 1: # solido: sasso, ceppo, tronco
+			_add_instance(mesh, full, vis, size > 0.6)
+			if size > 0.5:
+				_add_body(mesh, full)
+		else:
+			_add_instance(mesh, full, vis, vis >= 45.0, float(node.get("autunno")))
+		_hand_insert(xf.origin.x, xf.origin.z, float(node.call("footprint")))
+		n_other += 1
+	stats["a_mano"] = "%d alberi, %d altri, %d zone libere" % [n_trees, n_other, n_zones]
+
+
 # --- Alberi ------------------------------------------------------------------------
 
 func _load_tree_meta() -> void:
@@ -205,9 +320,12 @@ func _pick_species(x: float, z: float, h: float) -> String:
 	return "faggio"
 
 
-## Si può mettere un albero qui? (fuori da radura, sentiero, alveo, casetta)
+## Si può mettere un albero qui? (fuori da radura, sentiero, alveo, casetta e
+## lontano dai pezzi messi a mano)
 func _tree_ok(x: float, z: float, margin: float) -> bool:
 	if Layout.cabin_dist(x, z) < 7.0 + margin:
+		return false
+	if not hand_free(x, z, 1.2 + margin):
 		return false
 	if layout.clearing(x, z) > 0.3:
 		return false
@@ -223,7 +341,12 @@ func _place_trees() -> void:
 	var grid := {}
 	var cell := 4.0
 	var tries := 26000
+	# gli alberi messi a mano ci sono già: le chiome degli altri gli stanno lontane
+	for t: Dictionary in trees:
+		var hp: Vector2 = t["pos"]
+		_insert(grid, cell, hp.x, hp.y, float(t["spacing"]))
 	for i in tries:
+		_reseed(1, i)
 		var x := rng.randf_range(-Layout.HALF + 1.0, Layout.HALF - 1.0)
 		var z := rng.randf_range(-Layout.HALF + 1.0, Layout.HALF - 1.0)
 		if not _tree_ok(x, z, 0.0):
@@ -254,14 +377,17 @@ func _place_young() -> void:
 		_insert(grid, cell, p.x, p.y, float(t["spacing"]) * 0.55)
 	var n := 0
 	for i in 9000:
+		_reseed(2, i)
 		var x := rng.randf_range(-Layout.HALF + 1.0, Layout.HALF - 1.0)
 		var z := rng.randf_range(-Layout.HALF + 1.0, Layout.HALF - 1.0)
 		var c := layout.clearing(x, z)
-		# sui margini della radura ne crescono di più
-		var edge := c > 0.05 and c < 0.45
+		# sui margini della radura e nella fascia del confine ne crescono di più
+		var edge := (c > 0.05 and c < 0.45) or edge_d(x, z) < 22.0
 		if not edge and rng.randf() > 0.35:
 			continue
 		if Layout.cabin_dist(x, z) < 6.0 or path_d(x, z) < 1.8 or stream_d(x, z) < 1.6 or c > 0.5:
+			continue
+		if not hand_free(x, z, 0.6):
 			continue
 		var sp := _pick_species(x, z, field(x, z, 3))
 		if sp == "abete":
@@ -338,6 +464,7 @@ func _place_rocks() -> void:
 	var centres: Array[Vector2] = []
 	var n := 0
 	for i in 5000:
+		_reseed(3, i)
 		var x := rng.randf_range(-Layout.HALF + 3.0, Layout.HALF - 3.0)
 		var z := rng.randf_range(-Layout.HALF + 3.0, Layout.HALF - 3.0)
 		var nrm := normal_at(x, z)
@@ -377,6 +504,7 @@ func _place_rocks() -> void:
 	var st := layout.stream
 	var i2 := 0
 	while i2 < st.size():
+		_reseed(4, i2)
 		var p := st[i2]
 		var tangent := (st[mini(i2 + 1, st.size() - 1)] - st[maxi(i2 - 1, 0)]).normalized()
 		var side := Vector2(-tangent.y, tangent.x) * (1.0 if rng.randf() < 0.5 else -1.0)
@@ -391,6 +519,8 @@ func _place_rocks() -> void:
 
 func _add_rock(mesh: Mesh, x: float, z: float, s: float, sink: float) -> void:
 	var aabb := mesh.get_aabb()
+	if not hand_free(x, z, maxf(aabb.size.x, aabb.size.z) * s * 0.5):
+		return
 	var nrm := normal_at(x, z)
 	var b := Basis(Vector3.UP, rng.randf() * TAU)
 	# un po' adagiata sul pendio, un po' storta
@@ -425,6 +555,7 @@ func _place_ford() -> void:
 	var tangent := (st[mini(bi + 2, st.size() - 1)] - st[maxi(bi - 2, 0)]).normalized()
 	var across := Vector2(-tangent.y, tangent.x)
 	var bed := layout.stream_bed()[bi]
+	_reseed(5, 0)
 	for k in 7:
 		var t := (k - 3) * 0.62
 		var p := best + across * t + tangent * rng.randf_range(-0.15, 0.15)
@@ -453,6 +584,7 @@ func _place_plants() -> void:
 	var counts := {"felci": 0, "cespugli": 0, "erba": 0, "erbacce": 0, "muschio": 0, "rami": 0}
 	var budget: float = [0.45, 0.75, 1.0][quality]
 	for i in int(110000 * budget):
+		_reseed(6, i)
 		var x := rng.randf_range(-Layout.HALF + 1.0, Layout.HALF - 1.0)
 		var z := rng.randf_range(-Layout.HALF + 1.0, Layout.HALF - 1.0)
 		var cd := Layout.cabin_dist(x, z)
@@ -496,6 +628,8 @@ func _place_plants() -> void:
 
 
 func _add_plant(mesh: Mesh, x: float, z: float, s: float, vis: float, autumn: float, shadow := true) -> void:
+	if not hand_free(x, z, 0.25):
+		return
 	var aabb := mesh.get_aabb()
 	var nrm := normal_at(x, z)
 	var b := Basis(Quaternion(Vector3.UP, nrm.lerp(Vector3.UP, 0.5).normalized())) * Basis(Vector3.UP, rng.randf() * TAU)
@@ -513,6 +647,7 @@ func _place_deadwood() -> void:
 	# ceppi di alberi tagliati attorno alla casetta (qui lavora un falegname)
 	if not stump.is_empty():
 		for i in 400:
+			_reseed(7, i)
 			if n >= 9:
 				break
 			var a := rng.randf() * TAU
@@ -527,6 +662,7 @@ func _place_deadwood() -> void:
 	if not log.is_empty():
 		var placed := 0
 		for i in 400:
+			_reseed(8, i)
 			if placed >= 3:
 				break
 			var x := rng.randf_range(-100.0, 100.0)
@@ -679,16 +815,22 @@ func _add_instance(mesh: Mesh, xf: Transform3D, vis: float, shadow: bool, autumn
 func _build_groups() -> void:
 	# alberi: dopo tutto il resto, così i gruppi delle piante esistono già
 	for ti in trees.size():
+		var tp: Vector2 = trees[ti]["pos"]
+		_reseed(9, int(tp.x * 100.0) * 73856093 ^ int(tp.y * 100.0))
 		var t: Dictionary = trees[ti]
 		var mesh := _tree_mesh(t["file"])
 		if mesh == null:
 			continue
 		var p: Vector2 = t["pos"]
 		var s: float = t["scale"]
-		var y := height_at(p.x, p.y) - 0.05
-		var b := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * s)
-		var xf := Transform3D(b, Vector3(p.x, y, p.y))
-		t["xf"] = xf
+		var xf: Transform3D
+		if t.has("xf"): # messo a mano: com'è nell'editor
+			xf = t["xf"]
+		else:
+			var b := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * s)
+			xf = Transform3D(b, Vector3(p.x, height_at(p.x, p.y) - 0.05, p.y))
+			t["xf"] = xf
+		var y := xf.origin.y
 		# vicino: l'albero vero (fino a NEAR_TREES, poi l'impostore; vedi bake_far)
 		t["near"] = _add_instance(mesh, xf, near_trees(), true, -1.0, true)
 		_far_items.append([t["file"], xf, ti])
@@ -779,6 +921,122 @@ func bake_far(host: Node, progress := Callable()) -> void:
 			near.visibility_parent = near.get_path_to(mmi)
 	stats["impostori"] = files.size()
 	print("BOSCO: impostori %d modelli, %d pezzi" % [files.size(), per_chunk.size()])
+	_imp_cells = imp.cells
+	_imp_quad = quad
+
+
+# --- Oltre il terreno: il bosco "dipinto" ------------------------------------------------
+# Fuori dal terreno (che finisce a ±HALF) non si va: c'è solo un anello di suolo
+# e un bosco fittissimo di sole foto (impostori), che sfuma nella foschia. Da
+# dentro sembra che il bosco continui.
+
+var _imp_cells := {}
+var _imp_quad: QuadMesh
+const BACKDROP_OUT := 310.0 ## fin dove arrivano gli alberi dipinti (dal centro)
+const BACKDROP_STEP := [3.8, 3.3, 2.9] ## distanza fra gli alberi dipinti, vicino al bordo
+## (più fuori si diradano: lì li copre la foschia)
+
+
+## Quota del suolo dipinto: continua il bordo del terreno e sale piano verso fuori.
+func _backdrop_height(x: float, z: float) -> float:
+	var lim := Layout.HALF - 0.6
+	var h := height_at(clampf(x, -lim, lim), clampf(z, -lim, lim))
+	var out := maxf(-edge_d(x, z), 0.0)
+	return h + out * 0.02 + layout.n2(x, z, 40.0) * minf(out * 0.04, 2.0) - 0.15
+
+
+func build_backdrop(parent: Node3D) -> void:
+	_build_backdrop_ground(parent)
+	if _imp_cells.is_empty():
+		return
+	var files: Array = []
+	var spruce: Array = []
+	for f: String in _imp_cells:
+		if f.contains("giovane"):
+			continue
+		files.append(f)
+		if f.begins_with("abete"):
+			spruce.append(f)
+	if files.is_empty():
+		return
+	_reseed(11, 0)
+	var q := clampi(quality, 0, 2)
+	var step: float = BACKDROP_STEP[q]
+	var outer := BACKDROP_OUT
+	var per := {}
+	var n := 0
+	var x := -outer
+	while x <= outer:
+		var z := -outer
+		while z <= outer:
+			var px := x + rng.randf_range(-0.45, 0.45) * step
+			var pz := z + rng.randf_range(-0.45, 0.45) * step
+			z += step
+			var out := -edge_d(px, pz)
+			if out < 0.5: # dentro il terreno no (lì ci sono gli alberi veri)
+				continue
+			# fitti al bordo, più radi lontano (la densità cala col quadrato del passo)
+			var k := 1.0 + out / 70.0
+			if rng.randf() > 1.0 / (k * k):
+				continue
+			var f: String = spruce[rng.randi() % spruce.size()] if (not spruce.is_empty() and rng.randf() < 0.55) \
+				else files[rng.randi() % files.size()]
+			var cell: Dictionary = _imp_cells[f]
+			var side: float = cell["size"] * rng.randf_range(0.85, 1.2) * (1.0 + out / 300.0)
+			var xf := Transform3D(Basis.from_scale(Vector3.ONE * side), Vector3(px, _backdrop_height(px, pz) - 0.1, pz))
+			var key := Vector2i(int(floor(px / 64.0)), int(floor(pz / 64.0)))
+			if not per.has(key):
+				per[key] = [[], []]
+			per[key][0].append(xf)
+			per[key][1].append(Color(rng.randf(), 0.0, float(cell["index"]), 0.0))
+			n += 1
+		x += step
+	var holder := Node3D.new()
+	holder.name = "BoscoDipinto"
+	parent.add_child(holder)
+	for key: Vector2i in per:
+		var mmi := _make_mmi(_imp_quad, per[key][0], per[key][1], false)
+		mmi.name = "Dipinti_%d_%d" % [key.x, key.y]
+		holder.add_child(mmi)
+	stats["dipinti"] = n
+
+
+func _build_backdrop_ground(parent: Node3D) -> void:
+	var outer := BACKDROP_OUT + 12.0
+	var step := 6.0
+	var cells := int(outer * 2.0 / step)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var inner := Layout.HALF - 4.0
+	for iz in cells:
+		for ix in cells:
+			var x0 := -outer + ix * step
+			var z0 := -outer + iz * step
+			# celle tutte dentro il terreno: niente (il terreno vero copre)
+			if maxf(absf(x0), absf(x0 + step)) < inner and maxf(absf(z0), absf(z0 + step)) < inner:
+				continue
+			var c := [Vector3(x0, 0, z0), Vector3(x0 + step, 0, z0), Vector3(x0 + step, 0, z0 + step), Vector3(x0, 0, z0 + step)]
+			for k in 4:
+				var v: Vector3 = c[k]
+				# sotto il terreno vero resta più basso (non deve sbucare)
+				v.y = _backdrop_height(v.x, v.z) if edge_d(v.x, v.z) < 0.0 else height_at(v.x, v.z) - 0.8
+				c[k] = v
+			for k: int in [0, 1, 2, 0, 2, 3]:
+				st.set_uv(Vector2((c[k] as Vector3).x, (c[k] as Vector3).z) * 0.25)
+				st.add_vertex(c[k])
+	st.generate_normals()
+	var mi := MeshInstance3D.new()
+	mi.name = "SuoloDipinto"
+	mi.mesh = st.commit()
+	var mat := StandardMaterial3D.new()
+	var tex := load("res://assets/nature/terreno/_impacchettate/foglie_albedo_altezza.png") as Texture2D
+	mat.albedo_texture = tex
+	mat.albedo_color = Color(0.62, 0.5, 0.42)
+	mat.roughness = 1.0
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(mi)
 
 
 func _add_body(mesh: Mesh, xf: Transform3D) -> void:
