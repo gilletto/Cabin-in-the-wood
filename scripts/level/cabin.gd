@@ -29,7 +29,7 @@ const MODE_NAMES := ["walk", "bench", "fireplace", "seated", "transition"]
 ## Command-line flags that belong to the cabin; all the other
 ## "--something" are workbench tests and start the workbench mode right away.
 const OWN_FLAGS := ["--fireplace", "--cabin", "--no-fireplace", "--looks", "--forest", "--no-forest", "--fell", "--axe", "--prepare"]
-const OWN_PREFIXES := ["--lang=", "--seed=", "--timeout=", "--stall=", "--shots=", "--time-scale=", "--look=", "--time-of-day=", "--quality=", "--species=", "--only-views="]
+const OWN_PREFIXES := ["--lang=", "--seed=", "--autostart=", "--timeout=", "--stall=", "--shots=", "--time-scale=", "--look=", "--time-of-day=", "--quality=", "--species=", "--only-views="]
 
 const QUALITY_NAMES := ["Low", "Medium", "High"]
 const TIME_SCALES := [1.0, 3.0, 10.0, 30.0]
@@ -772,11 +772,18 @@ func _interact() -> void:
 ## Normal start: the loading screen (bar, phase, waiting phrases) until
 ## the forest is ready, then the fade.
 func _start_after_loading() -> void:
+	# the start screen's loading screen, kept up during the scene change: ours replaces it
+	var pre := get_node_or_null("/root/StartLoading")
 	if forest == null or not forest.has_signal("loaded") or bool(forest.get("loading_done")):
+		if pre != null:
+			pre.queue_free()
 		hud.fade_to(0.0, 1.4)
 		return
 	var screen: CanvasLayer = LoadingScreen.new()
 	add_child(screen)
+	if pre != null:
+		print("CABIN: loading screen of the cabin up %d ms after Play (%d ms after the scene change)" % [Time.get_ticks_msec() - int(pre.get_meta("t0", 0)), Time.get_ticks_msec() - int(pre.get_meta("t_change", 0))])
+		pre.queue_free()
 	forest.connect("loading_step", func(f: float, phase: String) -> void:
 		if is_instance_valid(screen):
 			screen.call("set_progress", f, phase))

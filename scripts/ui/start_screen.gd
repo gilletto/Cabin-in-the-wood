@@ -8,6 +8,9 @@ extends Control
 
 const GAME := "res://scenes/cabin.tscn"
 const WorldScript := preload("res://scripts/util/world.gd")
+const LoadingScreen := preload("res://scripts/ui/loading_screen.gd")
+## Loaded in the background while the loading screen is already up (they take seconds).
+const FOREST := "res://scenes/forest.tscn"
 const BG := Color(0.1, 0.075, 0.055)
 const INK := Color(0.93, 0.86, 0.74)
 const ACCENT := Color(0.86, 0.5, 0.2)
@@ -17,21 +20,67 @@ var _seed_edit: LineEdit
 
 func _ready() -> void:
 	var direct := false
+	var auto := ""
 	for a in OS.get_cmdline_user_args():
-		if not a.begins_with("--lang="):
+		if a.begins_with("--autostart="):
+			auto = a.trim_prefix("--autostart=") # test of this screen: "presses Play" by itself
+		elif not a.begins_with("--lang="):
 			direct = true
 	if direct:
-		_go.call_deferred()
+		_go_now.call_deferred()
 		return
 	_build()
+	if auto != "":
+		await get_tree().create_timer(1.0).timeout
+		_seed_edit.text = auto
+		_play_seed()
 
 
 func _world() -> Node:
 	return get_node("/root/World")
 
 
-func _go() -> void:
+## Tests and --seed=: straight to the cabin.
+func _go_now() -> void:
 	get_tree().change_scene_to_file(GAME)
+
+
+## From the buttons: the loading screen appears at once, the scenes of the cabin and of
+## the forest load in the background (several seconds), then the game starts. The
+## screen is kept across the scene change ("/root/StartLoading"): the cabin takes over
+## with its own as soon as it has one.
+func _go() -> void:
+	if _going:
+		return
+	_going = true
+	var screen: CanvasLayer = LoadingScreen.new()
+	screen.name = "StartLoading"
+	screen.set_meta("t0", Time.get_ticks_msec())
+	get_tree().root.add_child(screen)
+	screen.call("set_progress", 0.0, tr("Opening the cabin door"))
+	visible = false
+	ResourceLoader.load_threaded_request(GAME)
+	ResourceLoader.load_threaded_request(FOREST)
+	while true:
+		var p := [0.0]
+		var st := ResourceLoader.load_threaded_get_status(FOREST, p)
+		var p2 := [0.0]
+		var st2 := ResourceLoader.load_threaded_get_status(GAME, p2)
+		if st != ResourceLoader.THREAD_LOAD_IN_PROGRESS and st2 != ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+			break
+		screen.call("set_progress", 0.03 * (float(p[0]) + float(p2[0])) * 0.5, tr("Opening the cabin door"))
+		await get_tree().process_frame
+	var game := ResourceLoader.load_threaded_get(GAME) as PackedScene
+	# keep the forest scene alive until the cabin loads it (from the cache, at once)
+	screen.set_meta("forest_scene", ResourceLoader.load_threaded_get(FOREST))
+	if game == null:
+		_go_now()
+		return
+	screen.set_meta("t_change", Time.get_ticks_msec())
+	get_tree().change_scene_to_packed(game)
+
+
+var _going := false
 
 
 func _play_cabin_forest() -> void:
