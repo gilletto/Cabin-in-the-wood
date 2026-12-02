@@ -1,3 +1,4 @@
+@tool
 extends RefCounted
 ## Lays out trees, rocks, plants, deadwood and the stream on the forest terrain.
 ## "Real forest" rules instead of a grid:
@@ -24,7 +25,10 @@ const CHUNK := 16.0
 const NEAR_TREES := [28.0, 38.0, 60.0]
 const IMPOSTOR := preload("res://shaders/outdoor/tree_impostor.gdshader")
 const Impostors := preload("res://scripts/outdoor/forest_impostors.gd")
-const FellingTree := preload("res://scripts/felling/felling_tree.gd")
+## Adult tree scales are rounded to this step: few (model, scale) pairs, each one
+## prepared once for the axe (must match felling_tree.gd SCALE_STEP).
+const TREE_SCALE_STEP := 0.05
+const PIECES_DIR := "res://scenes/forest/pieces/"
 
 ## Species: log folder for the bark, EZ-Tree leaf, autumn palette.
 const SPECIES := {
@@ -68,6 +72,10 @@ var _mesh_cache := {}
 var _tree_meta := {}
 var trees: Array = [] ## [{pos, species, file, scale, r_trunk}]
 var stats := {}
+## Built in the editor as a preview (world_preview.gd): no sounds.
+var editor_preview := false
+## false = hand-placed pieces only make room (their editor nodes already show them).
+var draw_hand := true
 
 
 func build(parent: Node3D, t3d: Node3D, fields: Image, q: int) -> void:
@@ -95,7 +103,9 @@ func finish_build() -> void:
 	print("FOREST: %s" % [stats])
 
 
-func begin(parent: Node3D, t3d: Node3D, fields: Image, q: int) -> void:
+## layout_obj: the layout of the world (forest_layout.gd) if already made (worlds from a
+## seed build it for the terrain first); otherwise the cabin forest's.
+func begin(parent: Node3D, t3d: Node3D, fields: Image, q: int, layout_obj: Layout = null) -> void:
 	_t_build = Time.get_ticks_msec()
 	root = Node3D.new()
 	root.name = "Vegetation"
@@ -104,7 +114,7 @@ func begin(parent: Node3D, t3d: Node3D, fields: Image, q: int) -> void:
 	quality = q
 	_fields = fields
 	_fn = fields.get_width()
-	layout = Layout.new()
+	layout = layout_obj if layout_obj != null else Layout.new(0)
 	rng.seed = Layout.SEED + 99
 	_load_tree_meta()
 
@@ -227,66 +237,128 @@ func _hand_insert(x: float, z: float, r: float) -> void:
 ## after begin() and before the steps of steps(). Trees enter the list of
 ## trees (near, far photos, axe), rocks and plants the drawn groups.
 func add_hand(nodes: Array) -> void:
-	var n_trees := 0
-	var n_other := 0
-	var n_zones := 0
 	for node: Node3D in nodes:
 		_reseed(10, int(node.global_position.x * 100.0) * 73856093 ^ int(node.global_position.z * 100.0))
 		if node.has_method("radius"): # clear zone
 			_hand_big.append(Vector3(node.global_position.x, node.global_position.z, float(node.call("radius"))))
-			n_zones += 1
+			_n_zones += 1
 			continue
-		var xf := node.global_transform
-		var kind := int(node.get("kind"))
-		var k := float(node.get("model_scale"))
-		var sink := float(node.get("sink"))
-		if bool(node.get("snap_to_ground")):
-			xf.origin.y = height_at(xf.origin.x, xf.origin.z) - sink - (0.05 if kind == 0 else 0.0)
-		else:
-			xf.origin.y -= sink
-		if kind == 0:
-			var file := str(node.get("model"))
-			if _tree_mesh(file) == null:
-				push_warning("Forest: hand-placed tree without a model: %s (%s)" % [file, node.name])
-				continue
-			var meta: Dictionary = _tree_meta.get(file, {})
-			# uniform scale (the largest), rotation as it is
-			var sc := xf.basis.get_scale()
-			var s := maxf(sc.x, maxf(sc.y, sc.z)) * k
-			var young := bool(meta.get("young", false)) or s < 0.45
-			if not young:
-				s = snappedf(s, FellingTree.SCALE_STEP) # see _place_trees
-			var sp := file.get_slice("/", 0)
-			var r_trunk := float(meta.get("trunk_base_radius_m", 0.08 if young else 0.25)) * s
-			var spacing := 3.2 if young else float((SPECIES.get(sp, {}) as Dictionary).get("spacing", 6.0))
-			trees.append({"pos": Vector2(xf.origin.x, xf.origin.z), "species": sp, "file": file, "scale": s,
-				"spacing": spacing * 0.85, "r_trunk": r_trunk, "young": young, "hand": true,
-				"xf": Transform3D(xf.basis.orthonormalized().scaled(Vector3.ONE * s), xf.origin)})
-			_hand_insert(xf.origin.x, xf.origin.z, r_trunk + 0.15)
-			n_trees += 1
+		_add_piece(_piece_info(node), node.global_transform, float(node.call("footprint")), str(node.name))
+	_hand_stats()
+
+
+## The planned pieces of a border (border_plan.gd) for worlds made from a seed:
+## the same as hand-placed pieces, without making nodes.
+func add_planned(plan: Array) -> void:
+	for e: Dictionary in plan:
+		var x: float = e["x"]
+		var z: float = e["z"]
+		_reseed(10, int(x * 100.0) * 73856093 ^ int(z * 100.0))
+		var info := _planned_info(str(e["piece"]))
+		if info.is_empty():
 			continue
-		var meshes := _model_meshes(str(node.get("model")))
-		var idx := int(node.get("mesh_index"))
-		if idx < 0 or idx >= meshes.size():
-			push_warning("Forest: hand-placed piece without a model: %s (%s)" % [node.get("model"), node.name])
-			continue
-		var mesh: Mesh = meshes[idx]
-		var child := node.get_node_or_null("Model") as Node3D
-		var local := child.transform if child != null else Transform3D()
-		var full := xf * Transform3D(Basis().scaled(Vector3.ONE * k), Vector3.ZERO) * local
-		var size := mesh.get_aabb().size.length() * full.basis.get_scale().x
-		var vis := float(node.get("view_distance"))
-		if vis <= 0.0:
-			vis = clampf(25.0 + 60.0 * size, 25.0, 150.0)
-		if kind == 1: # solid: rock, stump, trunk
-			_add_instance(mesh, full, vis, size > 0.6)
-			if size > 0.5:
-				_add_body(mesh, full)
-		else:
-			_add_instance(mesh, full, vis, vis >= 45.0, float(node.get("autumn")))
-		_hand_insert(xf.origin.x, xf.origin.z, float(node.call("footprint")))
-		n_other += 1
-	stats["hand_placed"] = "%d trees, %d others, %d clear zones" % [n_trees, n_other, n_zones]
+		var s: float = e["scale"]
+		var xf := Transform3D(Basis(Vector3.UP, float(e["yaw"])).scaled(Vector3.ONE * s), Vector3(x, 0.0, z))
+		_add_piece(info, xf, float(info["footprint"]) * s, str(e["piece"]))
+	_hand_stats()
+
+
+var _n_trees := 0
+var _n_other := 0
+var _n_zones := 0
+var _planned_cache := {}
+
+
+func _hand_stats() -> void:
+	stats["hand_placed"] = "%d trees, %d others, %d clear zones" % [_n_trees, _n_other, _n_zones]
+
+
+## What a piece is (forest_piece.gd properties and the transform of its "Model" child).
+func _piece_info(node: Node3D) -> Dictionary:
+	var child := node.get_node_or_null("Model") as Node3D
+	return {"kind": int(node.get("kind")), "model": str(node.get("model")), "mesh_index": int(node.get("mesh_index")),
+		"model_scale": float(node.get("model_scale")), "snap": bool(node.get("snap_to_ground")),
+		"sink": float(node.get("sink")), "autumn": float(node.get("autumn")),
+		"view_distance": float(node.get("view_distance")),
+		"local": child.transform if child != null else Transform3D()}
+
+
+## The same, read once from the piece scene (scenes/forest/pieces/<piece>.tscn), plus
+## the footprint at scale 1.
+func _planned_info(piece: String) -> Dictionary:
+	if _planned_cache.has(piece):
+		return _planned_cache[piece]
+	var ps := load(PIECES_DIR + piece + ".tscn") as PackedScene
+	var info := {}
+	if ps != null:
+		var node := ps.instantiate() as Node3D
+		info = _piece_info(node)
+		var fp := float(node.get("clearance"))
+		if fp <= 0.0:
+			var best := 0.0
+			for mi in node.find_children("*", "MeshInstance3D", true, false):
+				var m := (mi as MeshInstance3D).mesh
+				if m != null:
+					best = maxf(best, maxf(m.get_aabb().size.x, m.get_aabb().size.z) * 0.5)
+			fp = maxf(best * float(info["model_scale"]), 0.2)
+		info["footprint"] = fp
+		node.free()
+	_planned_cache[piece] = info
+	return info
+
+
+## One piece into the forest: trees join the tree list (near, far photos, axe), the
+## others the drawn groups; around it the scatter leaves room (hand_free).
+func _add_piece(info: Dictionary, xf: Transform3D, footprint: float, label: String) -> void:
+	var kind: int = info["kind"]
+	var k: float = info["model_scale"]
+	var sink: float = info["sink"]
+	if info["snap"]:
+		xf.origin.y = height_at(xf.origin.x, xf.origin.z) - sink - (0.05 if kind == 0 else 0.0)
+	else:
+		xf.origin.y -= sink
+	if kind == 0:
+		var file: String = info["model"]
+		if _tree_mesh(file) == null:
+			push_warning("Forest: hand-placed tree without a model: %s (%s)" % [file, label])
+			return
+		var meta: Dictionary = _tree_meta.get(file, {})
+		# uniform scale (the largest), rotation as it is
+		var sc := xf.basis.get_scale()
+		var s := maxf(sc.x, maxf(sc.y, sc.z)) * k
+		var young := bool(meta.get("young", false)) or s < 0.45
+		if not young:
+			s = snappedf(s, TREE_SCALE_STEP) # see _place_trees
+		var sp := file.get_slice("/", 0)
+		var r_trunk := float(meta.get("trunk_base_radius_m", 0.08 if young else 0.25)) * s
+		var spacing := 3.2 if young else float((SPECIES.get(sp, {}) as Dictionary).get("spacing", 6.0))
+		trees.append({"pos": Vector2(xf.origin.x, xf.origin.z), "species": sp, "file": file, "scale": s,
+			"spacing": spacing * 0.85, "r_trunk": r_trunk, "young": young, "hand": true,
+			"xf": Transform3D(xf.basis.orthonormalized().scaled(Vector3.ONE * s), xf.origin)})
+		_hand_insert(xf.origin.x, xf.origin.z, r_trunk + 0.15)
+		_n_trees += 1
+		return
+	var meshes := _model_meshes(str(info["model"]))
+	var idx: int = info["mesh_index"]
+	if idx < 0 or idx >= meshes.size():
+		push_warning("Forest: hand-placed piece without a model: %s (%s)" % [info["model"], label])
+		return
+	var mesh: Mesh = meshes[idx]
+	var full := xf * Transform3D(Basis().scaled(Vector3.ONE * k), Vector3.ZERO) * (info["local"] as Transform3D)
+	var size := mesh.get_aabb().size.length() * full.basis.get_scale().x
+	var vis: float = info["view_distance"]
+	if vis <= 0.0:
+		vis = clampf(25.0 + 60.0 * size, 25.0, 150.0)
+	if not draw_hand:
+		pass
+	elif kind == 1: # solid: rock, stump, trunk
+		_add_instance(mesh, full, vis, size > 0.6)
+		if size > 0.5:
+			_add_body(mesh, full)
+	else:
+		_add_instance(mesh, full, vis, vis >= 45.0, float(info["autumn"]))
+	_hand_insert(xf.origin.x, xf.origin.z, footprint)
+	_n_other += 1
 
 
 # --- Trees ------------------------------------------------------------------------
@@ -362,7 +434,7 @@ func _place_trees() -> void:
 		if not _free(grid, cell, x, z, spacing):
 			continue
 		# rounded: few (model, scale) pairs, each prepared once for the axe (felling_tree.gd)
-		var scale := snappedf(rng.randf_range(0.82, 1.12), FellingTree.SCALE_STEP)
+		var scale := snappedf(rng.randf_range(0.82, 1.12), TREE_SCALE_STEP)
 		var variant := rng.randi_range(1, 3)
 		var file := "%s/%s_%d.glb" % [sp, sp, variant]
 		var meta: Dictionary = _tree_meta.get(file, {})
@@ -555,6 +627,8 @@ func _place_ford() -> void:
 				bd = d
 				best = layout.stream[j]
 				bi = j
+	if bd > 25.0:
+		return # the path never crosses the stream in this world: no ford
 	var st := layout.stream
 	var tangent := (st[mini(bi + 2, st.size() - 1)] - st[maxi(bi - 2, 0)]).normalized()
 	var across := Vector2(-tangent.y, tangent.x)
@@ -819,6 +893,8 @@ func _add_instance(mesh: Mesh, xf: Transform3D, vis: float, shadow: bool, autumn
 func _build_groups() -> void:
 	# trees: after everything else, so the plant groups already exist
 	for ti in trees.size():
+		if not draw_hand and trees[ti].get("hand", false):
+			continue
 		var tp: Vector2 = trees[ti]["pos"]
 		_reseed(9, int(tp.x * 100.0) * 73856093 ^ int(tp.y * 100.0))
 		var t: Dictionary = trees[ti]
@@ -1350,6 +1426,8 @@ var _stream_pts: PackedVector3Array
 
 
 func _add_stream_sound(holder: Node3D, st: PackedVector2Array, bed: PackedFloat32Array) -> void:
+	if editor_preview:
+		return
 	var snd := load("res://assets/audio/forest/stream_01.wav") as AudioStream
 	if snd == null:
 		return

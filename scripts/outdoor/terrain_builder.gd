@@ -1,0 +1,344 @@
+@tool
+extends RefCounted
+## Builds the forest terrain from a layout (forest_layout.gd): heights, texture
+## control map, colour map and the 1 m fields used to place trees and plants.
+## Used at runtime for worlds made from a seed (forest.gd, in a worker thread: build()
+## touches no nodes) and by tools/forest/generate_forest.gd for the cabin forest
+## (seed 0), which is saved to disk instead.
+
+const Layout := preload("res://scripts/outdoor/forest_layout.gd")
+const PACKED := "res://assets/nature/terrain/_packed/"
+## [name, metres per repetition of the photo]
+const LAYERS := [["leaves", 2.0], ["needles", 1.5], ["mud", 2.35], ["path", 3.15], ["grass", 2.0],
+	["rock", 3.0], ["gravel", 2.16]]
+
+
+## All the terrain data, as plain arrays and images (thread-safe). Returns
+## {"n", "heights": Image (RF), "control": Image (RF, Terrain3D bits), "colors": Image,
+##  "fields": Image (1 m, RGBAF: path distance, stream distance, bed height, height),
+##  "ford": Vector2}.
+static func build(L: Layout, log := false) -> Dictionary:
+	var t0 := Time.get_ticks_msec()
+	var vs := Layout.VERTEX_SPACING
+	var n := int(Layout.HALF * 2.0 / vs) # 512 vertices per side (0.5 m)
+	var nc := n / 2 # coarse 1 m grid for the wide shapes
+	# distances: fine (0.5 m) near path and channel, coarse (1 m) for the valley
+	var ff := L.distance_fields(vs, 8.0, 4.0)
+	var fc := L.distance_fields(1.0, 34.0, 8.0)
+	var ford := crossing(L)
+	if log:
+		print("TERRAIN: distance fields %d ms, ford at %s" % [Time.get_ticks_msec() - t0, ford])
+	# --- wide fields at 1 m (noise, clearing, base height), then enlarged to 0.5 m
+	var names := ["base", "clear", "n_leaves", "n_grass", "n_grass2", "n_mud", "n_w", "tint", "n_spruce", "n_rot", "ds", "bed", "cold"]
+	var coarse := {}
+	for nm: String in names:
+		var arr := PackedFloat32Array()
+		arr.resize(nc * nc)
+		coarse[nm] = arr
+	var fcs: PackedFloat32Array = fc["stream"]
+	var fcb: PackedFloat32Array = fc["bed"]
+	var c_base: PackedFloat32Array = coarse["base"]
+	var c_clear: PackedFloat32Array = coarse["clear"]
+	var c_leaf: PackedFloat32Array = coarse["n_leaves"]
+	var c_grass: PackedFloat32Array = coarse["n_grass"]
+	var c_grass2: PackedFloat32Array = coarse["n_grass2"]
+	var c_mud: PackedFloat32Array = coarse["n_mud"]
+	var c_w: PackedFloat32Array = coarse["n_w"]
+	var c_tint: PackedFloat32Array = coarse["tint"]
+	var c_spr: PackedFloat32Array = coarse["n_spruce"]
+	var c_rot: PackedFloat32Array = coarse["n_rot"]
+	var c_ds: PackedFloat32Array = coarse["ds"]
+	var c_bed: PackedFloat32Array = coarse["bed"]
+	var c_cold: PackedFloat32Array = coarse["cold"]
+	for zi in nc:
+		var z := -Layout.HALF + zi * 1.0
+		for xi in nc:
+			var x := -Layout.HALF + xi * 1.0
+			var k := zi * nc + xi
+			c_base[k] = L.base_height(x, z)
+			c_clear[k] = L.clearing(x, z)
+			c_leaf[k] = L.n2(x, z, 9.0)
+			c_grass[k] = L.n2(x, z, 5.0, 1)
+			c_grass2[k] = L.n2(x, z, 21.0, 1)
+			c_mud[k] = L.n2(x, z, 4.0)
+			c_w[k] = L.n2(x, z, 13.0)
+			c_tint[k] = L.fbm(x, z, 25.0, 2)
+			c_spr[k] = L.n2(x, z, 34.0, 1)
+			c_rot[k] = L.n2(x, z, 6.0, 1)
+			c_ds[k] = Layout.sample(fcs, nc, 1.0, x, z)
+			c_bed[k] = Layout.sample(fcb, nc, 1.0, x, z)
+			c_cold[k] = L.cold_side(x, z)
+	var coarse_arrays := [c_base, c_clear, c_leaf, c_grass, c_grass2, c_mud, c_w, c_tint, c_spr, c_rot, c_ds, c_bed, c_cold]
+	var fine := {}
+	for i in names.size():
+		var src: PackedFloat32Array = coarse_arrays[i]
+		var img := Image.create_from_data(nc, nc, false, Image.FORMAT_RF, src.to_byte_array())
+		img.resize(n, n, Image.INTERPOLATE_BILINEAR)
+		fine[names[i]] = img.get_data().to_float32_array()
+	if log:
+		print("TERRAIN: wide fields %d ms" % (Time.get_ticks_msec() - t0))
+	var base: PackedFloat32Array = fine["base"]
+	var clear: PackedFloat32Array = fine["clear"]
+	var dsc: PackedFloat32Array = fine["ds"]
+	var bedc: PackedFloat32Array = fine["bed"]
+	var nw: PackedFloat32Array = fine["n_w"]
+	var dsf: PackedFloat32Array = ff["stream"]
+	var bedf: PackedFloat32Array = ff["bed"]
+	var dpf: PackedFloat32Array = ff["path"]
+	var nf := int(ff["size"])
+
+	# --- heights -----------------------------------------------------------------
+	var h := PackedFloat32Array()
+	h.resize(n * n)
+	var wet := PackedFloat32Array() # 1 = water
+	wet.resize(n * n)
+	var dsv := PackedFloat32Array() # distance from the water, the better of the two grids
+	dsv.resize(n * n)
+	for zi in n:
+		var z := -Layout.HALF + zi * vs
+		for xi in n:
+			var x := -Layout.HALF + xi * vs
+			var k := zi * n + xi
+			var hv := base[k]
+			var ds := dsc[k]
+			var bed := bedc[k]
+			if ds < 7.0:
+				ds = Layout.sample(dsf, nf, vs, x, z)
+				bed = Layout.sample(bedf, nf, vs, x, z)
+			dsv[k] = ds
+			# wide valley around the stream
+			var valley := exp(-(ds / 24.0) * (ds / 24.0))
+			hv = lerpf(hv, bed + 0.55 + ds * 0.08, valley * 0.85)
+			# channel: rounded bed, steep banks, wider and lower at the ford
+			if ds < 12.0:
+				var fd := Vector2(x, z).distance_to(ford)
+				var fk := exp(-(fd / 5.0) * (fd / 5.0))
+				var w := (0.78 + 0.32 * nw[k]) * (1.0 + 0.9 * fk)
+				var ch := bed + 0.14 * pow(minf(ds / w, 1.0), 2.0)
+				if ds > w:
+					ch = bed + 0.14 + (ds - w) * lerpf(0.42, 0.2, fk) + 0.06 * L.n2(x, z, 2.5)
+				hv = minf(hv, ch)
+				wet[k] = 1.0 - smoothstep(w * 0.85, w * 1.25, ds)
+			# the cabin's clearing, almost flat
+			var c := clear[k]
+			if c > 0.0:
+				hv = lerpf(hv, Layout.GROUND_Y + 0.05 * nw[k], pow(c, 1.4))
+			# exact under the cabin, so the base rests on it
+			var cd := Layout.cabin_dist(x, z)
+			if cd < 1.5:
+				hv = lerpf(Layout.GROUND_Y, hv, smoothstep(0.3, 1.5, cd))
+			h[k] = hv
+	if log:
+		print("TERRAIN: heights %d ms" % (Time.get_ticks_msec() - t0))
+	# path: almost flat in cross-section (average of nearby heights) and a hair lower
+	var blur := _box_blur(h, n, 4)
+	for k in n * n:
+		var dp := dpf[k]
+		if dp >= 2.4:
+			continue
+		var wp := 1.0 - smoothstep(0.9, 2.4, dp)
+		var cab := Layout.cabin_dist(-Layout.HALF + (k % n) * vs, -Layout.HALF + (k / n) * vs)
+		var core := 1.0 - smoothstep(0.2, 1.0, dp)
+		var target := minf(blur[k], h[k]) - 0.05 * core
+		h[k] = lerpf(h[k], target, wp * smoothstep(1.5, 4.0, cab))
+
+	# --- textures (control map) and colours -------------------------------------------
+	var ctrl := PackedByteArray()
+	ctrl.resize(n * n * 4)
+	var colors := PackedByteArray()
+	colors.resize(n * n * 4)
+	var n_leaf: PackedFloat32Array = fine["n_leaves"]
+	var n_grass: PackedFloat32Array = fine["n_grass"]
+	var n_grass2: PackedFloat32Array = fine["n_grass2"]
+	var n_mud: PackedFloat32Array = fine["n_mud"]
+	var n_tint: PackedFloat32Array = fine["tint"]
+	var n_spr: PackedFloat32Array = fine["n_spruce"]
+	var n_rot: PackedFloat32Array = fine["n_rot"]
+	var n_cold: PackedFloat32Array = fine["cold"]
+	var ids := [Layout.TEX["leaves"], Layout.TEX["needles"], Layout.TEX["grass"], Layout.TEX["mud"],
+		Layout.TEX["gravel"], Layout.TEX["rock"], Layout.TEX["path"]]
+	var wv := PackedFloat32Array()
+	wv.resize(7)
+	for zi in n:
+		for xi in n:
+			var k := zi * n + xi
+			var nrm := _normal(h, n, xi, zi, vs)
+			var slope := rad_to_deg(acos(clampf(nrm.y, -1.0, 1.0)))
+			var dp := dpf[k]
+			var ds := dsv[k]
+			var c := clear[k]
+			var we := wet[k]
+			# spruces: high up, on the cold side, in patches (like spruce_weight in the layout)
+			var high := smoothstep(1.0, 6.0, h[k])
+			var north := n_cold[k]
+			var sw := clampf(0.75 * high * (0.5 + 0.5 * north) + 0.5 * smoothstep(-0.1, 0.45, n_spr[k]) * north, 0.0, 1.0)
+			wv[0] = 1.0 + 0.3 * n_leaf[k]
+			wv[1] = 2.2 * sw * (1.0 - c)
+			wv[2] = 1.6 * c * smoothstep(-0.3, 0.3, n_grass[k] + 0.2) + 0.7 * smoothstep(0.35, 0.7, n_grass2[k]) * (1.0 - sw)
+			wv[3] = 2.0 * (1.0 - smoothstep(1.2, 4.5, ds)) * (0.6 + 0.4 * n_mud[k]) * (1.0 - we)
+			wv[4] = 4.0 * we
+			wv[5] = 3.0 * smoothstep(30.0, 42.0, slope) * (1.0 - we)
+			wv[6] = 3.0 * (1.0 - smoothstep(0.55, 1.25, dp)) * (1.0 - we * 0.7)
+			var i1 := 0
+			var i2 := 2
+			var w1 := -1.0
+			var w2 := -1.0
+			for j in 7:
+				var v := wv[j]
+				if v > w1:
+					i2 = i1
+					w2 = w1
+					i1 = j
+					w1 = v
+				elif v > w2:
+					i2 = j
+					w2 = v
+			var blend := clampi(int(255.0 * w2 / maxf(w1 + w2, 0.001)), 0, 255)
+			var bits: int = Terrain3DUtil.enc_base(ids[i1]) | Terrain3DUtil.enc_overlay(ids[i2]) \
+				| Terrain3DUtil.enc_blend(blend) | Terrain3DUtil.enc_uv_rotation(int(absf(n_rot[k]) * 15.0) % 16)
+			ctrl.encode_u32(k * 4, bits)
+			# colour: wide, slow variations, darker and shinier where wet (1.0 = 255 = neutral)
+			var tint := 1.0 + 0.07 * n_tint[k] + 0.04 * n_mud[k]
+			var damp := 1.0 - smoothstep(0.8, 3.5, ds)
+			var f := clampf(tint * (1.0 - 0.18 * damp), 0.0, 1.0)
+			colors[k * 4] = clampi(int(f * 255.0), 0, 255)
+			colors[k * 4 + 1] = clampi(int(f * (1.0 - 0.02 * damp) * 255.0), 0, 255)
+			colors[k * 4 + 2] = clampi(int(f * (1.0 - 0.03 * damp) * 255.0), 0, 255)
+			colors[k * 4 + 3] = clampi(int((0.5 - 0.22 * damp) * 255.0), 0, 255) # roughness: 0.5 neutral
+	if log:
+		print("TERRAIN: textures %d ms" % (Time.get_ticks_msec() - t0))
+	return {"n": n, "ford": ford,
+		"heights": Image.create_from_data(n, n, false, Image.FORMAT_RF, h.to_byte_array()),
+		"control": Image.create_from_data(n, n, false, Image.FORMAT_RF, ctrl),
+		"colors": Image.create_from_data(n, n, false, Image.FORMAT_RGBA8, colors),
+		"fields": _fields(fc, h, n)}
+
+
+## A Terrain3D node with the built data (main thread). It is added to `parent`
+## before importing (Terrain3D needs to be in the tree). material/assets: the
+## saved ones of the cabin forest (scenes/forest/terrain_*.tres), shared.
+static func make_terrain(parent: Node, data: Dictionary, material: Resource, assets: Resource) -> Node3D:
+	var terrain := Terrain3D.new()
+	terrain.name = "Terrain3D"
+	terrain.region_size = Terrain3D.SIZE_256
+	terrain.vertex_spacing = Layout.VERTEX_SPACING
+	terrain.free_editor_textures = false
+	terrain.mesh_lods = 6
+	terrain.mesh_size = 40
+	terrain.cast_shadows = RenderingServer.SHADOW_CASTING_SETTING_ON
+	if material != null:
+		terrain.material = material
+	if assets != null:
+		terrain.assets = assets
+	parent.add_child(terrain)
+	var origin := Vector3(-Layout.HALF, 0.0, -Layout.HALF)
+	terrain.data.import_images([data["heights"], data["control"], data["colors"]], origin, 0.0, 1.0)
+	return terrain
+
+
+static func setup_material(terrain: Terrain3D) -> void:
+	var m := terrain.material
+	m.world_background = Terrain3DMaterial.NONE
+	m.auto_shader_enabled = false
+	m.macro_variation_enabled = true
+	m.set_shader_param("macro_variation1", Color(1.0, 0.96, 0.9))
+	m.set_shader_param("macro_variation2", Color(0.93, 0.95, 0.9))
+	m.set_shader_param("blend_sharpness", 0.72)
+	m.texture_filtering = Terrain3DMaterial.LINEAR_ANISOTROPIC
+	terrain.mesh_lods = 6
+	terrain.mesh_size = 40
+	terrain.cast_shadows = RenderingServer.SHADOW_CASTING_SETTING_ON
+
+
+static func setup_assets(terrain: Terrain3D) -> void:
+	for i in LAYERS.size():
+		var name: String = LAYERS[i][0]
+		var ta := Terrain3DTextureAsset.new()
+		ta.name = name
+		ta.albedo_texture = load(PACKED + name + "_albedo_height.png")
+		ta.normal_texture = load(PACKED + name + "_normal_roughness.png")
+		# Terrain3D: one repetition every 1/uv_scale metres
+		ta.uv_scale = 1.0 / float(LAYERS[i][1])
+		ta.detiling_rotation = 0.25
+		ta.detiling_shift = 0.25
+		ta.ao_strength = 0.6
+		ta.normal_depth = 1.0
+		terrain.assets.set_texture_asset(i, ta)
+
+
+## Point on the path nearest to the stream (where the ford goes).
+static func crossing(L: Layout) -> Vector2:
+	var best := Vector2.ZERO
+	var bd := 1e9
+	for p in L.path:
+		for j in range(0, L.stream.size(), 2):
+			var q := L.stream[j]
+			var d := p.distance_squared_to(q)
+			if d < bd:
+				bd = d
+				best = (p + q) * 0.5
+	return best
+
+
+static func _normal(h: PackedFloat32Array, n: int, xi: int, zi: int, vs: float) -> Vector3:
+	var xa := maxi(xi - 1, 0)
+	var xb := mini(xi + 1, n - 1)
+	var za := maxi(zi - 1, 0)
+	var zb := mini(zi + 1, n - 1)
+	var dx := (h[zi * n + xb] - h[zi * n + xa]) / ((xb - xa) * vs)
+	var dz := (h[zb * n + xi] - h[za * n + xi]) / ((zb - za) * vs)
+	return Vector3(-dx, 1.0, -dz).normalized()
+
+
+## Separable moving average (radius r cells).
+static func _box_blur(src: PackedFloat32Array, n: int, r: int) -> PackedFloat32Array:
+	var tmp := PackedFloat32Array()
+	tmp.resize(n * n)
+	var out := PackedFloat32Array()
+	out.resize(n * n)
+	for z in n:
+		var acc := 0.0
+		var cnt := 0
+		for x in range(-r, n + r):
+			if x + r < n and x + r >= 0:
+				acc += src[z * n + x + r]
+				cnt += 1
+			if x - r - 1 >= 0 and x - r - 1 < n:
+				acc -= src[z * n + x - r - 1]
+				cnt -= 1
+			if x >= 0 and x < n:
+				tmp[z * n + x] = acc / maxi(cnt, 1)
+	for x in n:
+		var acc := 0.0
+		var cnt := 0
+		for z in range(-r, n + r):
+			if z + r < n and z + r >= 0:
+				acc += tmp[(z + r) * n + x]
+				cnt += 1
+			if z - r - 1 >= 0 and z - r - 1 < n:
+				acc -= tmp[(z - r - 1) * n + x]
+				cnt -= 1
+			if z >= 0 and z < n:
+				out[z * n + x] = acc / maxi(cnt, 1)
+	return out
+
+
+## 1 m fields for forest_scatter.gd: R = distance from the path, G = from the stream,
+## B = height of the stream bed, A = terrain height.
+static func _fields(f1: Dictionary, h: PackedFloat32Array, n: int) -> Image:
+	var m: int = f1["size"]
+	var data := PackedFloat32Array()
+	data.resize(m * m * 4)
+	var fpath: PackedFloat32Array = f1["path"]
+	var fstream: PackedFloat32Array = f1["stream"]
+	var fbed: PackedFloat32Array = f1["bed"]
+	for zi in m:
+		for xi in m:
+			var k := zi * m + xi
+			var hx := clampi(xi * 2 + 1, 0, n - 1)
+			var hz := clampi(zi * 2 + 1, 0, n - 1)
+			data[k * 4] = fpath[k]
+			data[k * 4 + 1] = fstream[k]
+			data[k * 4 + 2] = fbed[k]
+			data[k * 4 + 3] = h[hz * n + hx]
+	return Image.create_from_data(m, m, false, Image.FORMAT_RGBAF, data.to_byte_array())

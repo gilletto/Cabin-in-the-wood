@@ -10,6 +10,9 @@ extends Node3D
 ## Run on its own (F6 in the editor) the scene builds its own sky, Sun and player.
 
 const Scatter := preload("res://scripts/outdoor/forest_scatter.gd")
+const Layout := preload("res://scripts/outdoor/forest_layout.gd")
+const TerrainBuilder := preload("res://scripts/outdoor/terrain_builder.gd")
+const BorderPlan := preload("res://scripts/outdoor/border_plan.gd")
 const FIELDS := "res://scenes/forest/fields.res"
 const OutdoorLight := preload("res://scripts/outdoor/outdoor_light.gd")
 const PlayerScript := preload("res://scripts/level/player.gd")
@@ -26,6 +29,8 @@ signal loading_step(fraction: float, phase: String)
 signal edge_reached
 
 var quality := 1
+## 0 = the cabin forest; any other value = the forest generated from that seed (World autoload).
+var world_seed := 0
 var loading_done := false
 var look := 2
 var time_index := 1
@@ -48,11 +53,32 @@ func _ready() -> void:
 		_setup_solo()
 	# one frame before starting: gives the loading screen time to appear
 	await get_tree().process_frame
+	var world := get_node_or_null("/root/World")
+	world_seed = int(world.get("world_seed")) if world != null else 0
+	var layout: Layout = null
+	if world_seed != 0:
+		# a forest from a seed: the land is built now (worker thread), it replaces the
+		# terrain of the cabin forest; no hand-placed pieces (they belong to that forest)
+		var built: Array = await _build_world(world_seed)
+		layout = built[0]
+		var data: Dictionary = built[1]
+		fields = data["fields"]
+		var old := terrain
+		remove_child(old)
+		terrain = TerrainBuilder.make_terrain(self, data, old.get("material"), old.get("assets"))
+		move_child(terrain, 0)
+		old.queue_free()
+		_cam = null
+		var hr := get_node_or_null("HandPlaced")
+		if hr != null:
+			hr.queue_free()
 	scatter = Scatter.new()
-	scatter.begin(self, terrain, fields, quality)
+	scatter.begin(self, terrain, fields, quality, layout)
+	if world_seed != 0:
+		scatter.add_planned(BorderPlan.plan(scatter.layout, fields, world_seed + 77))
 	# the hand-placed pieces: they enter the forest, then the editor nodes go away
 	var hand_root := get_node_or_null("HandPlaced")
-	if hand_root != null:
+	if hand_root != null and world_seed == 0:
 		var hand: Array = []
 		for n in hand_root.find_children("*", "Node3D", true, false):
 			if n.has_method("footprint") or n.has_method("radius"):
@@ -61,7 +87,8 @@ func _ready() -> void:
 		hand_root.queue_free()
 	var st: Array = scatter.steps(self)
 	for k in st.size():
-		loading_step.emit(0.45 * k / st.size(), tr(str(st[k][0])))
+		var base := 0.15 if world_seed != 0 else 0.0
+		loading_step.emit(base + (0.45 - base) * k / st.size(), tr(str(st[k][0])))
 		await get_tree().process_frame
 		(st[k][1] as Callable).call()
 	scatter.finish_build()
@@ -355,6 +382,27 @@ func activate_tree(i: int) -> FellingTree:
 
 ## The adult trees nearest the cabin, the ones to be used first:
 ## prepared during loading (3 at a time, in threads), and always kept.
+## A world from a seed: its layout (routes of stream and path) and its terrain data,
+## computed in a worker thread while the loading screen goes on. Returns [layout, data].
+func _build_world(s: int) -> Array:
+	var result: Array = []
+	var t0 := Time.get_ticks_msec()
+	var task := WorkerThreadPool.add_task(func() -> void:
+		var L := Layout.new(s)
+		result.append(L)
+		result.append(TerrainBuilder.build(L)))
+	var phases := [tr("The land takes shape"), tr("The stream finds its way down"), tr("A path is trodden from the door"),
+		tr("Leaves settle on the ground")]
+	while not WorkerThreadPool.is_task_completed(task):
+		var el := (Time.get_ticks_msec() - t0) / 1000.0
+		# the work has no steps to count: a slow approach to 15 %, phrases changing
+		loading_step.emit(0.15 * (1.0 - exp(-el / 12.0)), str(phases[mini(int(el / 4.0), phases.size() - 1)]))
+		await get_tree().process_frame
+	WorkerThreadPool.wait_for_task_completion(task)
+	print("FOREST: world %d built in %.1f s" % [s, (Time.get_ticks_msec() - t0) / 1000.0])
+	return result
+
+
 ## Load time: the felling band of every (model, scale) pair used by the adult trees
 ## (felling_tree.gd, "Bands shared..."), several at once in worker threads, a couple of
 ## results turned into meshes per frame. Afterwards any tree is ready for the axe at

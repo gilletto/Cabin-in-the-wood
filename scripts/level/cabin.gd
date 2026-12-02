@@ -29,7 +29,7 @@ const MODE_NAMES := ["walk", "bench", "fireplace", "seated", "transition"]
 ## Command-line flags that belong to the cabin; all the other
 ## "--something" are workbench tests and start the workbench mode right away.
 const OWN_FLAGS := ["--fireplace", "--cabin", "--no-fireplace", "--looks", "--forest", "--no-forest", "--fell", "--axe", "--prepare"]
-const OWN_PREFIXES := ["--lang=", "--timeout=", "--stall=", "--shots=", "--time-scale=", "--look=", "--time-of-day=", "--quality=", "--species=", "--only-views="]
+const OWN_PREFIXES := ["--lang=", "--seed=", "--timeout=", "--stall=", "--shots=", "--time-scale=", "--look=", "--time-of-day=", "--quality=", "--species=", "--only-views="]
 
 const QUALITY_NAMES := ["Low", "Medium", "High"]
 const TIME_SCALES := [1.0, 3.0, 10.0, 30.0]
@@ -786,6 +786,11 @@ func _start_after_loading() -> void:
 	await forest.loaded
 	screen.call("finish", 0.8)
 	hud.set_fade(0.0)
+	# a forest from a seed: say which one (to find it again)
+	var ws := int(forest.get("world_seed"))
+	if ws != 0:
+		get_tree().create_timer(1.2).timeout.connect(func() -> void:
+			hud.toast(tr("Forest seed: %d") % ws, 4.0))
 
 
 ## In tests: waits for the forest to be ready (or a few seconds if there is none).

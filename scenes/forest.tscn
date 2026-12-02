@@ -32,6 +32,7 @@
 [ext_resource type="PackedScene" path="res://scenes/forest/pieces/rocks/rock_moss_set_02_1.tscn" id="30_hysnh"]
 [ext_resource type="PackedScene" path="res://scenes/forest/pieces/rocks/rock_moss_set_02_3.tscn" id="31_bilc6"]
 [ext_resource type="Script" path="res://scripts/outdoor/hand_area_gizmo.gd" id="32_guide"]
+[ext_resource type="Script" path="res://scripts/outdoor/world_preview.gd" id="33_preview"]
 
 [node name="Forest" type="Node3D" unique_id=509497322]
 script = ExtResource("1_q84nf")
@@ -45,6 +46,9 @@ mesh_size = 40
 vertex_spacing = 0.5
 displacement_sharpness = 0.5
 free_editor_textures = false
+
+[node name="WorldPreview" type="Node3D" parent="." unique_id=1903652207]
+script = ExtResource("33_preview")
 
 [node name="HandPlaced" type="Node3D" parent="." unique_id=175380616]
 

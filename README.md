@@ -232,6 +232,29 @@ Both print a `WATCHDOG:` line and write `TIMEOUT.txt` / `STALLED.txt` into the `
 Long tests (the spoon test takes ~20 minutes on a laptop) need a longer `--timeout=`.
 In normal play the watchdog does nothing.
 
+## Worlds and seeds
+The start screen (`scenes/start_screen.tscn`, the main scene) offers two kinds of world:
+- **The cabin forest** (seed 0): designed by hand. Its terrain is saved
+  (`tools/forest/generate_forest.gd`), its border and any piece you add under `HandPlaced` in
+  `scenes/forest.tscn` are real nodes you can move in the editor.
+- **A new forest** from a seed (a number or any word): the tilt of the land, a hill, the cold
+  side where spruces grow, the clearing around the cabin, the route of the stream (downhill,
+  away from the cabin) and of the path (from the door, least steep way, one ford if it
+  crosses the stream), the border and all the trees are generated during the loading screen
+  (`forest_layout.gd`, `terrain_builder.gd`, `border_plan.gd`). Same seed, same forest.
+  The cabin never moves: every world is built around it.
+
+The seed is kept by the `World` autoload (`scripts/util/world.gd`); `-- --seed=<n>` starts a
+world directly (tests). In game a message shows the seed of the forest.
+
+**Previewing a seed in the editor**: in `scenes/forest.tscn` select `WorldPreview`, set
+`world_seed` (or `Random seed`, or a word in `seed_word` + `Use word`) and press
+`Generate preview`. The world appears in the editor (nothing is saved); `Clear preview` removes
+it. With seed 0 the preview adds the automatic forest around your hand-placed pieces, so you see
+where the automatic trees go while placing pieces.
+`godot --headless --path . -s res://scripts/tests/world_map_test.gd -- --out=<folder> --seeds=1,2,3`
+draws top-down maps (relief, stream, path, ford) of many seeds in a second each.
+
 ## Language and translations
 The code and its texts are in English. Every text the player sees goes through `tr()` and
 is listed in `localization/strings.csv` (columns `keys,en,it`: the key is the English text
