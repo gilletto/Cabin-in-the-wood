@@ -75,16 +75,8 @@ func _ready() -> void:
 	await get_tree().process_frame
 	scatter.build_backdrop(self)
 	scatter.set_look(look)
-	# the model copies for the axe (read back from the video card, duplication):
-	# now, at start, one model per frame; in game only the light work remains
-	var files: Array = []
-	for t: Dictionary in scatter.trees:
-		if not t.get("young", false) and not files.has(t["file"]):
-			files.append(t["file"])
-	for fi in files.size():
-		loading_step.emit(0.65 + 0.1 * fi / maxf(files.size(), 1.0), tr("Preparing the models for the axe"))
-		FellingTree._model_cache(files[fi], scatter.tree_mesh(files[fi]))
-		await get_tree().process_frame
+	# every tree of the forest ready for the axe: one band per (model, scale) pair
+	await _prepare_all_bands()
 	await _preload_near_cabin()
 	loading_done = true
 	loaded.emit()
@@ -363,6 +355,45 @@ func activate_tree(i: int) -> FellingTree:
 
 ## The adult trees nearest the cabin, the ones to be used first:
 ## prepared during loading (3 at a time, in threads), and always kept.
+## Load time: the felling band of every (model, scale) pair used by the adult trees
+## (felling_tree.gd, "Bands shared..."), several at once in worker threads, a couple of
+## results turned into meshes per frame. Afterwards any tree is ready for the axe at
+## once (grid and meshes are shared until the first hit).
+func _prepare_all_bands() -> void:
+	var todo := {}
+	for t: Dictionary in scatter.trees:
+		if t.get("young", false) or not t.has("xf"):
+			continue
+		var s := (t["xf"] as Transform3D).basis.get_scale().x
+		var key := FellingTree.band_key(t["file"], s)
+		if not todo.has(key):
+			todo[key] = [t["file"], s]
+	var queue: Array = todo.values()
+	var n := queue.size()
+	var parallel := clampi(OS.get_processor_count() - 2, 2, 8)
+	var running: Array[FellingTree] = []
+	var done := 0
+	var t0 := Time.get_ticks_msec()
+	while not queue.is_empty() or not running.is_empty():
+		while running.size() < parallel and not queue.is_empty():
+			var job: Array = queue.pop_front()
+			var b := FellingTree.new()
+			b.bake_start(job[0], scatter.tree_mesh(job[0]), job[1])
+			running.append(b)
+		loading_step.emit(0.66 + 0.3 * done / maxf(n, 1.0),
+			tr("Every tree is getting ready for the axe (%d/%d)") % [done, n])
+		await get_tree().process_frame
+		var stored := 0
+		for b in running.duplicate():
+			if stored < 2 and b.bake_done():
+				b.bake_store()
+				running.erase(b)
+				b.free()
+				done += 1
+				stored += 1
+	print("FOREST: %d felling bands (model x scale) ready in %.1f s, grids %.0f MB" % [n, (Time.get_ticks_msec() - t0) / 1000.0, FellingTree.band_memory_mb()])
+
+
 const PRELOAD_COUNT := [6, 12, 20]
 const PRELOAD_CENTER := Vector2(0.0, 3.0)
 const PRELOAD_PARALLEL := 3
@@ -384,7 +415,7 @@ func _preload_near_cabin() -> void:
 	var done := 0
 	var t0 := Time.get_ticks_msec()
 	loading_progress.emit(0, n)
-	loading_step.emit(0.75, tr("The trees near the cabin are getting ready for the axe"))
+	loading_step.emit(0.96, tr("The trees near the cabin are getting ready for the axe"))
 	while not queue.is_empty() or not running.is_empty():
 		while running.size() < PRELOAD_PARALLEL and not queue.is_empty():
 			var i: int = queue.pop_front()
@@ -400,7 +431,7 @@ func _preload_near_cabin() -> void:
 				running.erase(ft)
 				done += 1
 				loading_progress.emit(done, n)
-				loading_step.emit(0.75 + 0.25 * done / maxf(n, 1.0), tr("The trees near the cabin are getting ready for the axe (%d/%d)") % [done, n])
+				loading_step.emit(0.96 + 0.04 * done / maxf(n, 1.0), tr("The trees near the cabin are getting ready for the axe (%d/%d)") % [done, n])
 	print("FOREST: %d trees near the cabin ready for the axe in %.1f s" % [n, (Time.get_ticks_msec() - t0) / 1000.0])
 
 

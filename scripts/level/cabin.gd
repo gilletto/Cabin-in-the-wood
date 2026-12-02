@@ -1545,10 +1545,11 @@ func _fell_test() -> void:
 	var t0 := Time.get_ticks_msec()
 	while not ft.call("is_ready") or not ft.visible:
 		await get_tree().process_frame
+	var ready_ms := Time.get_ticks_msec() - t0
 	await _wait(0.3)
 	await _shot("fell_00_swapped")
 	print("FELL: tree %d (%s) at %.1f m, grid ready in %d ms, radius %.2f-%.2f m, lean %s" % [best,
-		ft.get("species"), bd, Time.get_ticks_msec() - t0, ft.get("radius_base"), ft.get("radius_top"), ft.get("lean")])
+		ft.get("species"), bd, ready_ms, ft.get("radius_base"), ft.get("radius_top"), ft.get("lean")])
 	holding_axe = true
 	var base: Vector3 = ft.global_position
 	var toward := Vector3(-base.x, 0.0, 3.0 - base.z).normalized() # from the trunk towards the cabin

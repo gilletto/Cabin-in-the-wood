@@ -150,7 +150,13 @@ func _setup(tree: Dictionary, mesh: ArrayMesh, meta: Dictionary, terrain_node: N
 	add_child(_band)
 	# until the wood is ready nothing of this node is seen: the forest tree stays
 	visible = false
-	WorkerThreadPool.add_task(_build_grid)
+	var key := band_key(str(tree.get("file", "")), _scale)
+	if _bands.has(key):
+		# band prepared at load time: meshes and grid shared, ready next frame
+		_use_band(_bands[key], c["bark"])
+		_grid_ready.call_deferred()
+	else:
+		WorkerThreadPool.add_task(_build_grid)
 
 
 static var _cache := {}
@@ -413,6 +419,23 @@ func _build_grid() -> void:
 	_measure_trunk(_mesh_verts, _mesh_idx)
 	_mesh_verts = PackedVector3Array()
 	_mesh_idx = PackedInt32Array()
+	_make_grid()
+	var meshes := _mesh_chunks(_sdf, _all_chunks())
+	_apply_meshes.call_deferred(meshes, true)
+
+
+## Every chunk origin of the grid.
+func _all_chunks() -> Array[Vector3i]:
+	var all: Array[Vector3i] = []
+	for cz in range(0, _nz - 1, CHUNK):
+		for cy in range(0, _ny - 1, CHUNK):
+			for cx in range(0, _nx - 1, CHUNK):
+				all.append(Vector3i(cx, cy, cz))
+	return all
+
+
+## The SDF grid of the intact trunk from the measured profile (thread).
+func _make_grid() -> void:
 	var rmax := maxf(_radius_at(Y0), _radius_at(Y1)) + 0.04
 	var off := center0 + lean * ((Y0 + Y1) * 0.5)
 	var half := rmax + lean.length() * (Y1 - Y0) * 0.5 + 0.03
@@ -435,13 +458,137 @@ func _build_grid() -> void:
 				g[k] = sqrt(dx * dx + dz * dz) - _prof_radius(py, atan2(dz, dx))
 				k += 1
 	_sdf = g
-	var all: Array[Vector3i] = []
-	for cz in range(0, _nz - 1, CHUNK):
-		for cy in range(0, _ny - 1, CHUNK):
-			for cx in range(0, _nx - 1, CHUNK):
-				all.append(Vector3i(cx, cy, cz))
-	var meshes := _mesh_chunks(g, all)
-	_apply_meshes.call_deferred(meshes, true)
+
+
+# --- Bands shared by all the trees with the same model and scale ----------------------
+# Profile, grid size and band meshes depend only on the model file and the scale, not
+# on where the tree stands. At load time the forest prepares one band per (file, scale)
+# pair it uses (bake_start / bake_done / bake_store, in worker threads): every tree is
+# then ready for the axe at once, because activating it shares the prepared grid and
+# meshes. The first hit copies the grid (packed arrays copy on write) and replaces the
+# meshes it touches with the tree's own (meshes are never written in place), so trees
+# never affect each other. Memory: the grids (~1 MB each, band_memory_mb()).
+
+## Tree scales are rounded to this step (forest_scatter.gd), so few pairs exist.
+const SCALE_STEP := 0.05
+static var _bands := {} ## band_key -> prepared band (see bake_store)
+
+
+static func band_key(file: String, scale: float) -> String:
+	return "%s|%.2f" % [file, scale]
+
+
+static func band_count() -> int:
+	return _bands.size()
+
+
+## Memory held by the prepared grids (MB).
+static func band_memory_mb() -> float:
+	var n := 0
+	for b: Dictionary in _bands.values():
+		n += (b["sdf"] as PackedFloat32Array).size() * 4
+	return n / 1048576.0
+
+
+var _bake_task := -1
+var _bake_key := ""
+var _bake_meshes := {}
+
+
+## Load time, main thread: starts preparing the band of (file, scale) in a worker
+## thread. This object is only a worker: it is never added to the scene.
+func bake_start(file: String, mesh: ArrayMesh, scale: float) -> void:
+	_scale = scale
+	_bake_key = band_key(file, scale)
+	var c: Dictionary = _model_cache(file, mesh)
+	_mesh_verts = c["verts"]
+	_mesh_idx = c["idx"]
+	_bake_task = WorkerThreadPool.add_task(_bake_work)
+
+
+func _bake_work() -> void:
+	_measure_trunk(_mesh_verts, _mesh_idx)
+	_mesh_verts = PackedVector3Array()
+	_mesh_idx = PackedInt32Array()
+	_make_grid()
+	_bake_meshes = _mesh_chunks(_sdf, _all_chunks())
+
+
+func bake_done() -> bool:
+	return _bake_task >= 0 and WorkerThreadPool.is_task_completed(_bake_task)
+
+
+## Main thread, after bake_done(): turns the result into shared meshes and textures.
+func bake_store() -> void:
+	WorkerThreadPool.wait_for_task_completion(_bake_task)
+	var meshes := {}
+	for c: Vector3i in _bake_meshes:
+		var res: Array = _bake_meshes[c]
+		if not res.is_empty():
+			meshes[c] = _array_mesh(res)
+	var tex := _profile_textures()
+	_bands[_bake_key] = {"prof_r": _prof_r, "prof_c": _prof_c, "radius_base": radius_base,
+		"radius_top": radius_top, "lean": lean, "center0": center0, "nx": _nx, "ny": _ny, "nz": _nz,
+		"origin": _origin, "meshes": meshes, "tex_r": tex[0], "tex_c": tex[1], "sdf": _sdf}
+	_bake_meshes = {}
+
+
+## Activation with a prepared band: measurements, material and the shared meshes.
+func _use_band(b: Dictionary, bark: ShaderMaterial) -> void:
+	_prof_r = b["prof_r"]
+	_prof_c = b["prof_c"]
+	radius_base = b["radius_base"]
+	radius_top = b["radius_top"]
+	lean = b["lean"]
+	center0 = b["center0"]
+	_nx = b["nx"]
+	_ny = b["ny"]
+	_nz = b["nz"]
+	_origin = b["origin"]
+	# shared until the first hit writes into it (packed arrays copy on write)
+	_sdf = b["sdf"]
+	_mesh_verts = PackedVector3Array()
+	_mesh_idx = PackedInt32Array()
+	_wood_mat = _make_wood_material(bark)
+	_wood_mat.set_shader_parameter("prof_radius", b["tex_r"])
+	_wood_mat.set_shader_parameter("prof_center", b["tex_c"])
+	_wood_mat.set_shader_parameter("use_profile", 1.0)
+	var meshes: Dictionary = b["meshes"]
+	for c: Vector3i in meshes:
+		var mi := MeshInstance3D.new()
+		mi.mesh = meshes[c]
+		mi.material_override = _wood_mat
+		_band.add_child(mi)
+		_chunks[c] = mi
+
+
+func _grid_ready() -> void:
+	state = "standing"
+	prepared.emit()
+	if _want_reveal:
+		reveal()
+
+
+func _array_mesh(res: Array) -> ArrayMesh:
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = res[0]
+	arrays[Mesh.ARRAY_NORMAL] = res[1]
+	arrays[Mesh.ARRAY_INDEX] = res[2]
+	var am := ArrayMesh.new()
+	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return am
+
+
+## The trunk profile as textures for the wood shader: [radii, centres].
+func _profile_textures() -> Array:
+	var ri := Image.create_from_data(PROF_B, PROF_K, false, Image.FORMAT_RF, _prof_r.to_byte_array())
+	var cdata := PackedFloat32Array()
+	for c in _prof_c:
+		cdata.append(c.x)
+		cdata.append(c.y)
+	var ci := Image.create_from_data(PROF_K, 1, false, Image.FORMAT_RGF, cdata.to_byte_array())
+	return [ImageTexture.create_from_image(ri), ImageTexture.create_from_image(ci)]
 
 
 func _mesh_chunks(g: PackedFloat32Array, list: Array[Vector3i]) -> Dictionary:
@@ -466,13 +613,7 @@ func _apply_meshes(meshes: Dictionary, first: bool) -> void:
 			if mi != null:
 				mi.mesh = null
 			continue
-		var arrays := []
-		arrays.resize(Mesh.ARRAY_MAX)
-		arrays[Mesh.ARRAY_VERTEX] = res[0]
-		arrays[Mesh.ARRAY_NORMAL] = res[1]
-		arrays[Mesh.ARRAY_INDEX] = res[2]
-		var am := ArrayMesh.new()
-		am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		var am := _array_mesh(res)
 		if mi == null:
 			mi = MeshInstance3D.new()
 			mi.material_override = _wood_mat
@@ -504,14 +645,9 @@ func _on_prepared() -> void:
 	for pname: String in ["lean", "center0", "radius_base", "radius_top"]:
 		_wood_mat.set_shader_parameter(pname, get(pname))
 	if not _prof_r.is_empty():
-		var ri := Image.create_from_data(PROF_B, PROF_K, false, Image.FORMAT_RF, _prof_r.to_byte_array())
-		var cdata := PackedFloat32Array()
-		for c in _prof_c:
-			cdata.append(c.x)
-			cdata.append(c.y)
-		var ci := Image.create_from_data(PROF_K, 1, false, Image.FORMAT_RGF, cdata.to_byte_array())
-		_wood_mat.set_shader_parameter("prof_radius", ImageTexture.create_from_image(ri))
-		_wood_mat.set_shader_parameter("prof_center", ImageTexture.create_from_image(ci))
+		var tex := _profile_textures()
+		_wood_mat.set_shader_parameter("prof_radius", tex[0])
+		_wood_mat.set_shader_parameter("prof_center", tex[1])
 		_wood_mat.set_shader_parameter("use_profile", 1.0)
 	state = "standing"
 	prepared.emit()

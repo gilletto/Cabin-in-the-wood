@@ -106,7 +106,6 @@ P: perspective / orthographic,P: perspective / orthographic,P: prospettiva / ort
 Pause,Pause,Pausa
 Photographing the distant trees,Photographing the distant trees,Si fotografano gli alberi lontani
 Planting the trees,Planting the trees,Si piantano gli alberi
-Preparing the models for the axe,Preparing the models for the axe,Si preparano i modelli per l'ascia
 Q / E: turn the piece    Arrows: 15° steps,Q / E: turn the piece    Arrows: 15° steps,Q / E: gira il pezzo    Frecce: scatti di 15°
 Reset,Reset,Azzera
 Resume,Resume,Riprendi
@@ -228,3 +227,4 @@ walks the path again as far as the ford,walks the path again as far as the ford,
 warms up in the setting sun,warms up in the setting sun,si scalda al sole del tramonto
 watches the leaves come down,watches the leaves come down,guarda le foglie scendere
 weak,weak,debole
+Every tree is getting ready for the axe (%d/%d),Every tree is getting ready for the axe (%d/%d),Tutti gli alberi si preparano per l'ascia (%d/%d)

@@ -24,6 +24,7 @@ const CHUNK := 16.0
 const NEAR_TREES := [28.0, 38.0, 60.0]
 const IMPOSTOR := preload("res://shaders/outdoor/tree_impostor.gdshader")
 const Impostors := preload("res://scripts/outdoor/forest_impostors.gd")
+const FellingTree := preload("res://scripts/felling/felling_tree.gd")
 
 ## Species: log folder for the bark, EZ-Tree leaf, autumn palette.
 const SPECIES := {
@@ -253,6 +254,8 @@ func add_hand(nodes: Array) -> void:
 			var sc := xf.basis.get_scale()
 			var s := maxf(sc.x, maxf(sc.y, sc.z)) * k
 			var young := bool(meta.get("young", false)) or s < 0.45
+			if not young:
+				s = snappedf(s, FellingTree.SCALE_STEP) # see _place_trees
 			var sp := file.get_slice("/", 0)
 			var r_trunk := float(meta.get("trunk_base_radius_m", 0.08 if young else 0.25)) * s
 			var spacing := 3.2 if young else float((SPECIES.get(sp, {}) as Dictionary).get("spacing", 6.0))
@@ -358,7 +361,8 @@ func _place_trees() -> void:
 		spacing *= lerpf(1.15, 0.95, smoothstep(20.0, 60.0, Layout.cabin_dist(x, z)))
 		if not _free(grid, cell, x, z, spacing):
 			continue
-		var scale := rng.randf_range(0.82, 1.12)
+		# rounded: few (model, scale) pairs, each prepared once for the axe (felling_tree.gd)
+		var scale := snappedf(rng.randf_range(0.82, 1.12), FellingTree.SCALE_STEP)
 		var variant := rng.randi_range(1, 3)
 		var file := "%s/%s_%d.glb" % [sp, sp, variant]
 		var meta: Dictionary = _tree_meta.get(file, {})
