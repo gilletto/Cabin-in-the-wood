@@ -1,0 +1,15 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/outdoor/forest_piece.gd" id="1_f57ub"]
+[ext_resource type="ArrayMesh" path="res://scenes/forest/pieces/mesh/tree_stump_01_0.res" id="2_vyra5"]
+
+[node name="tree_stump_01" type="Node3D" unique_id=1752743454]
+script = ExtResource("1_f57ub")
+kind = 1
+model = "tree_stump_01"
+sink = 0.06872010469436646
+autumn = 0.0
+
+[node name="Modello" type="MeshInstance3D" parent="." unique_id=186677902]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.07164419, 0.19297841, -0.034713924)
+mesh = ExtResource("2_vyra5")

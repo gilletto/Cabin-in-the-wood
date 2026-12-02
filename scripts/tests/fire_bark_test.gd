@@ -45,7 +45,7 @@ func _run() -> void:
 	root.add_child(cam)
 	cam.make_current()
 	var rng := RandomNumberGenerator.new()
-	var species := ["faggio", "quercia", "betulla", "abete"]
+	var species := ["beech", "oak", "birch", "spruce"]
 	var kinds := ["tondo", "tondo", "mezzo"]
 	for si in species.size():
 		for ki in kinds.size():

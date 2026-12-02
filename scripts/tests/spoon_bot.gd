@@ -49,10 +49,10 @@ func run(p_wb: Node, p_shots: String) -> void:
 	tools = wb.tools
 	camera = wb.camera
 	shots = p_shots
-	careful = not ("--distratto" in OS.get_cmdline_user_args())
+	careful = not ("--careless" in OS.get_cmdline_user_args())
 	for a in OS.get_cmdline_user_args():
-		if a.begins_with("--forma="):
-			shape = maxi(GuideShapes.NAMES.find(a.trim_prefix("--forma=")), 0)
+		if a.begins_with("--shape="):
+			shape = maxi(GuideShapes.NAMES.find(a.trim_prefix("--shape=")), 0)
 	if shape != piece.guide_shape:
 		piece.guide_shape = shape
 		piece.new_blank()
@@ -88,12 +88,12 @@ func run(p_wb: Node, p_shots: String) -> void:
 	camera.set_ortho(false)
 	_report_phase("sega", t0)
 	await _pose_shot(Basis(Vector3.RIGHT, 0.35), Vector3.ZERO, "s01_sgrossato_con_la_sega")
-	if "--solo-sega" in OS.get_cmdline_user_args():
+	if "--saw-only" in OS.get_cmdline_user_args():
 		return
 
 	# 1b) (con --orto) coltello in vista ortogonale: contorno dall'alto e profilo di
 	# lato, seguendo le linee a matita come farebbe un giocatore
-	if "--orto" in OS.get_cmdline_user_args():
+	if "--ortho" in OS.get_cmdline_user_args():
 		for round_i in 8:
 			var n: int = await _ortho_round()
 			print("  giro %d di coltello in ortogonale: %d passate" % [round_i + 1, n])
@@ -169,7 +169,7 @@ func _run_generic(t0: int) -> void:
 	camera.set_ortho(false)
 	_report_phase("coltello in ortogonale", t0)
 	await _pose_shot(Basis(Vector3.RIGHT, 0.35), Vector3.ZERO, "s02_contorni")
-	if "--diag-orto" in OS.get_cmdline_user_args():
+	if "--diag-ortho" in OS.get_cmdline_user_args():
 		return
 	var views := [
 		[TOP, Vector3.ZERO], [BOTTOM, Vector3.ZERO], [ZPOS_UP, Vector3.ZERO], [ZNEG_UP, Vector3.ZERO],
@@ -480,7 +480,7 @@ func _saw(view: Basis, offset: Vector3, click: Vector3, stop: Vector3) -> void:
 				break
 		elif tools.saw_through():
 			break
-	if "--solo-sega" in OS.get_cmdline_user_args():
+	if "--saw-only" in OS.get_cmdline_user_args():
 		print("  sega in %s: %d passate, attraversato=%s, profondità %.1f mm, legno tagliato %.2f cm3" % [
 			click, strokes, tools.saw_through(), float(tools._saw["depth"]) * 1000.0, float(tools._saw["cut"]) * 1e6])
 	tools.release(sp)
@@ -729,7 +729,7 @@ func _ortho_trim(view_i: int, max_passes: int, tilt_axis := 0, tilt := 0.0) -> i
 			pts.append(e2 + t2 * s * px - n2 * inset)
 		used.append(e2)
 		tools.fine = thin
-		var diag := "--diag-orto" in OS.get_cmdline_user_args()
+		var diag := "--diag-ortho" in OS.get_cmdline_user_args()
 		var before := 0.0
 		if diag:
 			before = piece.surface_report()["oltre_max_mm"]

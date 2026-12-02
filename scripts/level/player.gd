@@ -1,25 +1,25 @@
 extends CharacterBody3D
 ## Giocatore in prima persona nella casetta: WASD per camminare, Maiusc per
 ## correre, mouse per guardarsi intorno. Accelerazione morbida, oscillazione
-## della testa leggera e passi registrati (assets/audio/passi/) che cambiano con
+## della testa leggera e passi registrati (assets/audio/footsteps/) che cambiano con
 ## quello che c'è sotto i piedi: assi di legno in casa, fuori la texture del
 ## terreno (foglie, erba, terra, fango, ghiaia, roccia), sassi e acqua del torrente.
 ## Layer 8 (giocatore), collide solo con il mondo statico (layer 1).
 
 const SoundBank := preload("res://scripts/fx/sound_bank.gd")
-const STEP_DIR := "res://assets/audio/passi/"
+const STEP_DIR := "res://assets/audio/footsteps/"
 ## Texture del terreno (id di forest_layout.gd TEX) → gruppo di passi.
-const TERRAIN_STEPS := ["passo_foglie", "passo_terra", "passo_fango", "passo_terra", "passo_erba",
-	"passo_roccia", "passo_ghiaia"]
+const TERRAIN_STEPS := ["step_leaves", "step_dirt", "step_mud", "step_dirt", "step_grass",
+	"step_rock", "step_gravel"]
 ## Se una superficie non ha file si usa la più simile.
-const STEP_FALLBACK := {"passo_foglie": "passo_terra", "passo_erba": "passo_terra", "passo_fango": "passo_terra",
-	"passo_ghiaia": "passo_terra", "passo_roccia": "passo_terra", "passo_acqua": "passo_fango",
-	"passo_terra": "passo_legno"}
+const STEP_FALLBACK := {"step_leaves": "step_dirt", "step_grass": "step_dirt", "step_mud": "step_dirt",
+	"step_gravel": "step_dirt", "step_rock": "step_dirt", "step_water": "step_mud",
+	"step_dirt": "step_wood"}
 ## Volume di ogni superficie (dB, camminando): pareggia registrazioni diverse
 ## (misurate in LUFS) al volume dei vecchi passi; le foglie restano un filo più
 ## forti e l'erba più piana, come nella realtà.
-const STEP_DB := {"passo_legno": -16.0, "passo_foglie": -20.0, "passo_erba": -16.5, "passo_terra": -16.0,
-	"passo_fango": -18.0, "passo_ghiaia": -15.5, "passo_roccia": -15.5, "passo_acqua": -14.5}
+const STEP_DB := {"step_wood": -16.0, "step_leaves": -20.0, "step_grass": -16.5, "step_dirt": -16.0,
+	"step_mud": -18.0, "step_gravel": -15.5, "step_rock": -15.5, "step_water": -14.5}
 ## Distanza dal centro del torrente (m) entro cui si cammina nell'acqua.
 const WATER_REACH := 0.5
 
@@ -51,7 +51,7 @@ var _sounds := {}
 var _last_variant := {}
 var _step_players: Array[AudioStreamPlayer] = []
 var _step_next := 0
-var _surface := "passo_legno"
+var _surface := "step_wood"
 var _last_step_side := 1.0
 var _ignore_motion_until := 0
 
@@ -219,9 +219,9 @@ func _play_step(speed: float) -> void:
 	p.volume_db = float(STEP_DB.get(group, -20.0)) + clampf(speed - walk_speed, 0.0, 2.0) * 2.5 			+ randf_range(-1.5, 0.5)
 	p.play()
 	# ogni tanto un'asse del pavimento scricchiola
-	if group == "passo_legno" and randf() < 0.07 and _sounds.has("asse_scricchiolio"):
+	if group == "step_wood" and randf() < 0.07 and _sounds.has("board_creak"):
 		var c := AudioStreamPlayer.new()
-		c.stream = SoundBank.pick(_sounds["asse_scricchiolio"], "asse_scricchiolio", _last_variant)
+		c.stream = SoundBank.pick(_sounds["board_creak"], "board_creak", _last_variant)
 		c.volume_db = -27.0
 		c.pitch_scale = randf_range(0.92, 1.08)
 		add_child(c)
@@ -249,8 +249,8 @@ func _surface_of(obj: Object) -> String:
 	if obj.is_class("Terrain3D"):
 		return _terrain_surface(obj as Node)
 	if obj is Node and (obj as Node).name == "Ostacoli":
-		return "passo_roccia" # massi e pietre del guado (forest_scatter.gd)
-	return "passo_legno" # pavimento, portico, gradino, ceppi e tronchi
+		return "step_rock" # massi e pietre del guado (forest_scatter.gd)
+	return "step_wood" # pavimento, portico, gradino, ceppi e tronchi
 
 
 func _terrain_surface(terrain: Node) -> String:
@@ -259,13 +259,13 @@ func _terrain_surface(terrain: Node) -> String:
 	var forest := terrain.get_parent()
 	var scatter: Object = forest.get("scatter") if forest != null else null
 	if scatter != null and scatter.has_method("stream_d") 			and float(scatter.call("stream_d", pos.x, pos.z)) < WATER_REACH:
-		return "passo_acqua"
+		return "step_water"
 	var data: Object = terrain.get("data")
 	if data == null or not data.has_method("get_texture_id"):
-		return "passo_terra"
+		return "step_dirt"
 	var t: Vector3 = data.call("get_texture_id", pos)
 	if not t.is_finite():
-		return "passo_terra"
+		return "step_dirt"
 	var blend := t.z / 255.0 if t.z > 1.0 else t.z
 	var id := int(t.y if blend > 0.5 else t.x)
-	return TERRAIN_STEPS[id] if id >= 0 and id < TERRAIN_STEPS.size() else "passo_terra"
+	return TERRAIN_STEPS[id] if id >= 0 and id < TERRAIN_STEPS.size() else "step_dirt"

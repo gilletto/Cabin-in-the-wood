@@ -1,0 +1,10 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/outdoor/forest_piece.gd" id="1_7dfv6"]
+[ext_resource type="PackedScene" path="res://assets/nature/trees/beech/beech_young_2.glb" id="2_rxlhq"]
+
+[node name="beech_young_2" type="Node3D" unique_id=435657204]
+script = ExtResource("1_7dfv6")
+model = "beech/beech_young_2.glb"
+
+[node name="Modello" type="Node3D" parent="." unique_id=1754441412 instance=ExtResource("2_rxlhq")]

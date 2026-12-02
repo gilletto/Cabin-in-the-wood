@@ -22,25 +22,25 @@ const Firewood := preload("res://scripts/fire/firewood.gd")
 ## di accensione (°C, negativo = prende prima); ox = velocità della brace;
 ## bark_fuel = la corteccia brucia come carta (betulla).
 const SPECIES := {
-	"faggio": {
+	"beech": {
 		"label": "Faggio", "density": 690.0, "bark": 0.003, "style": 0,
 		"early": Color(0.82, 0.64, 0.50), "late": Color(0.68, 0.49, 0.36), "sap": Color(0.86, 0.72, 0.58),
 		"bark_color": Color(0.56, 0.56, 0.53), "bark_dark": Color(0.31, 0.31, 0.30),
 		"pop": 0.6, "ign": 0.0, "ox": 1.0, "bark_fuel": 0.0, "rings": 230.0,
 	},
-	"quercia": {
+	"oak": {
 		"label": "Quercia", "density": 730.0, "bark": 0.010, "style": 1,
 		"early": Color(0.74, 0.58, 0.40), "late": Color(0.55, 0.40, 0.25), "sap": Color(0.85, 0.76, 0.60),
 		"bark_color": Color(0.34, 0.29, 0.25), "bark_dark": Color(0.13, 0.11, 0.10),
 		"pop": 0.45, "ign": 15.0, "ox": 0.85, "bark_fuel": 0.0, "rings": 300.0,
 	},
-	"betulla": {
+	"birch": {
 		"label": "Betulla", "density": 620.0, "bark": 0.003, "style": 2,
 		"early": Color(0.90, 0.82, 0.68), "late": Color(0.80, 0.69, 0.54), "sap": Color(0.92, 0.86, 0.75),
 		"bark_color": Color(0.90, 0.88, 0.83), "bark_dark": Color(0.16, 0.15, 0.14),
 		"pop": 0.7, "ign": -10.0, "ox": 1.05, "bark_fuel": 1.0, "rings": 200.0,
 	},
-	"abete": {
+	"spruce": {
 		"label": "Abete", "density": 450.0, "bark": 0.006, "style": 3,
 		"early": Color(0.90, 0.80, 0.64), "late": Color(0.74, 0.57, 0.39), "sap": Color(0.92, 0.84, 0.70),
 		"bark_color": Color(0.45, 0.33, 0.27), "bark_dark": Color(0.20, 0.14, 0.11),
@@ -150,19 +150,19 @@ static func params_for(kind: String, rng: RandomNumberGenerator, species := "",
 static func _random_species(rng: RandomNumberGenerator, kindling: bool) -> String:
 	var u := rng.randf()
 	if kindling:
-		return "abete" if u < 0.6 else ("betulla" if u < 0.8 else "faggio")
+		return "spruce" if u < 0.6 else ("birch" if u < 0.8 else "beech")
 	if u < 0.35:
-		return "faggio"
+		return "beech"
 	if u < 0.6:
-		return "quercia"
+		return "oak"
 	if u < 0.8:
-		return "betulla"
-	return "abete"
+		return "birch"
+	return "spruce"
 
 
 ## "Faggio · tondo · 28 cm" (+ "· umido").
 static func describe(p: Dictionary) -> String:
-	var sp: Dictionary = SPECIES.get(String(p.get("species", "faggio")), SPECIES.faggio)
+	var sp: Dictionary = SPECIES.get(String(p.get("species", "beech")), SPECIES.beech)
 	var t := "%s · %s · %d cm" % [sp.label, KIND_LABEL.get(String(p.get("kind", "tondo")), "tondo"),
 			roundi(float(p.get("length", 0.25)) * 100.0)]
 	if float(p.get("moisture", 0.15)) > 0.28:
@@ -173,7 +173,7 @@ static func describe(p: Dictionary) -> String:
 ## Il ciocco pronto (non ancora nella scena).
 static func make(params: Dictionary) -> RigidBody3D:
 	var p := params.duplicate()
-	p["sp"] = SPECIES.get(String(p.get("species", "faggio")), SPECIES.faggio)
+	p["sp"] = SPECIES.get(String(p.get("species", "beech")), SPECIES.beech)
 	var fw: RigidBody3D = Firewood.new()
 	var pre := _claim_prebuilt(int(p.get("_pool_id", -1)))
 	p.erase("_pool_id")
@@ -231,7 +231,7 @@ static func _refill() -> void:
 	while nk < POOL_PER_CLASS or nl < POOL_PER_CLASS:
 		var kindling := nk < POOL_PER_CLASS
 		var p := params_for("legnetto", _pool_rng) if kindling else _random_log_params(_pool_rng)
-		p["sp"] = SPECIES.get(String(p.species), SPECIES.faggio)
+		p["sp"] = SPECIES.get(String(p.species), SPECIES.beech)
 		var job := PrebuildJob.new()
 		job.factory = factory
 		job.params = p

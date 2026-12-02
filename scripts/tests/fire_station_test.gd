@@ -23,8 +23,8 @@ func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--shots="):
 			shots = a.trim_prefix("--shots=")
-		elif a.begins_with("--tempo="):
-			tempo = float(a.trim_prefix("--tempo="))
+		elif a.begins_with("--time-scale="):
+			tempo = float(a.trim_prefix("--time-scale="))
 	if shots != "":
 		DirAccess.make_dir_recursive_absolute(shots)
 	_build_room()

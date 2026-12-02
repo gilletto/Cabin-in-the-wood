@@ -16,8 +16,8 @@ const EMBER := preload("res://shaders/fire/ember.gdshader")
 const FACTORY_PATH := "res://scripts/fire/log_factory.gd"
 const SIM_PATH := "res://scripts/fire/fire_sim.gd"
 
-const SPECIES := ["faggio", "quercia", "betulla", "abete"]
-const BARK := {"faggio": 0.003, "quercia": 0.011, "betulla": 0.004, "abete": 0.007}
+const SPECIES := ["beech", "oak", "birch", "spruce"]
+const BARK := {"beech": 0.003, "oak": 0.011, "birch": 0.004, "spruce": 0.007}
 const STAGES := ["fresco", "scottato", "fiamma", "brace", "cenere", "spento", "umido", "sfrigola"]
 const NA := 8
 
@@ -178,7 +178,7 @@ func _build_species() -> void:
 			var sp: String = SPECIES[si]
 			var kind: String = kinds[ki]
 			var r := 0.055 if kind != "legnetto" else 0.07
-			if sp == "quercia":
+			if sp == "oak":
 				r += 0.01
 			var lg := 0.3 if kind != "legnetto" else 0.26
 			var mi := _make_log(kind, sp, lg, r, _state_img("fresco", 8), float(si * 4 + ki) + 0.3, 0.0)
@@ -192,7 +192,7 @@ func _build_stages() -> void:
 	var g := _group("stadi", Vector3(0.0, 0.0, 0.0))
 	_floor(g, Vector2(4, 3), Color(0.07, 0.065, 0.06))
 	_lamp(g, Vector3(0.0, 1.0, 1.0), 0.9, Color(1.0, 0.7, 0.45), 4.0)
-	var rows := [["tondo", "faggio"], ["mezzo", "quercia"], ["quarto", "abete"], ["tondo", "betulla"]]
+	var rows := [["tondo", "beech"], ["mezzo", "oak"], ["quarto", "spruce"], ["tondo", "birch"]]
 	for ri in rows.size():
 		for si in STAGES.size():
 			var st: String = STAGES[si]
@@ -253,9 +253,9 @@ func _build_hearth() -> void:
 	g.add_child(bed)
 	# ciocchi: due paralleli sulla griglia, uno di traverso sopra
 	var logs := [
-		["mezzo", "faggio", 0.32, 0.055, Vector3(-0.02, 0.0, -0.1), 6.0, 0.0],
-		["tondo", "quercia", 0.30, 0.05, Vector3(0.02, 0.0, 0.07), -4.0, 0.0],
-		["quarto", "abete", 0.30, 0.06, Vector3(0.0, 0.0, -0.01), 70.0, 1.0],
+		["mezzo", "beech", 0.32, 0.055, Vector3(-0.02, 0.0, -0.1), 6.0, 0.0],
+		["tondo", "oak", 0.30, 0.05, Vector3(0.02, 0.0, 0.07), -4.0, 0.0],
+		["quarto", "spruce", 0.30, 0.06, Vector3(0.0, 0.0, -0.01), 70.0, 1.0],
 	]
 	var obs := []
 	for i in logs.size():

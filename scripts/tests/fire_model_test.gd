@@ -175,32 +175,32 @@ func _setup_scenario() -> void:
 		"lone_log":
 			_end_t = 720.0
 			var r := 0.05
-			_spawn("ciocco", "tondo", "faggio", 0.15, 0.30, 0.10, Vector3(0, GRATE_TOP + r + 0.006, 0), 0.0)
+			_spawn("ciocco", "tondo", "beech", 0.15, 0.30, 0.10, Vector3(0, GRATE_TOP + r + 0.006, 0), 0.0)
 			_pilot_later(Vector3(0.0, 0.045, 0.0))
 		"three_logs":
 			_end_t = 900.0
-			_spawn("basso_A", "tondo", "faggio", 0.15, 0.30, 0.09, Vector3(0, GRATE_TOP + 0.045 + 0.006, -0.065), 0.0)
-			_spawn("basso_B", "tondo", "faggio", 0.15, 0.30, 0.09, Vector3(0, GRATE_TOP + 0.045 + 0.006, 0.065), 0.0)
-			_spawn("sopra", "tondo", "faggio", 0.15, 0.30, 0.09, Vector3(0, GRATE_TOP + 0.09 + 0.045 + 0.01, 0.0), 90.0)
-			_spawn("legnetto_1", "legnetto", "abete", 0.12, 0.25, 0.028, Vector3(0.0, GRATE_TOP + 0.015, -0.012), 0.0)
-			_spawn("legnetto_2", "legnetto", "abete", 0.12, 0.25, 0.028, Vector3(0.0, GRATE_TOP + 0.015, 0.018), 0.0)
+			_spawn("basso_A", "tondo", "beech", 0.15, 0.30, 0.09, Vector3(0, GRATE_TOP + 0.045 + 0.006, -0.065), 0.0)
+			_spawn("basso_B", "tondo", "beech", 0.15, 0.30, 0.09, Vector3(0, GRATE_TOP + 0.045 + 0.006, 0.065), 0.0)
+			_spawn("sopra", "tondo", "beech", 0.15, 0.30, 0.09, Vector3(0, GRATE_TOP + 0.09 + 0.045 + 0.01, 0.0), 90.0)
+			_spawn("legnetto_1", "legnetto", "spruce", 0.12, 0.25, 0.028, Vector3(0.0, GRATE_TOP + 0.015, -0.012), 0.0)
+			_spawn("legnetto_2", "legnetto", "spruce", 0.12, 0.25, 0.028, Vector3(0.0, GRATE_TOP + 0.015, 0.018), 0.0)
 			_pilot_later(Vector3(0.0, 0.045, 0.0))
 		"wet_log":
 			_end_t = 900.0
-			_spawn("umido_A", "tondo", "faggio", 0.42, 0.30, 0.09, Vector3(0, GRATE_TOP + 0.045 + 0.006, -0.065), 0.0)
-			_spawn("umido_B", "tondo", "faggio", 0.42, 0.30, 0.09, Vector3(0, GRATE_TOP + 0.045 + 0.006, 0.065), 0.0)
-			_spawn("umido_sopra", "tondo", "faggio", 0.42, 0.30, 0.09, Vector3(0, GRATE_TOP + 0.09 + 0.045 + 0.01, 0.0), 90.0)
-			_spawn("legnetto_1", "legnetto", "abete", 0.12, 0.25, 0.028, Vector3(0.0, GRATE_TOP + 0.015, -0.012), 0.0)
-			_spawn("legnetto_2", "legnetto", "abete", 0.12, 0.25, 0.028, Vector3(0.0, GRATE_TOP + 0.015, 0.018), 0.0)
+			_spawn("umido_A", "tondo", "beech", 0.42, 0.30, 0.09, Vector3(0, GRATE_TOP + 0.045 + 0.006, -0.065), 0.0)
+			_spawn("umido_B", "tondo", "beech", 0.42, 0.30, 0.09, Vector3(0, GRATE_TOP + 0.045 + 0.006, 0.065), 0.0)
+			_spawn("umido_sopra", "tondo", "beech", 0.42, 0.30, 0.09, Vector3(0, GRATE_TOP + 0.09 + 0.045 + 0.01, 0.0), 90.0)
+			_spawn("legnetto_1", "legnetto", "spruce", 0.12, 0.25, 0.028, Vector3(0.0, GRATE_TOP + 0.015, -0.012), 0.0)
+			_spawn("legnetto_2", "legnetto", "spruce", 0.12, 0.25, 0.028, Vector3(0.0, GRATE_TOP + 0.015, 0.018), 0.0)
 			_pilot_later(Vector3(0.0, 0.045, 0.0))
 		"kindling_teepee":
 			# "castello" di legnetti (due strati incrociati) sopra l'accendifuoco
 			_end_t = 300.0
 			for i in 3:
-				_spawn("legnetto_%d" % i, "legnetto", "abete", 0.12, 0.24, 0.026,
+				_spawn("legnetto_%d" % i, "legnetto", "spruce", 0.12, 0.24, 0.026,
 						Vector3(0.0, GRATE_TOP + 0.013, -0.05 + i * 0.05), 0.0)
 			for i in 3:
-				_spawn("legnetto_%d" % (i + 3), "legnetto", ["abete", "betulla", "faggio"][i], 0.12, 0.22, 0.026,
+				_spawn("legnetto_%d" % (i + 3), "legnetto", ["spruce", "birch", "beech"][i], 0.12, 0.22, 0.026,
 						Vector3(-0.06 + i * 0.06, GRATE_TOP + 0.04, 0.0), 90.0)
 			_pilot_later(Vector3(0.0, 0.045, 0.0))
 		"embers_relight":
@@ -209,22 +209,22 @@ func _setup_scenario() -> void:
 			for cz in 6:
 				for cx in 10:
 					bed.add_coals(Vector3(-0.16 + cx * 0.035, 0.0, -0.08 + cz * 0.032), 10.0e-6, 820.0)
-			_spawn("nuovo", "mezzo", "quercia", 0.16, 0.28, 0.12, Vector3(0, GRATE_TOP + 0.05, 0), 0.0, 0.0, 180.0)
+			_spawn("nuovo", "mezzo", "oak", 0.16, 0.28, 0.12, Vector3(0, GRATE_TOP + 0.05, 0), 0.0, 0.0, 180.0)
 		"collapse":
 			_end_t = 1500.0
-			_spawn("appoggio_A", "tondo", "faggio", 0.15, 0.32, 0.10, Vector3(0, GRATE_TOP + 0.05 + 0.006, -0.075), 0.0)
-			_spawn("appoggio_B", "tondo", "faggio", 0.15, 0.32, 0.10, Vector3(0, GRATE_TOP + 0.05 + 0.006, 0.075), 0.0)
-			_spawn("traverso", "tondo", "betulla", 0.15, 0.32, 0.075, Vector3(0, GRATE_TOP + 0.10 + 0.0375 + 0.01, 0.0), 90.0)
+			_spawn("appoggio_A", "tondo", "beech", 0.15, 0.32, 0.10, Vector3(0, GRATE_TOP + 0.05 + 0.006, -0.075), 0.0)
+			_spawn("appoggio_B", "tondo", "beech", 0.15, 0.32, 0.10, Vector3(0, GRATE_TOP + 0.05 + 0.006, 0.075), 0.0)
+			_spawn("traverso", "tondo", "birch", 0.15, 0.32, 0.075, Vector3(0, GRATE_TOP + 0.10 + 0.0375 + 0.01, 0.0), 90.0)
 			tracked.traverso.split.connect(_on_main_split)
-			_spawn("legnetto_1", "legnetto", "abete", 0.12, 0.25, 0.028, Vector3(0.0, GRATE_TOP + 0.015, -0.015), 0.0)
-			_spawn("legnetto_2", "legnetto", "abete", 0.12, 0.25, 0.028, Vector3(0.0, GRATE_TOP + 0.015, 0.015), 0.0)
-			_spawn("legnetto_3", "legnetto", "betulla", 0.12, 0.25, 0.026, Vector3(0.0, GRATE_TOP + 0.045, 0.0), 0.0)
+			_spawn("legnetto_1", "legnetto", "spruce", 0.12, 0.25, 0.028, Vector3(0.0, GRATE_TOP + 0.015, -0.015), 0.0)
+			_spawn("legnetto_2", "legnetto", "spruce", 0.12, 0.25, 0.028, Vector3(0.0, GRATE_TOP + 0.015, 0.015), 0.0)
+			_spawn("legnetto_3", "legnetto", "birch", 0.12, 0.25, 0.026, Vector3(0.0, GRATE_TOP + 0.045, 0.0), 0.0)
 			_pilot_later(Vector3(0.0, 0.045, 0.0))
 		"gallery":
 			# un pezzo per tipo e specie, fermi, per guardarli (con --shots)
 			_end_t = 2.0
 			var kinds := ["tondo", "mezzo", "quarto", "nodoso", "legnetto"]
-			var sps := ["faggio", "quercia", "betulla", "abete"]
+			var sps := ["beech", "oak", "birch", "spruce"]
 			for i in kinds.size():
 				for j in sps.size():
 					var lg := _spawn("g%d%d" % [i, j], kinds[i], sps[j], 0.15 if j != 2 else 0.4, 0.26, -1.0,
@@ -234,13 +234,13 @@ func _setup_scenario() -> void:
 			_end_t = 240.0
 			var zs := [-0.14, -0.047, 0.047, 0.14]
 			for i in 4:
-				_spawn("p%d" % i, "tondo", ["faggio", "quercia", "betulla", "abete"][i], 0.15, 0.30, 0.085,
+				_spawn("p%d" % i, "tondo", ["beech", "oak", "birch", "spruce"][i], 0.15, 0.30, 0.085,
 						Vector3(0, GRATE_TOP + 0.043 + 0.006, zs[i]), 0.0)
 			for i in 4:
-				_spawn("q%d" % i, "mezzo" if i % 2 == 0 else "quarto", "faggio", 0.15, 0.26, 0.12,
+				_spawn("q%d" % i, "mezzo" if i % 2 == 0 else "quarto", "beech", 0.15, 0.26, 0.12,
 						Vector3(-0.15 + i * 0.1, GRATE_TOP + 0.085 + 0.06, 0.0), 90.0)
 			for i in 4:
-				_spawn("r%d" % i, "tondo", "abete", 0.15, 0.30, 0.08,
+				_spawn("r%d" % i, "tondo", "spruce", 0.15, 0.30, 0.08,
 						Vector3(0, GRATE_TOP + 0.21 + 0.04, zs[i]), 0.0)
 			_pilot_later(Vector3(-0.1, 0.045, 0.0))
 			_pilot_later(Vector3(0.1, 0.045, 0.0))

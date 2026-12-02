@@ -1,5 +1,5 @@
 extends RefCounted
-## Corteccia fotografica dei ciocchi (texture CC0 in assets/textures/ciocchi/<specie>/)
+## Corteccia fotografica dei ciocchi (texture CC0 in assets/textures/logs/<specie>/)
 ## e piccole differenze del legno interno tra ciocchi della stessa specie.
 ##
 ## Come il pezzo sul banco, la foto si vede solo negli stili grafici realistici
@@ -7,19 +7,19 @@ extends RefCounted
 ## corteccia procedurale. Le texture si caricano una volta sola e si condividono.
 ## Se una cartella manca il ciocco resta procedurale.
 
-const TEX_DIR := "res://assets/textures/ciocchi/"
+const TEX_DIR := "res://assets/textures/logs/"
 
 ## Per specie: file, metri di corteccia per ogni ripetizione (attorno, lungo il
 ## ciocco: rispetta le proporzioni della foto), tinta e quanto togliere del verde
 ## del muschio. La tinta porta il colore medio della foto verso quello della specie.
 const SETS := {
-	"faggio": {"name": "Bark005", "tile": Vector2(0.36, 0.18),
+	"beech": {"name": "Bark005", "tile": Vector2(0.36, 0.18),
 		"tint": Color(1.40, 1.36, 1.50), "desat": 0.65},
-	"quercia": {"name": "jolcham_oak_bark_01", "tile": Vector2(0.20, 0.40),
+	"oak": {"name": "jolcham_oak_bark_01", "tile": Vector2(0.20, 0.40),
 		"tint": Color(1.05, 1.02, 1.0), "desat": 0.35},
-	"betulla": {"name": "BirchBark01", "tile": Vector2(0.22, 0.44),
+	"birch": {"name": "BirchBark01", "tile": Vector2(0.22, 0.44),
 		"tint": Color(1.25, 1.24, 1.24), "desat": 0.3},
-	"abete": {"name": "Bark014", "tile": Vector2(0.26, 0.26),
+	"spruce": {"name": "Bark014", "tile": Vector2(0.26, 0.26),
 		"tint": Color(0.95, 0.95, 0.98), "desat": 0.2},
 }
 

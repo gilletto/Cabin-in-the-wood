@@ -242,7 +242,7 @@ func setup(p: Dictionary, field: Dictionary, prebuilt: RemeshJob = null) -> void
 	params = p.duplicate()
 	_sp = p.get("sp", {})
 	if _sp.is_empty():
-		_sp = _species_fallback(String(p.get("species", "faggio")))
+		_sp = _species_fallback(String(p.get("species", "beech")))
 	_rho = float(p.get("density", 600.0))
 	_mc = float(p.get("moisture", 0.15))
 	voxel = float(field.voxel)
@@ -398,7 +398,7 @@ func _make_material() -> void:
 			m.set_shader_parameter("ring_density", float(_sp.rings))
 		# ogni ciocco un albero diverso (anelli, alburno, tinta) e corteccia fotografica
 		BarkTextures.vary_interior(m, _sp, int(params.get("seed", 0)))
-		BarkTextures.apply(m, String(params.get("species", "faggio")), kindling)
+		BarkTextures.apply(m, String(params.get("species", "beech")), kindling)
 		# legno umido: niente fessure da stagionatura
 		m.set_shader_parameter("check_amount", clampf(1.0 - (_mc - 0.15) / 0.2, 0.0, 1.0))
 		material = m
@@ -415,7 +415,7 @@ func _make_material() -> void:
 ## Riapplica la corteccia fotografica (cambio di stile F6 o di qualità F4).
 func refresh_bark() -> void:
 	if material is ShaderMaterial:
-		BarkTextures.apply(material as ShaderMaterial, String(params.get("species", "faggio")),
+		BarkTextures.apply(material as ShaderMaterial, String(params.get("species", "beech")),
 				String(params.get("kind", "")) == "legnetto")
 
 

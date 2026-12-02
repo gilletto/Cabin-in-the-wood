@@ -1,7 +1,7 @@
 # tools/eztree — generatore degli alberi
 
 Genera in modo headless (Node, senza browser né Godot) i modelli GLB in
-`assets/nature/alberi/` usando la libreria **EZ-Tree** di Dan Greenheck
+`assets/nature/trees/` usando la libreria **EZ-Tree** di Dan Greenheck
 (`@dgreenheck/ez-tree@1.1.0`, licenza MIT, https://github.com/dgreenheck/ez-tree)
 e three.js 0.170.0 (MIT).
 
@@ -10,7 +10,7 @@ e three.js 0.170.0 (MIT).
 ```sh
 cd tools/eztree
 npm install                     # crea node_modules/ (NON va committato)
-npm run genera                  # = node genera_alberi.mjs --out ../../assets/nature/alberi
+npm run genera                  # = node genera_alberi.mjs --out ../../assets/nature/trees
 npm run valida                  # rilegge i GLB e controlla conteggi, bounds, normali, UV
 ```
 

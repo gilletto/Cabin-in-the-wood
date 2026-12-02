@@ -1,6 +1,0 @@
-[gd_scene format=3]
-
-[ext_resource type="Script" path="res://scripts/outdoor/zona_libera.gd" id="1_4go4l"]
-
-[node name="ZonaLibera" type="Node3D" unique_id=1391906165]
-script = ExtResource("1_4go4l")

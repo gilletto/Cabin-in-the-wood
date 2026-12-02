@@ -1,0 +1,15 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/outdoor/forest_piece.gd" id="1_djkdl"]
+[ext_resource type="ArrayMesh" path="res://scenes/forest/pieces/mesh/dry_branches_medium_01_0.res" id="2_458i7"]
+
+[node name="dry_branches_medium_01_0" type="Node3D" unique_id=328928011]
+script = ExtResource("1_djkdl")
+kind = 2
+model = "dry_branches_medium_01"
+autumn = 0.0
+view_distance = 45.0
+
+[node name="Modello" type="MeshInstance3D" parent="." unique_id=268097791]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0033645853, 0.053956836, 0.0161677)
+mesh = ExtResource("2_458i7")

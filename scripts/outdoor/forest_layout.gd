@@ -1,6 +1,6 @@
 extends RefCounted
 ## Il disegno del bosco attorno alla casetta, in un posto solo: lo usano il
-## generatore del terreno (tools/bosco/genera_bosco.gd) e la disposizione di
+## generatore del terreno (tools/forest/generate_forest.gd) e la disposizione di
 ## alberi, rocce e piante (forest_scatter.gd), così sentiero, torrente e radura
 ## coincidono sempre.
 ##
@@ -18,7 +18,7 @@ const GROUND_Y := -0.24 ## quota del terreno attorno alla casetta (vedi cabin_ex
 const SEED := 20261201
 
 ## Indici delle texture del terreno (Terrain3DTextureAsset id) e cartelle in
-## res://assets/nature/terreno/
+## res://assets/nature/terrain/
 const TEX := {"foglie": 0, "aghi": 1, "fango": 2, "sentiero": 3, "erba": 4, "roccia": 5, "ghiaia": 6}
 
 ## Punti di controllo (x, z): poi lisciati con Catmull-Rom e increspati un poco.

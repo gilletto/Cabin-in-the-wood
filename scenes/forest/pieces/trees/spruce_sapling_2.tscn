@@ -1,0 +1,12 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/outdoor/forest_piece.gd" id="1_fyr1g"]
+[ext_resource type="PackedScene" path="res://assets/nature/trees/spruce/spruce_2.glb" id="2_p578b"]
+
+[node name="spruce_sapling_2" type="Node3D" unique_id=1167843512]
+script = ExtResource("1_fyr1g")
+model = "spruce/spruce_2.glb"
+model_scale = 0.25
+
+[node name="Modello" type="Node3D" parent="." unique_id=1164792598 instance=ExtResource("2_p578b")]
+transform = Transform3D(0.25, 0, 0, 0, 0.25, 0, 0, 0, 0.25, 0, 0, 0)

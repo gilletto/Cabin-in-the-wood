@@ -10,17 +10,17 @@
 ## Texture
 Foto PBR da Poly Haven, licenza CC0 (https://polyhaven.com/license): non serve citarle, ma è
 buona abitudine. Si vedono solo negli stili grafici realistici (F6); lo stile "Attuale" è tutto procedurale.
-- `assets/textures/tavolo/`: Wood Table Worn, https://polyhaven.com/a/wood_table_worn (2K; la mappa AO/rugosità importata a 1K)
-- `assets/textures/pavimento/`: Wood Floor Worn, https://polyhaven.com/a/wood_floor_worn (1K)
-- `assets/textures/tronchi/`: Rough Wood, https://polyhaven.com/a/rough_wood (1K)
-- `assets/textures/pietra/`: Rock Surface, https://polyhaven.com/a/rock_surface (1K)
-- `assets/textures/corteccia/`: Bark Brown 02, https://polyhaven.com/a/bark_brown_02 (file 2K, importati a 1K)
+- `assets/textures/table/`: Wood Table Worn, https://polyhaven.com/a/wood_table_worn (2K; la mappa AO/rugosità importata a 1K)
+- `assets/textures/floor/`: Wood Floor Worn, https://polyhaven.com/a/wood_floor_worn (1K)
+- `assets/textures/trunks/`: Rough Wood, https://polyhaven.com/a/rough_wood (1K)
+- `assets/textures/stone/`: Rock Surface, https://polyhaven.com/a/rock_surface (1K)
+- `assets/textures/bark/`: Bark Brown 02, https://polyhaven.com/a/bark_brown_02 (file 2K, importati a 1K)
 
 ## Suoni del banco e degli oggetti del camino
 Registrazioni da Freesound, tutte con licenza CC0 (pubblico dominio,
 https://creativecommons.org/publicdomain/zero/1.0/): non serve citarle, ma è buona abitudine.
-Tagliate e ritoccate in `assets/audio/legno/` (dettagli per file in `assets/audio/legno/LEGGIMI.md`);
-da qui vengono anche `assets/audio/fire/camino_soffio_*` e `assets/audio/bosco/ascia_fruscio_*`.
+Tagliate e ritoccate in `assets/audio/wood/` (dettagli per file in `assets/audio/wood/README.md`);
+da qui vengono anche `assets/audio/fire/camino_soffio_*` e `assets/audio/forest/ascia_fruscio_*`.
 - Hano_van_Dalen, "WOODImpt_Hatchet Chopping Small Log_HvD_OwSFX", https://freesound.org/people/Hano_van_Dalen/sounds/767325/
 - mael46, "chop.wav", https://freesound.org/people/mael46/sounds/640450/
 - ElSchorscho, "chopping wood_light [459]", https://freesound.org/people/ElSchorscho/sounds/847817/
@@ -74,7 +74,7 @@ da qui vengono anche `assets/audio/fire/camino_soffio_*` e `assets/audio/bosco/a
 - ZHRØ, "Swinging axe.mp3", https://freesound.org/people/ZHR%C3%98/sounds/514162/
 
 ## Passi
-Registrazioni da Freesound, tutte CC0. Tagliate in `assets/audio/passi/` (dettagli in `assets/audio/passi/LEGGIMI.md`).
+Registrazioni da Freesound, tutte CC0. Tagliate in `assets/audio/footsteps/` (dettagli in `assets/audio/footsteps/README.md`).
 - IENBA, "Footsteps on wood floor", https://freesound.org/people/IENBA/sounds/485421/
 - jb_stems, "Boot Footsteps on wooden surface", https://freesound.org/people/jb_stems/sounds/614291/
 - Nox_Sound, "Footsteps_Wood_Walk_Mono.wav", https://freesound.org/people/Nox_Sound/sounds/543685/
@@ -107,7 +107,7 @@ Registrazioni da Freesound, tutte CC0. Tagliate in `assets/audio/passi/` (dettag
 ## Suoni del camino
 Registrazioni da Freesound, tutte con licenza CC0 (pubblico dominio,
 https://creativecommons.org/publicdomain/zero/1.0/): non serve citarle, ma è buona abitudine.
-Tagliate e ritoccate per il gioco in `assets/audio/fire/` (dettagli per file in `assets/audio/fire/LEGGIMI.md`).
+Tagliate e ritoccate per il gioco in `assets/audio/fire/` (dettagli per file in `assets/audio/fire/README.md`).
 - BonnyOrbit, "Fireplace crackling wood little flame.wav", https://freesound.org/people/BonnyOrbit/sounds/484338/
 - Sadiquecat, "Inside fireplace (Crackling)", https://freesound.org/people/Sadiquecat/sounds/800660/
 - petebuchwald, "Fireplace for Six Minutes (Stereo)", https://freesound.org/people/petebuchwald/sounds/496130/
@@ -125,26 +125,26 @@ Tagliate e ritoccate per il gioco in `assets/audio/fire/` (dettagli per file in 
 - ninjaotter, "Fire Iron, Poking Wood, Fireplace, Indoors, Clanging metal", https://freesound.org/people/ninjaotter/sounds/423288/
 
 ## Cortecce dei ciocchi del camino
-Texture CC0 (pubblico dominio), in `assets/textures/ciocchi/<specie>/` (dettagli in
-`assets/textures/ciocchi/LEGGIMI.md`):
+Texture CC0 (pubblico dominio), in `assets/textures/logs/<specie>/` (dettagli in
+`assets/textures/logs/README.md`):
 - faggio: ambientCG "Bark 005", https://ambientcg.com/view?id=Bark005 (1K)
 - quercia: Poly Haven "Jolcham Oak Bark 01", https://polyhaven.com/a/jolcham_oak_bark_01 (1K)
 - betulla: cgbookcase "Birch Bark 01", https://www.cgbookcase.com/textures/birch-bark-01 (1K)
 - abete: ambientCG "Bark 014", https://ambientcg.com/view?id=Bark014 (1K)
 
 ## Bosco esterno
-Tutto CC0 o MIT, dettagli in `assets/nature/LEGGIMI.md` e `assets/nature/alberi/LEGGIMI.md`.
+Tutto CC0 o MIT, dettagli in `assets/nature/README.md` e `assets/nature/trees/README.md`.
 - Strati del terreno, rocce, piante, ceppi, tronchi caduti: Poly Haven (CC0), https://polyhaven.com
 - Atlanti di foglie e fili d'erba: ambientCG (CC0 1.0), https://ambientcg.com
 - Alberi: generati con EZ-Tree di Dan Greenheck (MIT), https://github.com/dgreenheck/ez-tree
-  (`tools/eztree/`); le foglie PNG di EZ-Tree sono MIT (`assets/nature/alberi/_texture_eztree/`).
+  (`tools/eztree/`); le foglie PNG di EZ-Tree sono MIT (`assets/nature/trees/_texture_eztree/`).
   Le cortecce sono quelle CC0 dei ciocchi del camino.
 - Terreno: Terrain3D di Cory Petkovsek, Roope Palmroos e contributori (MIT),
   https://github.com/TokisanGames/Terrain3D (`addons/terrain_3d/`).
 
 ## Abbattimento degli alberi
-- Ascia: Poly Haven "Wooden Axe 02" (CC0), https://polyhaven.com/a/wooden_axe_02 (`assets/nature/attrezzi/`)
-- Suoni (Freesound, tutti CC0; tagliati e normalizzati in `assets/audio/bosco/`, dettagli in `assets/audio/bosco/LEGGIMI.md`):
+- Ascia: Poly Haven "Wooden Axe 02" (CC0), https://polyhaven.com/a/wooden_axe_02 (`assets/nature/tools/`)
+- Suoni (Freesound, tutti CC0; tagliati e normalizzati in `assets/audio/forest/`, dettagli in `assets/audio/forest/README.md`):
   - JesterWhoo, "Chopping a tree trunk with an Axe. OWI.wav", https://freesound.org/people/JesterWhoo/sounds/706978/
   - MioMeg, "Hitting tree stump with Axe", https://freesound.org/people/MioMeg/sounds/708273/
   - xkeril, "Axe chopping wood", https://freesound.org/people/xkeril/sounds/753925/

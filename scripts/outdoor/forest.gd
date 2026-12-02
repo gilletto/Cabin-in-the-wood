@@ -1,16 +1,16 @@
 extends Node3D
-## Il bosco attorno alla casetta (scena scenes/bosco.tscn, generata da
-## tools/bosco/genera_bosco.gd): il terreno Terrain3D è già nella scena; qui si
+## Il bosco attorno alla casetta (scena scenes/forest.tscn, generata da
+## tools/forest/generate_forest.gd): il terreno Terrain3D è già nella scena; qui si
 ## aggiungono a ogni avvio alberi, rocce, piante e il torrente (forest_scatter.gd,
 ## sempre uguali: semi fissi), e si seguono qualità (F4), stile (F6) e ora (F7).
-## Quadro a quattro mani: sotto "AMano" ci sono i pezzi messi nell'editor
-## (scenes/bosco/pezzi/: alberi, sassi, piante, zone libere; il bordo fitto è
-## lì, da tools/bosco/genera_bordo.gd). All'avvio diventano parte del bosco e lo
+## Quadro a quattro mani: sotto "HandPlaced" ci sono i pezzi messi nell'editor
+## (scenes/forest/pieces/: alberi, sassi, piante, zone libere; il bordo fitto è
+## lì, da tools/forest/generate_border.gd). All'avvio diventano parte del bosco e lo
 ## spargimento automatico non ci mette niente sopra.
 ## Avviata da sola (F6 nell'editor) la scena si fa da sé cielo, Sole e giocatore.
 
 const Scatter := preload("res://scripts/outdoor/forest_scatter.gd")
-const FIELDS := "res://scenes/bosco/campi.res"
+const FIELDS := "res://scenes/forest/fields.res"
 const OutdoorLight := preload("res://scripts/outdoor/outdoor_light.gd")
 const PlayerScript := preload("res://scripts/level/player.gd")
 const LoadingScreen := preload("res://scripts/ui/loading_screen.gd")
@@ -39,7 +39,7 @@ func _ready() -> void:
 		return
 	var fields := load(FIELDS) as Image
 	if fields == null:
-		push_warning("Bosco: manca " + FIELDS + " (rilancia tools/bosco/genera_bosco.gd)")
+		push_warning("Bosco: manca " + FIELDS + " (rilancia tools/forest/generate_forest.gd)")
 		return
 	_solo = get_parent() == get_tree().root
 	var q: Variant = get_parent().get("quality") if get_parent() != null and not _solo else null
@@ -51,7 +51,7 @@ func _ready() -> void:
 	scatter = Scatter.new()
 	scatter.begin(self, terrain, fields, quality)
 	# i pezzi messi a mano: entrano nel bosco, poi i nodi dell'editor se ne vanno
-	var hand_root := get_node_or_null("AMano")
+	var hand_root := get_node_or_null("HandPlaced")
 	if hand_root != null:
 		var hand: Array = []
 		for n in hand_root.find_children("*", "Node3D", true, false):
@@ -141,8 +141,8 @@ var _solo_msg: Label
 func _setup_solo() -> void:
 	quality = 0
 	for a in OS.get_cmdline_user_args():
-		if a.begins_with("--qualita="):
-			quality = clampi(a.trim_prefix("--qualita=").to_int(), 0, 2)
+		if a.begins_with("--quality="):
+			quality = clampi(a.trim_prefix("--quality=").to_int(), 0, 2)
 	var env := Environment.new()
 	env.background_mode = Environment.BG_SKY
 	env.tonemap_mode = Environment.TONE_MAPPER_AGX

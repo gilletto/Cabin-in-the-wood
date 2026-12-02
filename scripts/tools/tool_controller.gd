@@ -608,7 +608,7 @@ func _cut_segment(a: Vector3, b: Vector3) -> void:
 		_sound_accum += dist
 		if _sound_accum > 0.012:
 			_sound_accum = 0.0
-			sfx.play("banco_sgorbia" if current == GOUGE else "banco_due_manici" if current == DRAWKNIFE else "banco_coltello", -6.0)
+			sfx.play("bench_gouge" if current == GOUGE else "bench_drawknife" if current == DRAWKNIFE else "bench_knife", -6.0)
 		if _curl_len >= CURL_MAX:
 			_detach_curl()
 	else:
@@ -1381,7 +1381,7 @@ func _scrape_step() -> void:
 		_sound_accum += 0.0015
 		if _sound_accum > 0.006:
 			_sound_accum = 0.0
-			sfx.play("banco_raschietto", -14.0)
+			sfx.play("bench_scraper", -14.0)
 
 
 ## Raschietto: quanto andrebbe dentro la forma passando qui (m, negativo =

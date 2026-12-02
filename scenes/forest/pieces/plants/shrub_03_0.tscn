@@ -1,0 +1,15 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/outdoor/forest_piece.gd" id="1_0766a"]
+[ext_resource type="ArrayMesh" path="res://scenes/forest/pieces/mesh/shrub_03_0.res" id="2_otfat"]
+
+[node name="shrub_03_0" type="Node3D" unique_id=165139121]
+script = ExtResource("1_0766a")
+kind = 2
+model = "shrub_03"
+autumn = 0.55
+view_distance = 80.0
+
+[node name="Modello" type="MeshInstance3D" parent="." unique_id=1511120547]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.026768103, 0.001825715, -0.002895929)
+mesh = ExtResource("2_otfat")

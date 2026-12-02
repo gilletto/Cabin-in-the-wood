@@ -1,0 +1,10 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/outdoor/forest_piece.gd" id="1_cm5c3"]
+[ext_resource type="PackedScene" path="res://assets/nature/trees/birch/birch_2.glb" id="2_tbnjr"]
+
+[node name="birch_2" type="Node3D" unique_id=179717838]
+script = ExtResource("1_cm5c3")
+model = "birch/birch_2.glb"
+
+[node name="Modello" type="Node3D" parent="." unique_id=1091866051 instance=ExtResource("2_tbnjr")]

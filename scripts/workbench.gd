@@ -84,13 +84,13 @@ func _ready() -> void:
 		_views_test.call_deferred()
 	elif "--campione" in OS.get_cmdline_user_args():
 		_reference_test.call_deferred()
-	elif "--segni" in OS.get_cmdline_user_args():
+	elif "--marks" in OS.get_cmdline_user_args():
 		_marks_test.call_deferred()
 	elif "--carta" in OS.get_cmdline_user_args():
 		_sand_test.call_deferred()
-	elif "--sega" in OS.get_cmdline_user_args():
+	elif "--saw" in OS.get_cmdline_user_args():
 		_saw_test.call_deferred()
-	elif "--coltello" in OS.get_cmdline_user_args():
+	elif "--knife" in OS.get_cmdline_user_args():
 		_knife_ortho_test.call_deferred()
 	elif "--analisi" in OS.get_cmdline_user_args():
 		_analysis_test.call_deferred()
@@ -1068,8 +1068,8 @@ func _reference_test() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--shots="):
 			shots = a.trim_prefix("--shots=")
-		if a.begins_with("--forma="):
-			piece.guide_shape = maxi(GuideShapes.NAMES.find(a.trim_prefix("--forma=")), 0)
+		if a.begins_with("--shape="):
+			piece.guide_shape = maxi(GuideShapes.NAMES.find(a.trim_prefix("--shape=")), 0)
 			piece.new_blank()
 	while not piece.guide_ready:
 		await _frames(5)

@@ -13,14 +13,14 @@ extends Node3D
 ##    rossa = troppo lontano / troppo in alto o in basso).
 ## Si aggancia alla telecamera del giocatore.
 
-const AXE_SCENE := "res://assets/nature/attrezzi/wooden_axe_02/wooden_axe_02.gltf"
+const AXE_SCENE := "res://assets/nature/tools/wooden_axe_02/wooden_axe_02.gltf"
 const FellingTree := preload("res://scripts/felling/felling_tree.gd")
 const REACH := 2.0 ## metri dagli occhi al punto colpito
 const PULL := 230.0 ## pixel di mouse per alzare l'ascia del tutto
 const STRIKE_TIME := 0.14
 const STUCK_TIME := 0.25
 const BACK_TIME := 0.35
-const SOUND_DIR := "res://assets/audio/bosco/"
+const SOUND_DIR := "res://assets/audio/forest/"
 const TILT_MAX := 60.0
 ## Modello (wooden_axe_02): manico lungo +Y, impugnatura in basso, testa in alto,
 ## filo della lama verso +Z. Punti nel sistema del modello:
@@ -78,8 +78,8 @@ var _creak_cool := 0.0
 var _leaf_mat: StandardMaterial3D
 var _dust: CPUParticles3D
 var _forest_hooked := false
-const LEAF_COLORS := {"faggio": Color(0.82, 0.45, 0.14), "quercia": Color(0.62, 0.45, 0.17),
-	"betulla": Color(0.94, 0.78, 0.24), "abete": Color(0.22, 0.28, 0.13)}
+const LEAF_COLORS := {"beech": Color(0.82, 0.45, 0.14), "oak": Color(0.62, 0.45, 0.17),
+	"birch": Color(0.94, 0.78, 0.24), "spruce": Color(0.22, 0.28, 0.13)}
 
 
 ## Foglie un po' diverse tra loro (variazione di chiarezza).
@@ -411,14 +411,14 @@ func _set_world(world: Transform3D, k: float) -> void:
 func _impact() -> void:
 	var ft := _locked_tree
 	if ft == null or not is_instance_valid(ft):
-		_play("ascia_fruscio", _cam.global_position + -_cam.global_transform.basis.z, -12.0)
+		_play("axe_swish", _cam.global_position + -_cam.global_transform.basis.z, -12.0)
 		return
 	var ok := ft.chop(_locked_point, _locked_swing, _locked_tilt, power)
 	if not ok:
 		return
 	_hit = true
 	var light := power < 0.4
-	_play("ascia_colpo_leggero" if light else "ascia_colpo", _locked_point, -2.0 if not light else -6.0)
+	_play("axe_hit_light" if light else "axe_hit", _locked_point, -2.0 if not light else -6.0)
 	_burst_chips(_locked_point, _locked_swing, power, ft.species)
 	shake.emit(0.25 + power * 0.5)
 	if not ft.hit_done.is_connected(_on_hit_done):
@@ -436,14 +436,14 @@ func _on_hit_done(_info: Dictionary, _ft: FellingTree) -> void:
 func _on_creak(level: float, ft: FellingTree) -> void:
 	if _creak_cool <= 0.0:
 		_creak_cool = 2.5 - level
-		_play("albero_scricchiolio", ft.global_position + Vector3.UP * 1.2, -4.0 + level * 4.0)
+		_play("tree_creak", ft.global_position + Vector3.UP * 1.2, -4.0 + level * 4.0)
 		message.emit("L'albero scricchiola…" if level < 0.6 else "Sta per cadere!")
 
 
 func _on_fell(report: Dictionary, ft: FellingTree) -> void:
 	# la cerniera che si strappa, poi il fruscio della chioma che scende
-	_play("albero_scricchiolio", ft.global_position + Vector3.UP * 1.2, 4.0)
-	_play("foglie_fruscio", ft.global_position + Vector3.UP * ft.tree_height * 0.6, 0.0, 30.0)
+	_play("tree_creak", ft.global_position + Vector3.UP * 1.2, 4.0)
+	_play("leaves_rustle", ft.global_position + Vector3.UP * ft.tree_height * 0.6, 0.0, 30.0)
 	message.emit("Cade!")
 	report_ready.emit(report)
 
@@ -454,13 +454,13 @@ func _on_landed(strength: float, ft: FellingTree) -> void:
 	var at := ft.impact_point
 	var dist := _cam.global_position.distance_to(at)
 	var near_k := clampf(1.3 - dist / 30.0, 0.35, 1.3)
-	_play("albero_tonfo", at, 8.0, 40.0)
-	_play("albero_scricchiolio", at, 6.0, 40.0)
-	_play("albero_caduta", at, 2.0, 40.0)
-	_play("foglie_fruscio", at, 4.0, 30.0)
+	_play("tree_thud", at, 8.0, 40.0)
+	_play("tree_creak", at, 6.0, 40.0)
+	_play("tree_fall", at, 2.0, 40.0)
+	_play("leaves_rustle", at, 4.0, 30.0)
 	_flat_thump(near_k * strength)
 	shake.emit((0.8 + strength * 0.9) * near_k)
-	var cols: Array = FellingTree.WOOD_COLORS.get(ft.species, FellingTree.WOOD_COLORS["faggio"])
+	var cols: Array = FellingTree.WOOD_COLORS.get(ft.species, FellingTree.WOOD_COLORS["beech"])
 	_leaf_mat.albedo_color = LEAF_COLORS.get(ft.species, Color(0.82, 0.45, 0.14))
 	_leaves.emission_sphere_radius = ft.crown_radius * 0.6
 	_leaves.global_position = at + Vector3.UP * 1.5
@@ -475,8 +475,8 @@ func _on_landed(strength: float, ft: FellingTree) -> void:
 
 ## Un albero preso in pieno dal fusto che cade: schiocco dei rami e foglie.
 func _on_tree_hit(point: Vector3, strength: float) -> void:
-	_play("albero_scricchiolio", point, -2.0 + strength * 4.0, 30.0)
-	_play("foglie_fruscio", point, -2.0, 25.0)
+	_play("tree_creak", point, -2.0 + strength * 4.0, 30.0)
+	_play("leaves_rustle", point, -2.0, 25.0)
 	var l := _leaves.duplicate() as CPUParticles3D
 	add_child(l)
 	l.global_position = point
@@ -488,9 +488,9 @@ func _on_tree_hit(point: Vector3, strength: float) -> void:
 ## Il tonfo "nel petto": una parte non posizionale, così l'impatto si sente anche
 ## se il punto è lontano o coperto (volume in base alla distanza).
 func _flat_thump(k: float) -> void:
-	if not _sounds.has("albero_tonfo"):
+	if not _sounds.has("tree_thud"):
 		return
-	var list: Array = _sounds["albero_tonfo"]
+	var list: Array = _sounds["tree_thud"]
 	var pl := AudioStreamPlayer.new()
 	pl.stream = list[randi() % list.size()]
 	pl.volume_db = linear_to_db(clampf(k, 0.05, 1.3)) - 2.0
@@ -619,7 +619,7 @@ func _make_particles() -> void:
 
 
 func _burst_chips(point: Vector3, swing: Vector3, pw: float, sp: String) -> void:
-	var cols: Array = FellingTree.WOOD_COLORS.get(sp, FellingTree.WOOD_COLORS["faggio"])
+	var cols: Array = FellingTree.WOOD_COLORS.get(sp, FellingTree.WOOD_COLORS["beech"])
 	_chip_mat.albedo_color = cols[0]
 	_chips.global_position = point - swing * 0.02
 	_chips.direction = (-swing + Vector3.UP * 0.5).normalized()

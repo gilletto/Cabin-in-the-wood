@@ -270,15 +270,15 @@ func ember_level() -> float:
 ## Chiavi = nomi degli uniform. Specie: faggio, quercia, betulla, abete.
 static func wood_look(species: String) -> Dictionary:
 	match species:
-		"quercia":
+		"oak":
 			return {"bark_style": 1, "early_color": Color(0.70, 0.55, 0.37), "late_color": Color(0.50, 0.35, 0.21),
 				"sap_color": Color(0.82, 0.72, 0.56), "bark_color": Color(0.33, 0.30, 0.27),
 				"bark_dark": Color(0.09, 0.08, 0.07), "ring_density": 240.0, "sapwood_width": 0.02}
-		"betulla":
+		"birch":
 			return {"bark_style": 2, "early_color": Color(0.87, 0.79, 0.66), "late_color": Color(0.78, 0.68, 0.53),
 				"sap_color": Color(0.89, 0.82, 0.70), "bark_color": Color(0.90, 0.88, 0.84),
 				"bark_dark": Color(0.10, 0.09, 0.08), "ring_density": 280.0, "sapwood_width": 0.01}
-		"abete":
+		"spruce":
 			return {"bark_style": 3, "early_color": Color(0.90, 0.79, 0.62), "late_color": Color(0.70, 0.50, 0.32),
 				"sap_color": Color(0.92, 0.84, 0.68), "bark_color": Color(0.46, 0.32, 0.23),
 				"bark_dark": Color(0.17, 0.11, 0.08), "ring_density": 190.0, "sapwood_width": 0.018}

@@ -38,13 +38,13 @@ const CREAK_HELD := 0.3 ## sotto questa scricchiola
 
 ## Colori del legno fresco per specie (alburno, durame, legno tardivo).
 const WOOD_COLORS := {
-	"faggio": [Color(0.9, 0.78, 0.64), Color(0.86, 0.7, 0.56), Color(0.72, 0.56, 0.42)],
-	"quercia": [Color(0.86, 0.74, 0.54), Color(0.7, 0.53, 0.33), Color(0.56, 0.4, 0.24)],
-	"betulla": [Color(0.94, 0.88, 0.74), Color(0.9, 0.83, 0.68), Color(0.8, 0.7, 0.54)],
-	"abete": [Color(0.94, 0.86, 0.66), Color(0.9, 0.8, 0.6), Color(0.76, 0.6, 0.4)],
+	"beech": [Color(0.9, 0.78, 0.64), Color(0.86, 0.7, 0.56), Color(0.72, 0.56, 0.42)],
+	"oak": [Color(0.86, 0.74, 0.54), Color(0.7, 0.53, 0.33), Color(0.56, 0.4, 0.24)],
+	"birch": [Color(0.94, 0.88, 0.74), Color(0.9, 0.83, 0.68), Color(0.8, 0.7, 0.54)],
+	"spruce": [Color(0.94, 0.86, 0.66), Color(0.9, 0.8, 0.6), Color(0.76, 0.6, 0.4)],
 }
 ## Durezza: quanto entra la lama a parità di colpo (1 = faggio).
-const BITE := {"faggio": 1.0, "quercia": 0.85, "betulla": 1.12, "abete": 1.2}
+const BITE := {"beech": 1.0, "oak": 0.85, "birch": 1.12, "spruce": 1.2}
 
 signal hit_done(info: Dictionary)
 signal creaking(level: float)
@@ -60,7 +60,7 @@ signal shown
 ## Il legno SDF è pronto (preparato in sottofondo), ma non ancora mostrato.
 signal prepared
 
-var species := "faggio"
+var species := "beech"
 var tree_index := -1
 var tree_height := 18.0
 var crown_base := 6.0
@@ -123,7 +123,7 @@ func setup(tree: Dictionary, mesh: ArrayMesh, meta: Dictionary, terrain_node: No
 
 
 func _setup(tree: Dictionary, mesh: ArrayMesh, meta: Dictionary, terrain_node: Node3D) -> void:
-	species = str(tree.get("species", "faggio"))
+	species = str(tree.get("species", "beech"))
 	tree_index = int(tree.get("index", -1))
 	terrain = terrain_node
 	var xf: Transform3D = tree["xf"]
@@ -382,7 +382,7 @@ func _trunk_sdf(p: Vector3) -> float:
 func _make_wood_material(bark_src: ShaderMaterial) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	m.shader = WOOD_SHADER
-	var cols: Array = WOOD_COLORS.get(species, WOOD_COLORS["faggio"])
+	var cols: Array = WOOD_COLORS.get(species, WOOD_COLORS["beech"])
 	m.set_shader_parameter("sap_color", cols[0])
 	m.set_shader_parameter("heart_color", cols[1])
 	m.set_shader_parameter("late_color", cols[2])
@@ -392,8 +392,8 @@ func _make_wood_material(bark_src: ShaderMaterial) -> ShaderMaterial:
 	m.set_shader_parameter("radius_top", radius_top)
 	m.set_shader_parameter("band_y0", Y0)
 	m.set_shader_parameter("band_y1", Y1)
-	m.set_shader_parameter("ring_density", 70.0 if species == "quercia" else 95.0)
-	m.set_shader_parameter("bark_thickness", 0.006 if species == "faggio" or species == "betulla" else 0.014)
+	m.set_shader_parameter("ring_density", 70.0 if species == "oak" else 95.0)
+	m.set_shader_parameter("bark_thickness", 0.006 if species == "beech" or species == "birch" else 0.014)
 	m.set_shader_parameter("model_scale", _scale)
 	if bark_src != null:
 		for p: String in ["bark_albedo", "bark_normal", "bark_arm"]:

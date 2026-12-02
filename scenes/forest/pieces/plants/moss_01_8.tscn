@@ -1,0 +1,16 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/outdoor/forest_piece.gd" id="1_ng52n"]
+[ext_resource type="ArrayMesh" path="res://scenes/forest/pieces/mesh/moss_01_8.res" id="2_jeydh"]
+
+[node name="moss_01_8" type="Node3D" unique_id=2114484902]
+script = ExtResource("1_ng52n")
+kind = 2
+model = "moss_01"
+mesh_index = 8
+autumn = 0.2
+view_distance = 22.0
+
+[node name="Modello" type="MeshInstance3D" parent="." unique_id=873597417]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.0076825684, -4.230264e-10, -0.00050135655)
+mesh = ExtResource("2_jeydh")

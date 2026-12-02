@@ -1,0 +1,16 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/outdoor/forest_piece.gd" id="1_4ff1y"]
+[ext_resource type="ArrayMesh" path="res://scenes/forest/pieces/mesh/nettle_plant_3.res" id="2_kxqyk"]
+
+[node name="nettle_plant_3" type="Node3D" unique_id=107851708]
+script = ExtResource("1_4ff1y")
+kind = 2
+model = "nettle_plant"
+mesh_index = 3
+autumn = 0.6
+view_distance = 28.0
+
+[node name="Modello" type="MeshInstance3D" parent="." unique_id=1553449037]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.00029772148, 0.000719616, -0.0010180101)
+mesh = ExtResource("2_kxqyk")

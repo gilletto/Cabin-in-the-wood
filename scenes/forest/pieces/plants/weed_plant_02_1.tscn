@@ -1,0 +1,16 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/outdoor/forest_piece.gd" id="1_bg4u7"]
+[ext_resource type="ArrayMesh" path="res://scenes/forest/pieces/mesh/weed_plant_02_1.res" id="2_7eao8"]
+
+[node name="weed_plant_02_1" type="Node3D" unique_id=329412003]
+script = ExtResource("1_bg4u7")
+kind = 2
+model = "weed_plant_02"
+mesh_index = 1
+autumn = 0.6
+view_distance = 28.0
+
+[node name="Modello" type="MeshInstance3D" parent="." unique_id=1954711386]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.018493362, 0.001182801, 0.011853255)
+mesh = ExtResource("2_7eao8")

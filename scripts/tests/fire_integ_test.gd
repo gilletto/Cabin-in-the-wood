@@ -15,12 +15,12 @@ var catasta := "casetta"
 
 func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
-		if a.begins_with("--tempo="):
-			tempo = a.trim_prefix("--tempo=").to_float()
-		elif a.begins_with("--minuti="):
-			minuti = a.trim_prefix("--minuti=").to_float()
-		elif a.begins_with("--catasta="):
-			catasta = a.trim_prefix("--catasta=")
+		if a.begins_with("--time-scale="):
+			tempo = a.trim_prefix("--time-scale=").to_float()
+		elif a.begins_with("--minutes="):
+			minuti = a.trim_prefix("--minutes=").to_float()
+		elif a.begins_with("--stack="):
+			catasta = a.trim_prefix("--stack=")
 	var floor_body := StaticBody3D.new()
 	var cs := CollisionShape3D.new()
 	cs.shape = WorldBoundaryShape3D.new()

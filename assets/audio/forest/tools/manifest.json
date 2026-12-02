@@ -1,0 +1,268 @@
+[
+ {
+  "file": "axe_hit_01.wav",
+  "src": "706978",
+  "range_s": [
+   4.456,
+   5.156
+  ],
+  "use": "colpo d'ascia pieno nel tronco",
+  "edits": "mono, colpo a 4.466 s, finestra 700 ms, passa-alto 50 Hz, decadimento dopo 100 ms (tau 160 ms) per abbassare il fondo (uccelli, vento), dissolvenze 5/80 ms, picco -3 dBFS",
+  "dur": 0.7,
+  "channels": 1,
+  "peak_dbfs": -3.0,
+  "lufs": -28.1
+ },
+ {
+  "file": "axe_hit_02.wav",
+  "src": "706978",
+  "range_s": [
+   9.174,
+   9.874
+  ],
+  "use": "colpo d'ascia pieno nel tronco",
+  "edits": "mono, colpo a 9.184 s, finestra 700 ms, passa-alto 50 Hz, decadimento dopo 100 ms (tau 160 ms) per abbassare il fondo (uccelli, vento), dissolvenze 5/80 ms, picco -3 dBFS",
+  "dur": 0.7,
+  "channels": 1,
+  "peak_dbfs": -3.0,
+  "lufs": -26.8
+ },
+ {
+  "file": "axe_hit_03.wav",
+  "src": "706978",
+  "range_s": [
+   14.055,
+   14.755
+  ],
+  "use": "colpo d'ascia pieno nel tronco",
+  "edits": "mono, colpo a 14.065 s, finestra 700 ms, passa-alto 50 Hz, decadimento dopo 100 ms (tau 160 ms) per abbassare il fondo (uccelli, vento), dissolvenze 5/80 ms, picco -3 dBFS",
+  "dur": 0.7,
+  "channels": 1,
+  "peak_dbfs": -3.0,
+  "lufs": -26.6
+ },
+ {
+  "file": "axe_hit_04.wav",
+  "src": "708273",
+  "range_s": [
+   1.605,
+   2.305
+  ],
+  "use": "colpo d'ascia pieno nel tronco",
+  "edits": "mono, colpo a 1.615 s, finestra 700 ms, passa-alto 50 Hz, decadimento dopo 100 ms (tau 160 ms) per abbassare il fondo (uccelli, vento), dissolvenze 5/80 ms, picco -3 dBFS",
+  "dur": 0.7,
+  "channels": 1,
+  "peak_dbfs": -3.0,
+  "lufs": -28.8
+ },
+ {
+  "file": "axe_hit_05.wav",
+  "src": "708273",
+  "range_s": [
+   10.05,
+   10.75
+  ],
+  "use": "colpo d'ascia pieno nel tronco",
+  "edits": "mono, colpo a 10.060 s, finestra 700 ms, passa-alto 50 Hz, decadimento dopo 100 ms (tau 160 ms) per abbassare il fondo (uccelli, vento), dissolvenze 5/80 ms, picco -3 dBFS",
+  "dur": 0.7,
+  "channels": 1,
+  "peak_dbfs": -3.0,
+  "lufs": -29.4
+ },
+ {
+  "file": "axe_hit_06.wav",
+  "src": "753925",
+  "range_s": [
+   5.863,
+   6.463
+  ],
+  "use": "colpo d'ascia pieno nel tronco",
+  "edits": "mono, colpo a 5.873 s, finestra 600 ms, passa-alto 50 Hz, decadimento dopo 80 ms (tau 140 ms) per abbassare il fondo (uccelli, vento), dissolvenze 5/80 ms, picco -3 dBFS",
+  "dur": 0.6,
+  "channels": 1,
+  "peak_dbfs": -3.0,
+  "lufs": -23.6
+ },
+ {
+  "file": "axe_hit_light_01.wav",
+  "src": "708203",
+  "range_s": [
+   1.977,
+   2.577
+  ],
+  "use": "colpo d'ascia debole/di striscio",
+  "edits": "mono, colpo a 1.987 s, finestra 600 ms, passa-alto 60 Hz, decadimento dopo 60 ms (tau 120 ms) per abbassare il fondo (uccelli, vento), dissolvenze 5/80 ms, picco -9 dBFS (6 dB sotto i colpi pieni apposta)",
+  "dur": 0.6,
+  "channels": 1,
+  "peak_dbfs": -9.0,
+  "lufs": -36.3
+ },
+ {
+  "file": "axe_hit_light_02.wav",
+  "src": "708203",
+  "range_s": [
+   3.571,
+   4.171
+  ],
+  "use": "colpo d'ascia debole/di striscio",
+  "edits": "mono, colpo a 3.581 s, finestra 600 ms, passa-alto 60 Hz, decadimento dopo 60 ms (tau 120 ms) per abbassare il fondo (uccelli, vento), dissolvenze 5/80 ms, picco -9 dBFS (6 dB sotto i colpi pieni apposta)",
+  "dur": 0.6,
+  "channels": 1,
+  "peak_dbfs": -9.0,
+  "lufs": -34.9
+ },
+ {
+  "file": "tree_creak_01.wav",
+  "src": "140047",
+  "range_s": [
+   9.25,
+   12.25
+  ],
+  "use": "scricchiolio profondo del tronco (gemito del legno che cede)",
+  "edits": "mono, tratto 9.25-12.25 s, passa-alto 35 Hz, dissolvenze 30/600 ms, picco -3 dBFS",
+  "dur": 3.0,
+  "channels": 1,
+  "peak_dbfs": -3.0,
+  "lufs": -20.9
+ },
+ {
+  "file": "tree_creak_02.wav",
+  "src": "869103",
+  "range_s": [
+   2.45,
+   5.45
+  ],
+  "use": "fibre della cerniera che si strappano: schiocchi secchi in serie",
+  "edits": "mono, tratto 2.45-5.45 s, passa-alto 60 Hz, passa-basso 12 kHz, dissolvenze 10/400 ms, picco -3 dBFS",
+  "dur": 3.0,
+  "channels": 1,
+  "peak_dbfs": -3.0,
+  "lufs": -29.7
+ },
+ {
+  "file": "tree_creak_03.wav",
+  "src": "670300",
+  "range_s": [
+   0.0,
+   2.85
+  ],
+  "use": "crepitio del tronco che comincia a piegarsi",
+  "edits": "mono, tratto 0-2.85 s, passa-alto 50 Hz, dissolvenze 10/400 ms, picco -3 dBFS",
+  "dur": 2.85,
+  "channels": 1,
+  "peak_dbfs": -3.0,
+  "lufs": -28.8
+ },
+ {
+  "file": "tree_fall_01.wav",
+  "src": "670300",
+  "range_s": [
+   2.6,
+   8.6
+  ],
+  "use": "albero che cade: fruscio dei rami e schianto sul terreno",
+  "edits": "mono, tratto 2.6-8.6 s, passa-alto 30 Hz, dissolvenze 20/1200 ms, picco -2 dBFS",
+  "dur": 6.0,
+  "channels": 1,
+  "peak_dbfs": -2.0,
+  "lufs": -24.5
+ },
+ {
+  "file": "tree_fall_02.wav",
+  "src": "869103",
+  "range_s": [
+   5.5,
+   10.7
+  ],
+  "use": "pino secco che cede scrocchiando e schianta a terra",
+  "edits": "mono, tratto 5.5-10.7 s, passa-alto 30 Hz, passa-basso 12 kHz, dissolvenze 50/1200 ms, picco -2 dBFS",
+  "dur": 5.2,
+  "channels": 1,
+  "peak_dbfs": -2.0,
+  "lufs": -20.7
+ },
+ {
+  "file": "tree_fall_03.wav",
+  "src": "515313",
+  "range_s": [
+   1.2,
+   7.2
+  ],
+  "use": "albero che cade: schiocco, fruscio e tonfo smorzato",
+  "edits": "mono, tratto 1.2-7.2 s, passa-alto 60 Hz, dissolvenze 20/1200 ms, picco -2 dBFS",
+  "dur": 6.0,
+  "channels": 1,
+  "peak_dbfs": -2.0,
+  "lufs": -25.2
+ },
+ {
+  "file": "tree_thud_01.wav",
+  "src": "550918",
+  "range_s": [
+   0.744,
+   2.0
+  ],
+  "use": "tonfo di un tronco pesante a terra",
+  "edits": "mono, tratto 0.744-2 s, passa-alto 30 Hz, dissolvenze 5/300 ms, picco -2 dBFS",
+  "dur": 1.256,
+  "channels": 1,
+  "peak_dbfs": -2.0,
+  "lufs": -23.7
+ },
+ {
+  "file": "tree_thud_02.wav",
+  "src": "584891",
+  "range_s": [
+   3.911,
+   5.0
+  ],
+  "use": "tonfo di un grosso ciocco sul terreno",
+  "edits": "mono, tratto 3.911-5 s, passa-alto 30 Hz, dissolvenze 5/300 ms, picco -2 dBFS",
+  "dur": 1.089,
+  "channels": 1,
+  "peak_dbfs": -2.0,
+  "lufs": -22.6
+ },
+ {
+  "file": "leaves_rustle_01.wav",
+  "src": "445788",
+  "range_s": [
+   5.6,
+   8.8
+  ],
+  "use": "fruscio di rami e foglie scossi",
+  "edits": "mono, tratto 5.6-8.8 s, passa-alto 80 Hz, dissolvenze 150/600 ms, picco -3 dBFS",
+  "dur": 3.2,
+  "channels": 1,
+  "peak_dbfs": -3.0,
+  "lufs": -20.2
+ },
+ {
+  "file": "forest_ambience_01.wav",
+  "src": "627064",
+  "range_s": [
+   110.0,
+   162.0
+  ],
+  "use": "letto in loop: bosco calmo con uccelli lontani e vento leggero",
+  "edits": "stereo, tratto 110-162 s, passa-alto 150 Hz, anello con dissolvenza incrociata di 2 s, guadagno verso -14 LUFS con picco al massimo -6 dBFS (decide il picco)",
+  "dur": 50.0,
+  "channels": 2,
+  "peak_dbfs": -6.0,
+  "lufs": -27.0
+ },
+ {
+  "file": "stream_01.wav",
+  "src": "734931",
+  "range_s": [
+   0.5,
+   31.5
+  ],
+  "use": "letto in loop: ruscello che scorre sui sassi",
+  "edits": "mono, tratto 0.5-31.5 s, passa-alto 60 Hz, anello con dissolvenza incrociata di 2 s, guadagno verso -14 LUFS con picco al massimo -6 dBFS (decide il picco)",
+  "dur": 29.0,
+  "channels": 1,
+  "peak_dbfs": -6.0,
+  "lufs": -28.2
+ }
+]

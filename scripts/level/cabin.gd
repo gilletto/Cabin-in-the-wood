@@ -14,7 +14,7 @@ const LookPresets := preload("res://scripts/level/look_presets.gd")
 const WorkbenchScript := preload("res://scripts/workbench.gd")
 const SKY_SHADER := preload("res://shaders/level/dusk_sky.gdshader")
 const FIREPLACE_SCENE := "res://scenes/fireplace.tscn"
-const FOREST_SCENE := "res://scenes/bosco.tscn"
+const FOREST_SCENE := "res://scenes/forest.tscn"
 const OutdoorLight := preload("res://scripts/outdoor/outdoor_light.gd")
 const AxeScript := preload("res://scripts/felling/axe.gd")
 const LoadingScreen := preload("res://scripts/ui/loading_screen.gd")
@@ -28,8 +28,8 @@ const MODE_NAMES := ["cammino", "banco", "camino", "seduto", "transizione"]
 
 ## Flag della riga di comando che appartengono alla casetta; tutti gli altri
 ## "--qualcosa" sono test del banco e fanno partire subito la modalità banco.
-const OWN_FLAGS := ["--camino", "--casetta", "--senza-camino", "--looks", "--bosco", "--senza-bosco", "--abbatti", "--ascia", "--prepara"]
-const OWN_PREFIXES := ["--shots=", "--tempo=", "--look=", "--ora=", "--qualita=", "--specie=", "--viste="]
+const OWN_FLAGS := ["--fireplace", "--cabin", "--no-fireplace", "--looks", "--forest", "--no-forest", "--fell", "--axe", "--prepare"]
+const OWN_PREFIXES := ["--shots=", "--time-scale=", "--look=", "--time-of-day=", "--quality=", "--species=", "--only-views="]
 
 const QUALITY_NAMES := ["Bassa", "Media", "Alta"]
 const TIME_SCALES := [1.0, 3.0, 10.0, 30.0]
@@ -145,11 +145,11 @@ func _ready() -> void:
 	var q0: Variant = wb.get("quality")
 	quality = int(q0) if q0 != null else 1
 	for a in OS.get_cmdline_user_args():
-		if a.begins_with("--qualita="):
-			quality = clampi(a.trim_prefix("--qualita=").to_int(), 0, QUALITY_NAMES.size() - 1)
+		if a.begins_with("--quality="):
+			quality = clampi(a.trim_prefix("--quality=").to_int(), 0, QUALITY_NAMES.size() - 1)
 			if wb.has_method("set_quality"):
 				wb.call("set_quality", quality)
-	if _foreign_flags().is_empty() and not ("--senza-bosco" in OS.get_cmdline_user_args()):
+	if _foreign_flags().is_empty() and not ("--no-forest" in OS.get_cmdline_user_args()):
 		outdoor = OutdoorLight.new()
 		outdoor.setup(self, [_env_walk, _env_view] as Array[Environment], _shell.get("window_lights", []))
 		outdoor.apply_time(_start_time_index())
@@ -195,19 +195,19 @@ func _ready() -> void:
 	player.place(SPAWN, 0.0)
 	player.look_toward(Vector3(-1.0, 1.1, 2.6))
 	_to_walk()
-	if "--casetta" in OS.get_cmdline_user_args():
+	if "--cabin" in OS.get_cmdline_user_args():
 		_casetta_test.call_deferred()
-	elif "--camino" in OS.get_cmdline_user_args():
+	elif "--fireplace" in OS.get_cmdline_user_args():
 		_camino_test.call_deferred()
 	elif "--looks" in OS.get_cmdline_user_args():
 		_looks_test.call_deferred()
-	elif "--bosco" in OS.get_cmdline_user_args():
+	elif "--forest" in OS.get_cmdline_user_args():
 		_bosco_test.call_deferred()
-	elif "--abbatti" in OS.get_cmdline_user_args():
+	elif "--fell" in OS.get_cmdline_user_args():
 		_abbatti_test.call_deferred()
-	elif "--ascia" in OS.get_cmdline_user_args():
+	elif "--axe" in OS.get_cmdline_user_args():
 		_ascia_test.call_deferred()
-	elif "--prepara" in OS.get_cmdline_user_args():
+	elif "--prepare" in OS.get_cmdline_user_args():
 		_prepara_test.call_deferred()
 	else:
 		hud.set_fade(1.0)
@@ -301,14 +301,14 @@ func _make_environments() -> void:
 ## Ora del giorno di partenza: --ora=N (0 pomeriggio, 1 tramonto, 2 sera).
 func _start_time_index() -> int:
 	for a in OS.get_cmdline_user_args():
-		if a.begins_with("--ora="):
-			return clampi(a.trim_prefix("--ora=").to_int(), 0, OutdoorLight.TIME_NAMES.size() - 1)
+		if a.begins_with("--time-of-day="):
+			return clampi(a.trim_prefix("--time-of-day=").to_int(), 0, OutdoorLight.TIME_NAMES.size() - 1)
 	return 1
 
 
 func _spawn_forest() -> void:
 	if not ResourceLoader.exists(FOREST_SCENE):
-		print("Casetta: scenes/bosco.tscn non c'è ancora, niente bosco")
+		print("Casetta: scenes/forest.tscn non c'è ancora, niente bosco")
 		return
 	var ps := load(FOREST_SCENE) as PackedScene
 	if ps == null:
@@ -338,7 +338,7 @@ func _cycle_time() -> void:
 
 
 func _spawn_fireplace() -> void:
-	if "--senza-camino" in OS.get_cmdline_user_args():
+	if "--no-fireplace" in OS.get_cmdline_user_args():
 		print("Casetta: --senza-camino, niente camino")
 		return
 	if not ResourceLoader.exists(FIREPLACE_SCENE):
@@ -844,7 +844,7 @@ func _make_axe_block() -> void:
 	m.set_shader_parameter("sap_color", Color(0.62, 0.55, 0.47))
 	m.set_shader_parameter("heart_color", Color(0.56, 0.48, 0.4))
 	m.set_shader_parameter("late_color", Color(0.42, 0.35, 0.28))
-	var dir := "res://assets/textures/ciocchi/quercia/"
+	var dir := "res://assets/textures/logs/oak/"
 	for f in DirAccess.get_files_at(dir):
 		var low := f.to_lower()
 		if low.ends_with(".import"):
@@ -1286,8 +1286,8 @@ func _target_prompt() -> String:
 func _camino_test() -> void:
 	var tempo := 10.0
 	for a in OS.get_cmdline_user_args():
-		if a.begins_with("--tempo="):
-			tempo = maxf(a.trim_prefix("--tempo=").to_float(), 1.0)
+		if a.begins_with("--time-scale="):
+			tempo = maxf(a.trim_prefix("--time-scale=").to_float(), 1.0)
 	print("CAMINO: inizio, tempo x%.0f" % tempo)
 	player.mouse_sensitivity = 0.0 # il mouse vero non deve muovere le pose del test
 	await _wait(0.8)
@@ -1445,12 +1445,12 @@ func _bosco_test() -> void:
 		["05_radura_da_nord", Vector3(-2.0, 2.0, -12.0), Vector3(1.0, 1.0, 8.0)],
 		["06_sentiero_nel_bosco", Vector3(8.5, 1.7, 21.5), Vector3(13.0, 0.5, 33.0)],
 		["07_guado", Vector3(11.0, 1.5, 30.5), Vector3(14.0, -0.5, 35.0)],
-		["08_torrente_a_monte", Vector3(-14.0, 1.6, 24.0), Vector3(-36.0, 0.5, 14.0)],
+		["08_stream_a_monte", Vector3(-14.0, 1.6, 24.0), Vector3(-36.0, 0.5, 14.0)],
 		["09_faggeta", Vector3(-35.0, 1.7, 40.0), Vector3(-60.0, 3.0, 55.0)],
 		["10_abeti", Vector3(-30.0, 1.7, -40.0), Vector3(-50.0, 5.0, -60.0)],
 		["11_dall_alto", Vector3(30.0, 28.0, 45.0), Vector3(0.0, 0.0, 5.0)],
 		["12_acqua_da_vicino", Vector3(17.5, 1.3, 35.0), Vector3(20.0, -0.6, 37.8)],
-		["13_torrente_a_valle", Vector3(26.0, 1.6, 38.5), Vector3(40.0, -0.3, 53.0)],
+		["13_stream_a_valle", Vector3(26.0, 1.6, 38.5), Vector3(40.0, -0.3, 53.0)],
 		["14_sentiero_al_confine", Vector3(37.0, 1.7, 104.0), Vector3(43.0, 0.8, 125.0)],
 		["15_confine_verso_fuori", Vector3(-20.0, 1.7, -104.0), Vector3(-24.0, 3.0, -160.0)],
 		["16_confine_dall_alto", Vector3(60.0, 30.0, 70.0), Vector3(128.0, 0.0, 128.0)],
@@ -1458,8 +1458,8 @@ func _bosco_test() -> void:
 	]
 	# --viste=07,12: solo le inquadrature che cominciano così
 	for a in OS.get_cmdline_user_args():
-		if a.begins_with("--viste="):
-			var keep := a.trim_prefix("--viste=").split(",")
+		if a.begins_with("--only-views="):
+			var keep := a.trim_prefix("--only-views=").split(",")
 			views = views.filter(func(v: Array) -> bool:
 				for k in keep:
 					if str(v[0]).begins_with(k):
@@ -1502,10 +1502,10 @@ func _ground_y(x: float, z: float) -> float:
 ## (colpi dritti e inclinati alternati), poi il taglio di abbattimento dall'altra
 ## parte finché cade. Foto e tempi del lavoro in thread.
 func _abbatti_test() -> void:
-	var want := "faggio"
+	var want := "beech"
 	for a in OS.get_cmdline_user_args():
-		if a.begins_with("--specie="):
-			want = a.trim_prefix("--specie=")
+		if a.begins_with("--species="):
+			want = a.trim_prefix("--species=")
 	print("ABBATTI: inizio (specie cercata: %s)" % want)
 	hud.set_fade(0.0)
 	player.mouse_sensitivity = 0.0
@@ -1656,7 +1656,7 @@ func _ascia_test() -> void:
 	var bd := 1e9
 	for i in trees.size():
 		var t: Dictionary = trees[i]
-		if t.get("young", false) or str(t["species"]) != "faggio" or not t.has("xf"):
+		if t.get("young", false) or str(t["species"]) != "beech" or not t.has("xf"):
 			continue
 		var d := (t["pos"] as Vector2).distance_to(Vector2(0.0, 3.0))
 		if d > 12.0 and d < bd:

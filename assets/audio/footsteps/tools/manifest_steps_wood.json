@@ -1,0 +1,212 @@
+[
+ {
+  "file": "step_wood_01.wav",
+  "src": "485421",
+  "range_s": [
+   7.196,
+   7.616
+  ],
+  "use": "passo su pavimento di assi (camminata), scarpe con fibbia",
+  "edits": "mono, attacco a 7.201 s (picco a 7.205 s), inizio 5 ms prima, finestra 420 ms, passa-alto 60 Hz, decadimento da 100 ms dopo il picco (tau 90 ms), dissolvenze 3/60 ms, picco -3 dBFS poi -0.9 dB per uniformare il volume",
+  "dur": 0.42,
+  "channels": 1,
+  "peak_dbfs": -3.9,
+  "lufs": -28.0
+ },
+ {
+  "file": "step_wood_02.wav",
+  "src": "485421",
+  "range_s": [
+   12.5,
+   12.92
+  ],
+  "use": "passo su pavimento di assi (camminata), scarpe con fibbia",
+  "edits": "mono, attacco a 12.505 s (picco a 12.608 s), inizio 5 ms prima, finestra 420 ms, passa-alto 60 Hz, decadimento da 100 ms dopo il picco (tau 90 ms), dissolvenze 3/60 ms, picco -3 dBFS",
+  "dur": 0.42,
+  "channels": 1,
+  "peak_dbfs": -3.0,
+  "lufs": -28.4
+ },
+ {
+  "file": "step_wood_03.wav",
+  "src": "485421",
+  "range_s": [
+   16.359,
+   16.779
+  ],
+  "use": "passo su pavimento di assi (camminata), scarpe con fibbia",
+  "edits": "mono, attacco a 16.364 s (picco a 16.373 s), inizio 5 ms prima, finestra 420 ms, passa-alto 60 Hz, decadimento da 100 ms dopo il picco (tau 90 ms), dissolvenze 3/60 ms, picco -3 dBFS",
+  "dur": 0.42,
+  "channels": 1,
+  "peak_dbfs": -3.0,
+  "lufs": -29.3
+ },
+ {
+  "file": "step_wood_04.wav",
+  "src": "614291",
+  "range_s": [
+   5.707,
+   6.107
+  ],
+  "use": "passo su pavimento di assi (camminata), scarponi in una vecchia baracca",
+  "edits": "mono, attacco a 5.712 s (picco a 5.720 s), inizio 5 ms prima, finestra 400 ms, passa-alto 60 Hz, bassi -6 dB sotto 150 Hz (mensola fino a 320 Hz), decadimento da 120 ms dopo il picco (tau 80 ms), dissolvenze 3/60 ms, picco -3 dBFS poi -3.3 dB per uniformare il volume",
+  "dur": 0.4,
+  "channels": 1,
+  "peak_dbfs": -6.3,
+  "lufs": -28.0
+ },
+ {
+  "file": "step_wood_05.wav",
+  "src": "614291",
+  "range_s": [
+   12.193,
+   12.593
+  ],
+  "use": "passo su pavimento di assi (camminata), scarponi in una vecchia baracca",
+  "edits": "mono, attacco a 12.198 s (picco a 12.203 s), inizio 5 ms prima, finestra 400 ms, passa-alto 60 Hz, bassi -6 dB sotto 150 Hz (mensola fino a 320 Hz), decadimento da 120 ms dopo il picco (tau 80 ms), dissolvenze 3/60 ms, picco -3 dBFS poi -2.5 dB per uniformare il volume",
+  "dur": 0.4,
+  "channels": 1,
+  "peak_dbfs": -5.5,
+  "lufs": -28.0
+ },
+ {
+  "file": "step_wood_06.wav",
+  "src": "614291",
+  "range_s": [
+   26.89,
+   27.29
+  ],
+  "use": "passo su pavimento di assi (camminata), scarponi in una vecchia baracca",
+  "edits": "mono, attacco a 26.895 s (picco a 26.902 s), inizio 5 ms prima, finestra 400 ms, passa-alto 60 Hz, bassi -6 dB sotto 150 Hz (mensola fino a 320 Hz), decadimento da 120 ms dopo il picco (tau 80 ms), dissolvenze 3/60 ms, picco -3 dBFS poi -2.0 dB per uniformare il volume",
+  "dur": 0.4,
+  "channels": 1,
+  "peak_dbfs": -5.0,
+  "lufs": -28.0
+ },
+ {
+  "file": "step_wood_07.wav",
+  "src": "543685",
+  "range_s": [
+   7.846,
+   8.246
+  ],
+  "use": "passo su pavimento di assi (camminata), stivali",
+  "edits": "mono, attacco a 7.851 s (picco a 7.854 s), inizio 5 ms prima, finestra 400 ms, passa-alto 70 Hz, decadimento da 100 ms dopo il picco (tau 80 ms), dissolvenze 3/60 ms, picco -3 dBFS",
+  "dur": 0.4,
+  "channels": 1,
+  "peak_dbfs": -3.0,
+  "lufs": -30.0
+ },
+ {
+  "file": "step_wood_08.wav",
+  "src": "543685",
+  "range_s": [
+   11.256,
+   11.656
+  ],
+  "use": "passo su pavimento di assi (camminata), scarpe da città",
+  "edits": "mono, attacco a 11.261 s (picco a 11.266 s), inizio 5 ms prima, finestra 400 ms, passa-alto 70 Hz, decadimento da 100 ms dopo il picco (tau 80 ms), dissolvenze 3/60 ms, picco -3 dBFS poi -1.8 dB per uniformare il volume",
+  "dur": 0.4,
+  "channels": 1,
+  "peak_dbfs": -4.8,
+  "lufs": -28.0
+ },
+ {
+  "file": "step_wood_09.wav",
+  "src": "543685",
+  "range_s": [
+   23.047,
+   23.447
+  ],
+  "use": "passo su pavimento di assi (camminata), scarponi da montagna",
+  "edits": "mono, attacco a 23.052 s (picco a 23.059 s), inizio 5 ms prima, finestra 400 ms, passa-alto 70 Hz, decadimento da 100 ms dopo il picco (tau 80 ms), dissolvenze 3/60 ms, picco -3 dBFS poi -1.4 dB per uniformare il volume",
+  "dur": 0.4,
+  "channels": 1,
+  "peak_dbfs": -4.4,
+  "lufs": -28.0
+ },
+ {
+  "file": "step_wood_10.wav",
+  "src": "521589",
+  "range_s": [
+   0.927,
+   1.227
+  ],
+  "use": "passo su asse cava (portico, gradino)",
+  "edits": "mono, attacco a 0.932 s (picco a 0.942 s), inizio 5 ms prima, finestra 300 ms, passa-alto 60 Hz, decadimento da 80 ms dopo il picco (tau 70 ms), dissolvenze 3/60 ms, picco -3 dBFS poi -2.2 dB per uniformare il volume",
+  "dur": 0.3,
+  "channels": 1,
+  "peak_dbfs": -5.2,
+  "lufs": -28.0
+ },
+ {
+  "file": "board_creak_01.wav",
+  "src": "822745",
+  "range_s": [
+   2.173,
+   2.64
+  ],
+  "use": "asse vecchia che scricchiola sotto il peso: scatti fitti con un gemito basso",
+  "edits": "mono, tratto 2.173-2.640 s (inizio 6 ms prima dello scricchiolio), passa-alto 80 Hz, dissolvenze 10/60 ms, picco -6 dBFS",
+  "dur": 0.467,
+  "channels": 1,
+  "peak_dbfs": -6.0,
+  "lufs": -22.5
+ },
+ {
+  "file": "board_creak_02.wav",
+  "src": "822745",
+  "range_s": [
+   9.65,
+   10.385
+  ],
+  "use": "asse vecchia che scricchiola: serie di scatti del legno che slitta",
+  "edits": "mono, tratto 9.650-10.385 s (inizio 6 ms prima dello scricchiolio), passa-alto 80 Hz, dissolvenze 10/80 ms, picco -6 dBFS",
+  "dur": 0.735,
+  "channels": 1,
+  "peak_dbfs": -6.0,
+  "lufs": -22.4
+ },
+ {
+  "file": "board_creak_03.wav",
+  "src": "802577",
+  "range_s": [
+   0.0,
+   0.633
+  ],
+  "use": "asse che geme: cigolio tonale e lungo",
+  "edits": "mono, tratto 0.000-0.633 s (inizio 6 ms prima dello scricchiolio), passa-alto 80 Hz, dissolvenze 20/100 ms, picco -6 dBFS poi -0.6 dB per uniformare il volume",
+  "dur": 0.633,
+  "channels": 1,
+  "peak_dbfs": -6.6,
+  "lufs": -20.5
+ },
+ {
+  "file": "board_creak_04.wav",
+  "src": "506665",
+  "range_s": [
+   0.046,
+   0.9
+  ],
+  "use": "singolo scricchiolio di un'asse calpestata, con la coda che si spegne",
+  "edits": "mono, tratto 0.046-0.900 s (inizio 6 ms prima dello scricchiolio), passa-alto 80 Hz, dissolvenze 5/150 ms, picco -6 dBFS",
+  "dur": 0.854,
+  "channels": 1,
+  "peak_dbfs": -6.0,
+  "lufs": -20.5
+ },
+ {
+  "file": "board_creak_05.wav",
+  "src": "646696",
+  "range_s": [
+   0.085,
+   0.85
+  ],
+  "use": "asse che scricchiola: scatti secchi e regolari",
+  "edits": "mono, tratto 0.085-0.850 s (inizio 6 ms prima dello scricchiolio), passa-alto 80 Hz, dissolvenze 5/80 ms, picco -6 dBFS",
+  "dur": 0.765,
+  "channels": 1,
+  "peak_dbfs": -6.0,
+  "lufs": -22.4
+ }
+]

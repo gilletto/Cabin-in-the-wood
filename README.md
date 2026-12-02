@@ -297,15 +297,15 @@ ti alza.
 
 ### Texture e suoni: da dove vengono
 Tutto CC0, l'elenco completo è in `CREDITS.md`.
-- Cortecce dei ciocchi: `assets/textures/ciocchi/LEGGIMI.md` (faggio ambientCG Bark005, quercia
+- Cortecce dei ciocchi: `assets/textures/logs/README.md` (faggio ambientCG Bark005, quercia
   Poly Haven jolcham_oak_bark_01, betulla cgbookcase Birch Bark 01, abete ambientCG Bark014).
   Si vedono solo negli stili realistici (F6), come la corteccia del pezzo sul banco.
-- Texture della casetta e del banco: `assets/textures/LEGGIMI.md`.
-- Suoni del camino: `assets/audio/fire/LEGGIMI.md` (15 registrazioni Freesound, con link, autore
+- Texture della casetta e del banco: `assets/textures/README.md`.
+- Suoni del camino: `assets/audio/fire/README.md` (15 registrazioni Freesound, con link, autore
   e tagli di ogni file; gli originali sono in `assets/audio/fire/originali/`).
 - Suoni del banco e degli oggetti del camino (sacco, ciocchi, griglia, accendifuoco):
-  `assets/audio/legno/LEGGIMI.md`. Passi (legno in casa; fuori foglie, erba, terra, fango,
-  ghiaia, roccia, acqua secondo la texture del terreno): `assets/audio/passi/LEGGIMI.md`.
+  `assets/audio/wood/README.md`. Passi (legno in casa; fuori foglie, erba, terra, fango,
+  ghiaia, roccia, acqua secondo la texture del terreno): `assets/audio/footsteps/README.md`.
   Tutte registrazioni Freesound CC0: nessun suono è più generato via codice, tranne le riserve
   di `fire_audio.gd` che non suonano finché ci sono i file.
 

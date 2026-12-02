@@ -9,10 +9,10 @@ extends SceneTree
 const Sfx := preload("res://scripts/fx/sfx.gd")
 const SoundBank := preload("res://scripts/fx/sound_bank.gd")
 
-const SFX_NAMES := ["chop", "knock", "tap", "shave", "saw", "sand", "thud", "banco_sgorbia",
-	"banco_due_manici", "banco_raschietto", "ciocco_urto", "griglia_tocco", "sacco_fruscio", "accendifuoco"]
-const STEP_GROUPS := ["passo_legno", "asse_scricchiolio", "passo_foglie", "passo_erba", "passo_terra",
-	"passo_fango", "passo_ghiaia", "passo_roccia", "passo_acqua"]
+const SFX_NAMES := ["chop", "knock", "tap", "shave", "saw", "sand", "thud", "bench_gouge",
+	"bench_drawknife", "bench_scraper", "log_knock", "grate_tap", "bag_rustle", "firelighter"]
+const STEP_GROUPS := ["step_wood", "board_creak", "step_leaves", "step_grass", "step_dirt",
+	"step_mud", "step_gravel", "step_rock", "step_water"]
 
 var _fails := 0
 
@@ -37,12 +37,12 @@ func _run() -> void:
 				(sfx.get("_groups") as Dictionary).get(g, []).size()])
 		sfx.play(nm, -60.0)
 	var extra := SoundBank.load_dir("res://assets/audio/fire/")
-	_check(extra.has("camino_soffio"), "camino_soffio: %d file" % extra.get("camino_soffio", []).size())
-	extra = SoundBank.load_dir("res://assets/audio/bosco/")
-	_check(extra.has("ascia_fruscio"), "ascia_fruscio: %d file" % extra.get("ascia_fruscio", []).size())
+	_check(extra.has("fire_puff"), "camino_soffio: %d file" % extra.get("fire_puff", []).size())
+	extra = SoundBank.load_dir("res://assets/audio/forest/")
+	_check(extra.has("axe_swish"), "ascia_fruscio: %d file" % extra.get("axe_swish", []).size())
 
 	print("== passi: file")
-	var steps := SoundBank.load_dir("res://assets/audio/passi/")
+	var steps := SoundBank.load_dir("res://assets/audio/footsteps/")
 	for g: String in STEP_GROUPS:
 		_check(steps.has(g), "%s: %d file" % [g, steps.get(g, []).size()])
 
@@ -59,7 +59,7 @@ func _run() -> void:
 		return
 	player.call("set_active", true)
 	# in casa
-	await _walk(player, Vector3(0.0, 0.05, 3.0), 0.0, "casa", ["passo_legno"])
+	await _walk(player, Vector3(0.0, 0.05, 3.0), 0.0, "casa", ["step_wood"])
 	if forest == null or forest.get("terrain") == null:
 		_check(false, "bosco con Terrain3D caricato (serve il DLL di Terrain3D)")
 		_finish()
@@ -67,7 +67,7 @@ func _run() -> void:
 	var terrain := forest.get("terrain") as Node
 	var data: Object = terrain.get("data")
 	var names := ["foglie", "aghi", "fango", "sentiero", "erba", "roccia", "ghiaia"]
-	var want := ["passo_foglie", "passo_terra", "passo_fango", "passo_terra", "passo_erba", "passo_roccia", "passo_ghiaia"]
+	var want := ["step_leaves", "step_dirt", "step_mud", "step_dirt", "step_grass", "step_rock", "step_gravel"]
 	var found := {}
 	# punti dove una texture domina per tutta la camminata di prova (1 s, ~1,7 m):
 	# si controlla qualche metro in più verso -z, la direzione in cui si cammina
@@ -115,7 +115,7 @@ func _run() -> void:
 		var dir2 := (st[st.find(best) + 1] - best).normalized()
 		var yaw := atan2(-dir2.x, -dir2.y)
 		var w := Vector3(best.x, float(data.call("get_height", Vector3(best.x, 0, best.y))) + 0.05, best.y)
-		await _walk(player, w, yaw, "torrente", ["passo_acqua"], 1.2)
+		await _walk(player, w, yaw, "stream", ["step_water"], 1.2)
 	_finish()
 
 

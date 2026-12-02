@@ -1,0 +1,10 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/outdoor/forest_piece.gd" id="1_1gav5"]
+[ext_resource type="PackedScene" path="res://assets/nature/trees/oak/oak_3.glb" id="2_pgkr1"]
+
+[node name="oak_3" type="Node3D" unique_id=153394789]
+script = ExtResource("1_1gav5")
+model = "oak/oak_3.glb"
+
+[node name="Modello" type="Node3D" parent="." unique_id=903669495 instance=ExtResource("2_pgkr1")]

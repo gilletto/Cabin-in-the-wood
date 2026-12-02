@@ -442,7 +442,7 @@ func take_log_from_bag(kind := "") -> RigidBody3D:
 	b.angular_velocity = Vector3.ZERO
 	_register_log(b)
 	bag.rustle()
-	sfx.play("sacco_fruscio", -20.0, 0.15)
+	sfx.play("bag_rustle", -20.0, 0.15)
 	return b
 
 
@@ -484,7 +484,7 @@ func return_log_to_bag(wood: RigidBody3D) -> void:
 	tw.tween_property(wood, "global_position", mouth - Vector3(0, 0.25, 0), 0.22)
 	tw.tween_callback(wood.queue_free)
 	bag.rustle()
-	sfx.play("sacco_fruscio", -18.0, 0.15)
+	sfx.play("bag_rustle", -18.0, 0.15)
 
 
 func log_half_length(b: Node3D) -> float:
@@ -623,10 +623,10 @@ func _on_log_contact(other: Node, b: RigidBody3D) -> void:
 	if cam:
 		var d := cam.global_position.distance_to(b.global_position)
 		db -= 20.0 * log(maxf(d, 1.0)) / log(10.0)
-	var sound := "ciocco_urto"
+	var sound := "log_knock"
 	if other is StaticBody3D and HearthBuilder.in_firebox(to_local(b.global_position), 0.02) \
 			and to_local(b.global_position).y < HearthBuilder.GRATE_TOP + 0.12:
-		sound = "griglia_tocco" # sulla griglia di ferro
+		sound = "grate_tap" # sulla griglia di ferro
 	sfx.play(sound, db, 0.18)
 
 
@@ -659,7 +659,7 @@ func ignite() -> void:
 	if combustion and combustion.has_method("ignite_pilot"):
 		combustion.call("ignite_pilot", world + Vector3(0, 0.02, 0), PILOT_KW, FIRELIGHTER_LIFE)
 	_spawn_firelighter(world)
-	sfx.play("accendifuoco", -16.0, 0.3)
+	sfx.play("firelighter", -16.0, 0.3)
 
 
 func _ignite_spot() -> Vector3:
@@ -907,7 +907,7 @@ func _standin_params(r: RandomNumberGenerator = null) -> Dictionary:
 	if r == null:
 		r = rng
 	var kinds := ["tondo", "tondo", "mezzo", "mezzo", "quarto", "quarto", "nodoso", "legnetto", "legnetto", "legnetto"]
-	var species := ["faggio", "faggio", "quercia", "betulla", "abete"]
+	var species := ["beech", "beech", "oak", "birch", "spruce"]
 	var kind: String = kinds[r.randi() % kinds.size()]
 	var p := {
 		"kind": kind,
@@ -923,13 +923,13 @@ func _standin_params(r: RandomNumberGenerator = null) -> Dictionary:
 
 
 const SPECIES_LOOK := {
-	"faggio": {"early": Color(0.8, 0.62, 0.45), "late": Color(0.66, 0.46, 0.3), "sap": Color(0.84, 0.68, 0.5),
+	"beech": {"early": Color(0.8, 0.62, 0.45), "late": Color(0.66, 0.46, 0.3), "sap": Color(0.84, 0.68, 0.5),
 			"bark": Color(0.45, 0.43, 0.4), "bark_dark": Color(0.2, 0.19, 0.18), "density": 690.0},
-	"quercia": {"early": Color(0.72, 0.55, 0.36), "late": Color(0.5, 0.34, 0.2), "sap": Color(0.8, 0.66, 0.48),
+	"oak": {"early": Color(0.72, 0.55, 0.36), "late": Color(0.5, 0.34, 0.2), "sap": Color(0.8, 0.66, 0.48),
 			"bark": Color(0.27, 0.22, 0.17), "bark_dark": Color(0.08, 0.06, 0.05), "density": 750.0},
-	"betulla": {"early": Color(0.88, 0.8, 0.66), "late": Color(0.78, 0.66, 0.5), "sap": Color(0.9, 0.84, 0.72),
+	"birch": {"early": Color(0.88, 0.8, 0.66), "late": Color(0.78, 0.66, 0.5), "sap": Color(0.9, 0.84, 0.72),
 			"bark": Color(0.86, 0.84, 0.8), "bark_dark": Color(0.14, 0.12, 0.11), "density": 640.0},
-	"abete": {"early": Color(0.9, 0.78, 0.6), "late": Color(0.74, 0.54, 0.34), "sap": Color(0.92, 0.82, 0.66),
+	"spruce": {"early": Color(0.9, 0.78, 0.6), "late": Color(0.74, 0.54, 0.34), "sap": Color(0.92, 0.82, 0.66),
 			"bark": Color(0.4, 0.3, 0.24), "bark_dark": Color(0.14, 0.1, 0.08), "density": 450.0},
 }
 
@@ -943,7 +943,7 @@ func _make_standin(p: Dictionary) -> RigidBody3D:
 	var kind := String(p.get("kind", "tondo"))
 	var length := float(p.get("length", 0.3))
 	var rad := float(p.get("diameter", 0.1)) * 0.5
-	var look: Dictionary = SPECIES_LOOK.get(String(p.get("species", "faggio")), SPECIES_LOOK.faggio)
+	var look: Dictionary = SPECIES_LOOK.get(String(p.get("species", "beech")), SPECIES_LOOK.beech)
 	# sezione nel piano (y, z), midollo in (0, 0)
 	var poly := PackedVector2Array()
 	var smooth: Array[bool] = []

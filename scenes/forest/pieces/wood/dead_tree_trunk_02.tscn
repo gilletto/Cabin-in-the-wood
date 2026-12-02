@@ -1,0 +1,15 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/outdoor/forest_piece.gd" id="1_ls0ac"]
+[ext_resource type="ArrayMesh" path="res://scenes/forest/pieces/mesh/dead_tree_trunk_02_0.res" id="2_f14ca"]
+
+[node name="dead_tree_trunk_02" type="Node3D" unique_id=1605643939]
+script = ExtResource("1_ls0ac")
+kind = 1
+model = "dead_tree_trunk_02"
+sink = 0.18991320848464965
+autumn = 0.0
+
+[node name="Modello" type="MeshInstance3D" parent="." unique_id=421721427]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.101264834, 0.32835224, -0.02724278)
+mesh = ExtResource("2_f14ca")

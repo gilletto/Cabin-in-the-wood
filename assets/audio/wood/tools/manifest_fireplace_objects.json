@@ -1,0 +1,578 @@
+[
+ {
+  "file": "legno/log_knock_01.wav",
+  "src": "316728",
+  "range_s": [
+   36.765,
+   37.165
+  ],
+  "use": "ciocco di legna che urta un altro ciocco, la pietra o il pavimento",
+  "edits": "mono, attacco a 36.773 s (clip da 8 ms prima), finestra 400 ms, passa-alto 50 Hz, decadimento dopo 80 ms (tau 120 ms) per abbassare il fondo, dissolvenze 3/60 ms, picco -3 dBFS",
+  "dur": 0.4,
+  "peak_dbfs": -3.0,
+  "lufs": -25.6,
+  "saturato": false,
+  "picco_a_ms": 0,
+  "inizio_db": 0.0,
+  "fine_db": -110.1,
+  "rialzo_coda_db": 0.0
+ },
+ {
+  "file": "legno/log_knock_02.wav",
+  "src": "316728",
+  "range_s": [
+   6.631,
+   7.031
+  ],
+  "use": "ciocco di legna che urta un altro ciocco, la pietra o il pavimento",
+  "edits": "mono, attacco a 6.639 s (clip da 8 ms prima), finestra 400 ms, passa-alto 50 Hz, decadimento dopo 80 ms (tau 100 ms) per abbassare il fondo, dissolvenze 3/60 ms, picco -3 dBFS",
+  "dur": 0.4,
+  "peak_dbfs": -3.0,
+  "lufs": -26.0,
+  "saturato": false,
+  "picco_a_ms": 0,
+  "inizio_db": 0.0,
+  "fine_db": -120.7,
+  "rialzo_coda_db": 0.0
+ },
+ {
+  "file": "legno/log_knock_03.wav",
+  "src": "316728",
+  "range_s": [
+   22.519,
+   22.969
+  ],
+  "use": "ciocco appoggiato che rotola e si assesta sulla pila",
+  "edits": "mono, attacco a 22.527 s (clip da 8 ms prima), finestra 450 ms, passa-alto 50 Hz, decadimento dopo 140 ms (tau 120 ms) per abbassare il fondo, dissolvenze 3/60 ms, picco -3 dBFS",
+  "dur": 0.45,
+  "peak_dbfs": -3.0,
+  "lufs": -23.5,
+  "saturato": false,
+  "picco_a_ms": 50,
+  "inizio_db": -6.1,
+  "fine_db": -127.5,
+  "rialzo_coda_db": 4.1
+ },
+ {
+  "file": "legno/log_knock_04.wav",
+  "src": "734628",
+  "range_s": [
+   3.242,
+   3.642
+  ],
+  "use": "ciocco di legna che urta un altro ciocco, la pietra o il pavimento",
+  "edits": "mono, attacco a 3.250 s (clip da 8 ms prima), finestra 400 ms, passa-alto 50 Hz, decadimento dopo 80 ms (tau 100 ms) per abbassare il fondo, dissolvenze 3/60 ms, picco -3 dBFS",
+  "dur": 0.4,
+  "peak_dbfs": -3.0,
+  "lufs": -22.9,
+  "saturato": false,
+  "picco_a_ms": 10,
+  "inizio_db": -3.0,
+  "fine_db": -116.1,
+  "rialzo_coda_db": 1.8
+ },
+ {
+  "file": "legno/log_knock_05.wav",
+  "src": "734628",
+  "range_s": [
+   0.408,
+   0.808
+  ],
+  "use": "ciocco di legna che urta un altro ciocco, la pietra o il pavimento",
+  "edits": "mono, attacco a 0.416 s (clip da 8 ms prima), finestra 400 ms, passa-alto 50 Hz, decadimento dopo 80 ms (tau 100 ms) per abbassare il fondo, dissolvenze 3/60 ms, picco -3 dBFS",
+  "dur": 0.4,
+  "peak_dbfs": -3.0,
+  "lufs": -24.7,
+  "saturato": false,
+  "picco_a_ms": 40,
+  "inizio_db": -6.9,
+  "fine_db": -116.2,
+  "rialzo_coda_db": 0.0
+ },
+ {
+  "file": "legno/log_knock_06.wav",
+  "src": "801818",
+  "range_s": [
+   0.063,
+   0.413
+  ],
+  "use": "ciocco lasciato cadere su una pila di ciocchi",
+  "edits": "mono, attacco a 0.071 s (clip da 8 ms prima), finestra 350 ms, passa-alto 50 Hz, decadimento dopo 70 ms (tau 80 ms) per abbassare il fondo, dissolvenze 3/60 ms, picco -3 dBFS",
+  "dur": 0.35,
+  "peak_dbfs": -3.0,
+  "lufs": -26.6,
+  "saturato": false,
+  "picco_a_ms": 20,
+  "inizio_db": -1.6,
+  "fine_db": -80.4,
+  "rialzo_coda_db": 0.0
+ },
+ {
+  "file": "legno/log_knock_07.wav",
+  "src": "757204",
+  "range_s": [
+   11.066,
+   11.416
+  ],
+  "use": "ciocco di legna che urta un altro ciocco, la pietra o il pavimento",
+  "edits": "mono, attacco a 11.074 s (clip da 8 ms prima), finestra 350 ms, passa-alto 50 Hz, decadimento dopo 70 ms (tau 90 ms) per abbassare il fondo, dissolvenze 3/60 ms, picco -3 dBFS",
+  "dur": 0.35,
+  "peak_dbfs": -3.0,
+  "lufs": -25.2,
+  "saturato": false,
+  "picco_a_ms": 10,
+  "inizio_db": -2.8,
+  "fine_db": -98.3,
+  "rialzo_coda_db": 0.0
+ },
+ {
+  "file": "legno/log_knock_08.wav",
+  "src": "757204",
+  "range_s": [
+   8.098,
+   8.448
+  ],
+  "use": "ciocco di legna che urta un altro ciocco, la pietra o il pavimento",
+  "edits": "mono, attacco a 8.106 s (clip da 8 ms prima), finestra 350 ms, passa-alto 50 Hz, decadimento dopo 70 ms (tau 90 ms) per abbassare il fondo, dissolvenze 3/60 ms, picco -3 dBFS",
+  "dur": 0.35,
+  "peak_dbfs": -3.0,
+  "lufs": -26.6,
+  "saturato": false,
+  "picco_a_ms": 10,
+  "inizio_db": -0.7,
+  "fine_db": -99.3,
+  "rialzo_coda_db": 0.0
+ },
+ {
+  "file": "legno/grate_tap_01.wav",
+  "src": "423288",
+  "range_s": [
+   19.679,
+   20.029
+  ],
+  "use": "attizzatoio di ferro che batte sulla griglia",
+  "edits": "mono, attacco a 19.687 s (clip da 8 ms prima), finestra 350 ms, passa-alto 120 Hz, decadimento dopo 60 ms (tau 80 ms) per abbassare il fondo, dissolvenze 3/60 ms, picco -3 dBFS",
+  "dur": 0.35,
+  "peak_dbfs": -3.0,
+  "lufs": -27.4,
+  "saturato": false,
+  "picco_a_ms": 0,
+  "inizio_db": 0.0,
+  "fine_db": -111.2,
+  "rialzo_coda_db": 0.0
+ },
+ {
+  "file": "legno/grate_tap_02.wav",
+  "src": "423288",
+  "range_s": [
+   29.536,
+   29.886
+  ],
+  "use": "attizzatoio di ferro che batte sulla griglia",
+  "edits": "mono, attacco a 29.544 s (clip da 8 ms prima), finestra 350 ms, passa-alto 120 Hz, decadimento dopo 60 ms (tau 80 ms) per abbassare il fondo, dissolvenze 3/60 ms, picco -3 dBFS",
+  "dur": 0.35,
+  "peak_dbfs": -3.0,
+  "lufs": -25.1,
+  "saturato": false,
+  "picco_a_ms": 10,
+  "inizio_db": -2.0,
+  "fine_db": -109.6,
+  "rialzo_coda_db": 0.0
+ },
+ {
+  "file": "legno/grate_tap_03.wav",
+  "src": "423288",
+  "range_s": [
+   36.534,
+   36.884
+  ],
+  "use": "attizzatoio di ferro che batte sulla griglia",
+  "edits": "mono, attacco a 36.542 s (clip da 8 ms prima), finestra 350 ms, passa-alto 120 Hz, decadimento dopo 60 ms (tau 80 ms) per abbassare il fondo, dissolvenze 3/60 ms, picco -3 dBFS",
+  "dur": 0.35,
+  "peak_dbfs": -3.0,
+  "lufs": -25.3,
+  "saturato": false,
+  "picco_a_ms": 10,
+  "inizio_db": -4.8,
+  "fine_db": -108.8,
+  "rialzo_coda_db": 0.0
+ },
+ {
+  "file": "legno/grate_tap_04.wav",
+  "src": "734558",
+  "range_s": [
+   2.506,
+   2.856
+  ],
+  "use": "legno che batte sulla ghisa",
+  "edits": "mono, attacco a 2.514 s (clip da 8 ms prima), finestra 350 ms, passa-alto 100 Hz, decadimento dopo 50 ms (tau 70 ms) per abbassare il fondo, dissolvenze 3/60 ms, picco -3 dBFS, poi abbassato di 4.6 dB (picco -7.6 dBFS) per stare a -25 LUFS come le altre varianti",
+  "dur": 0.35,
+  "peak_dbfs": -7.6,
+  "lufs": -25.0,
+  "saturato": false,
+  "picco_a_ms": 10,
+  "inizio_db": -3.5,
+  "fine_db": -99.2,
+  "rialzo_coda_db": 0.0
+ },
+ {
+  "file": "legno/grate_tap_05.wav",
+  "src": "734558",
+  "range_s": [
+   9.913,
+   10.263
+  ],
+  "use": "legno che batte sulla ghisa",
+  "edits": "mono, attacco a 9.921 s (clip da 8 ms prima), finestra 350 ms, passa-alto 100 Hz, decadimento dopo 50 ms (tau 70 ms) per abbassare il fondo, dissolvenze 3/60 ms, picco -3 dBFS, poi abbassato di 1.4 dB (picco -4.4 dBFS) per stare a -25 LUFS come le altre varianti",
+  "dur": 0.35,
+  "peak_dbfs": -4.4,
+  "lufs": -25.0,
+  "saturato": false,
+  "picco_a_ms": 10,
+  "inizio_db": -1.7,
+  "fine_db": -93.9,
+  "rialzo_coda_db": 0.6
+ },
+ {
+  "file": "legno/grate_tap_06.wav",
+  "src": "513887",
+  "range_s": [
+   1.206,
+   1.606
+  ],
+  "use": "ghisa appoggiata sulla griglia del fornello",
+  "edits": "mono, attacco a 1.214 s (clip da 8 ms prima), finestra 400 ms, passa-alto 80 Hz, decadimento dopo 80 ms (tau 90 ms) per abbassare il fondo, dissolvenze 3/60 ms, picco -3 dBFS, poi abbassato di 1.1 dB (picco -4.1 dBFS) per stare a -25 LUFS come le altre varianti",
+  "dur": 0.4,
+  "peak_dbfs": -4.1,
+  "lufs": -25.0,
+  "saturato": false,
+  "picco_a_ms": 10,
+  "inizio_db": -5.8,
+  "fine_db": -106.7,
+  "rialzo_coda_db": 0.0
+ },
+ {
+  "file": "legno/bag_rustle_01.wav",
+  "src": "435533",
+  "range_s": [
+   0.67,
+   1.2
+  ],
+  "use": "la borsa porta-legna che si muove quando si prende o si mette un ciocco (cuoio maneggiato)",
+  "edits": "mono, tratto 0.670-1.200 s (il gesto sale a 0.680 s), passa-alto 100 Hz, dissolvenze 4/150 ms, picco -6 dBFS",
+  "dur": 0.53,
+  "peak_dbfs": -6.0,
+  "lufs": -24.4,
+  "saturato": false,
+  "picco_a_ms": 100,
+  "inizio_db": -22.9,
+  "fine_db": -75.5,
+  "rialzo_coda_db": 7.1
+ },
+ {
+  "file": "legno/bag_rustle_02.wav",
+  "src": "435533",
+  "range_s": [
+   2.54,
+   3.05
+  ],
+  "use": "la borsa porta-legna che si muove quando si prende o si mette un ciocco (cuoio maneggiato)",
+  "edits": "mono, tratto 2.540-3.050 s (il gesto sale a 2.550 s), passa-alto 100 Hz, dissolvenze 4/150 ms, picco -6 dBFS",
+  "dur": 0.51,
+  "peak_dbfs": -6.0,
+  "lufs": -27.8,
+  "saturato": false,
+  "picco_a_ms": 320,
+  "inizio_db": -22.3,
+  "fine_db": -68.6,
+  "rialzo_coda_db": 0.0
+ },
+ {
+  "file": "legno/bag_rustle_03.wav",
+  "src": "435534",
+  "range_s": [
+   3.735,
+   4.2
+  ],
+  "use": "la borsa porta-legna che si muove quando si prende o si mette un ciocco (borsa di cuoio sollevata)",
+  "edits": "mono, tratto 3.735-4.200 s (il gesto sale a 3.745 s), passa-alto 100 Hz, dissolvenze 4/150 ms, picco -6 dBFS",
+  "dur": 0.465,
+  "peak_dbfs": -6.0,
+  "lufs": -24.6,
+  "saturato": false,
+  "picco_a_ms": 180,
+  "inizio_db": -22.8,
+  "fine_db": -65.0,
+  "rialzo_coda_db": 9.8
+ },
+ {
+  "file": "legno/bag_rustle_04.wav",
+  "src": "435534",
+  "range_s": [
+   9.295,
+   9.7
+  ],
+  "use": "la borsa porta-legna che si muove quando si prende o si mette un ciocco (borsa di cuoio sollevata)",
+  "edits": "mono, tratto 9.295-9.700 s (il gesto sale a 9.305 s), passa-alto 100 Hz, dissolvenze 4/120 ms, picco -6 dBFS",
+  "dur": 0.405,
+  "peak_dbfs": -6.0,
+  "lufs": -24.3,
+  "saturato": false,
+  "picco_a_ms": 140,
+  "inizio_db": -22.3,
+  "fine_db": -53.8,
+  "rialzo_coda_db": 12.8
+ },
+ {
+  "file": "legno/bag_rustle_05.wav",
+  "src": "108392",
+  "range_s": [
+   5.23,
+   5.75
+  ],
+  "use": "la borsa porta-legna che si muove quando si prende o si mette un ciocco (borsa posata)",
+  "edits": "mono, tratto 5.230-5.750 s (il gesto sale a 5.240 s), passa-alto 100 Hz, dissolvenze 4/150 ms, picco -6 dBFS",
+  "dur": 0.52,
+  "peak_dbfs": -6.0,
+  "lufs": -27.5,
+  "saturato": false,
+  "picco_a_ms": 70,
+  "inizio_db": -37.8,
+  "fine_db": -76.2,
+  "rialzo_coda_db": 1.3
+ },
+ {
+  "file": "legno/bag_rustle_06.wav",
+  "src": "380701",
+  "range_s": [
+   0.825,
+   1.28
+  ],
+  "use": "la borsa porta-legna che si muove quando si prende o si mette un ciocco (tela pesante con fibbie)",
+  "edits": "mono, tratto 0.825-1.280 s (il gesto sale a 0.835 s), passa-alto 100 Hz, dissolvenze 4/100 ms, picco -6 dBFS",
+  "dur": 0.455,
+  "peak_dbfs": -6.0,
+  "lufs": -26.3,
+  "saturato": false,
+  "picco_a_ms": 80,
+  "inizio_db": -32.3,
+  "fine_db": -88.5,
+  "rialzo_coda_db": 1.0
+ },
+ {
+  "file": "legno/firelighter_01.wav",
+  "src": "213066",
+  "range_s": [
+   8.44,
+   9.05
+  ],
+  "use": "legnetti appoggiati che si toccano",
+  "edits": "mono, tratto 8.440-9.050 s (il gesto sale a 8.450 s), passa-alto 80 Hz, dissolvenze 4/150 ms, picco -6 dBFS",
+  "dur": 0.61,
+  "peak_dbfs": -6.0,
+  "lufs": -27.7,
+  "saturato": false,
+  "picco_a_ms": 260,
+  "inizio_db": -31.8,
+  "fine_db": -95.2,
+  "rialzo_coda_db": 0.0
+ },
+ {
+  "file": "legno/firelighter_02.wav",
+  "src": "213066",
+  "range_s": [
+   21.835,
+   22.25
+  ],
+  "use": "legnetti appoggiati che si toccano",
+  "edits": "mono, tratto 21.835-22.250 s (il gesto sale a 21.845 s), passa-alto 80 Hz, dissolvenze 4/120 ms, picco -6 dBFS",
+  "dur": 0.415,
+  "peak_dbfs": -6.0,
+  "lufs": -28.7,
+  "saturato": false,
+  "picco_a_ms": 20,
+  "inizio_db": -41.1,
+  "fine_db": -85.0,
+  "rialzo_coda_db": 23.3
+ },
+ {
+  "file": "legno/firelighter_03.wav",
+  "src": "334201",
+  "range_s": [
+   0.06,
+   0.45
+  ],
+  "use": "carta appallottolata (corta)",
+  "edits": "mono, tratto 0.060-0.450 s (il gesto sale a 0.070 s), passa-alto 100 Hz, dissolvenze 4/120 ms, picco -6 dBFS, poi abbassato di 3.2 dB (picco -9.2 dBFS) per stare a -26 LUFS come le altre varianti",
+  "dur": 0.39,
+  "peak_dbfs": -9.2,
+  "lufs": -26.0,
+  "saturato": false,
+  "picco_a_ms": 90,
+  "inizio_db": -31.9,
+  "fine_db": -79.2,
+  "rialzo_coda_db": 6.0
+ },
+ {
+  "file": "legno/firelighter_04.wav",
+  "src": "151231",
+  "range_s": [
+   0.095,
+   0.62
+  ],
+  "use": "carta appallottolata",
+  "edits": "mono, tratto 0.095-0.620 s (il gesto sale a 0.105 s), passa-alto 100 Hz, dissolvenze 4/150 ms, picco -6 dBFS",
+  "dur": 0.525,
+  "peak_dbfs": -6.0,
+  "lufs": -28.1,
+  "saturato": false,
+  "picco_a_ms": 360,
+  "inizio_db": -34.4,
+  "fine_db": -53.4,
+  "rialzo_coda_db": 9.7
+ },
+ {
+  "file": "fire/fire_puff_01.wav",
+  "src": "87564",
+  "range_s": [
+   0.19,
+   1.4
+  ],
+  "use": "la fiamma che prende all'improvviso: vuff morbido di accensione",
+  "edits": "mono, tratto 0.190-1.400 s (il gesto sale a 0.200 s), passa-alto 40 Hz, dissolvenze 4/450 ms, picco -3 dBFS, poi abbassato di 3.1 dB (picco -6.1 dBFS) per stare a -24 LUFS come le altre varianti",
+  "dur": 1.21,
+  "peak_dbfs": -6.1,
+  "lufs": -24.0,
+  "saturato": false,
+  "picco_a_ms": 210,
+  "inizio_db": -31.8,
+  "fine_db": -94.2,
+  "rialzo_coda_db": 16.2
+ },
+ {
+  "file": "fire/fire_puff_02.wav",
+  "src": "637533",
+  "range_s": [
+   0.0,
+   1.0
+  ],
+  "use": "la fiamma che prende all'improvviso: vuff morbido di accensione",
+  "edits": "mono, tratto 0.000-1.000 s (il gesto sale a 0.005 s), passa-alto 40 Hz, dissolvenze 4/300 ms, picco -3 dBFS, poi abbassato di 3.9 dB (picco -6.9 dBFS) per stare a -24 LUFS come le altre varianti",
+  "dur": 1.0,
+  "peak_dbfs": -6.9,
+  "lufs": -24.0,
+  "saturato": false,
+  "picco_a_ms": 140,
+  "inizio_db": -28.1,
+  "fine_db": -113.1,
+  "rialzo_coda_db": 18.9
+ },
+ {
+  "file": "fire/fire_puff_03.wav",
+  "src": "212458",
+  "range_s": [
+   6.02,
+   6.8
+  ],
+  "use": "la fiamma che prende all'improvviso: vuff morbido di accensione",
+  "edits": "mono, tratto 6.020-6.800 s (il gesto sale a 6.030 s), passa-alto 40 Hz, decadimento dopo 300 ms (tau 150 ms), dissolvenze 4/300 ms, picco -3 dBFS",
+  "dur": 0.78,
+  "peak_dbfs": -3.0,
+  "lufs": -24.3,
+  "saturato": false,
+  "picco_a_ms": 160,
+  "inizio_db": -28.8,
+  "fine_db": -129.3,
+  "rialzo_coda_db": 0.0
+ },
+ {
+  "file": "fire/fire_puff_04.wav",
+  "src": "386166",
+  "range_s": [
+   0.0,
+   1.5
+  ],
+  "use": "la fiamma che prende all'improvviso: vuff morbido di accensione",
+  "edits": "mono, tratto 0.000-1.500 s (il gesto sale a 0.000 s), passa-alto 40 Hz, dissolvenze 4/500 ms, picco -3 dBFS",
+  "dur": 1.5,
+  "peak_dbfs": -3.0,
+  "lufs": -28.3,
+  "saturato": false,
+  "picco_a_ms": 20,
+  "inizio_db": -17.6,
+  "fine_db": -85.5,
+  "rialzo_coda_db": 0.0
+ },
+ {
+  "file": "bosco/axe_swish_01.wav",
+  "src": "728719",
+  "range_s": [
+   3.345,
+   3.62
+  ],
+  "use": "l'ascia che fende l'aria",
+  "edits": "mono, tratto 3.345-3.620 s (il gesto sale a 3.355 s), passa-alto 60 Hz, decadimento dopo 260 ms (tau 80 ms), rallentato a 0.85× (più grave di 2.8 semitoni, più pesante), dissolvenze 4/120 ms, picco -6 dBFS",
+  "dur": 0.324,
+  "peak_dbfs": -6.0,
+  "lufs": -29.0,
+  "saturato": false,
+  "picco_a_ms": 40,
+  "inizio_db": -29.9,
+  "fine_db": -109.0,
+  "rialzo_coda_db": 0.0
+ },
+ {
+  "file": "bosco/axe_swish_02.wav",
+  "src": "728718",
+  "range_s": [
+   0.885,
+   1.16
+  ],
+  "use": "l'ascia che fende l'aria",
+  "edits": "mono, tratto 0.885-1.160 s (il gesto sale a 0.895 s), passa-alto 60 Hz, decadimento dopo 260 ms (tau 80 ms), rallentato a 0.85× (più grave di 2.8 semitoni, più pesante), dissolvenze 4/120 ms, picco -6 dBFS",
+  "dur": 0.324,
+  "peak_dbfs": -6.0,
+  "lufs": -29.8,
+  "saturato": false,
+  "picco_a_ms": 30,
+  "inizio_db": -28.9,
+  "fine_db": -104.4,
+  "rialzo_coda_db": 0.0
+ },
+ {
+  "file": "bosco/axe_swish_03.wav",
+  "src": "352719",
+  "range_s": [
+   0.07,
+   0.56
+  ],
+  "use": "l'ascia che fende l'aria",
+  "edits": "mono, tratto 0.070-0.560 s (il gesto sale a 0.080 s), passa-alto 60 Hz, rallentato a 0.85× (più grave di 2.8 semitoni, più pesante), dissolvenze 4/120 ms, picco -6 dBFS, poi abbassato di 2.7 dB (picco -8.7 dBFS) per stare a -27 LUFS come le altre varianti",
+  "dur": 0.577,
+  "peak_dbfs": -8.7,
+  "lufs": -27.0,
+  "saturato": false,
+  "picco_a_ms": 60,
+  "inizio_db": -33.6,
+  "fine_db": -102.6,
+  "rialzo_coda_db": 0.7
+ },
+ {
+  "file": "bosco/axe_swish_04.wav",
+  "src": "514162",
+  "range_s": [
+   0.18,
+   0.42
+  ],
+  "use": "l'ascia che fende l'aria",
+  "edits": "mono, tratto 0.180-0.420 s (il gesto sale a 0.190 s), passa-alto 60 Hz, rallentato a 0.85× (più grave di 2.8 semitoni, più pesante), dissolvenze 4/100 ms, picco -6 dBFS",
+  "dur": 0.283,
+  "peak_dbfs": -6.0,
+  "lufs": -27.0,
+  "saturato": false,
+  "picco_a_ms": 50,
+  "inizio_db": -44.7,
+  "fine_db": -102.7,
+  "rialzo_coda_db": 0.0
+ }
+]

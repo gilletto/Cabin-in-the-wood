@@ -1,7 +1,7 @@
 extends RefCounted
 ## Dispone alberi, rocce, piante, legno morto e il torrente sul terreno del bosco.
 ## Regole "da bosco vero" invece di una griglia:
-## - alberi adulti con distanza minima per specie (le chiome non si compenetrano),
+## - alberi adulti con view_distance minima per specie (le chiome non si compenetrano),
 ##   le specie a macchie: abeti in alto e a nord, betulle (pioniere) ai margini
 ##   della radura e lungo il torrente, querce sparse, faggi dappertutto il resto;
 ## - giovani alberi nelle radure tra le chiome e sui margini, non sotto i grandi;
@@ -17,26 +17,26 @@ const Layout := preload("res://scripts/outdoor/forest_layout.gd")
 const FOLIAGE := preload("res://shaders/outdoor/foliage.gdshader")
 const BARK := preload("res://shaders/outdoor/tree_bark.gdshader")
 const PLANT := preload("res://shaders/outdoor/plant.gdshader")
-const TREES_DIR := "res://assets/nature/alberi/"
-const MODELS_DIR := "res://assets/nature/modelli/"
+const TREES_DIR := "res://assets/nature/trees/"
+const MODELS_DIR := "res://assets/nature/models/"
 const CHUNK := 16.0
-## oltre questa distanza gli alberi sono impostori (per qualità Bassa/Media/Alta)
+## oltre questa view_distance gli alberi sono impostori (per qualità Bassa/Media/Alta)
 const NEAR_TREES := [28.0, 38.0, 60.0]
 const IMPOSTOR := preload("res://shaders/outdoor/tree_impostor.gdshader")
 const Impostors := preload("res://scripts/outdoor/forest_impostors.gd")
 
-## Specie: cartella dei ciocchi per la corteccia, foglia di EZ-Tree, tavolozza d'autunno.
+## Specie: cartella dei ciocchi per la corteccia, foglia di EZ-Tree, tavolozza d'autumn.
 const SPECIES := {
-	"faggio": {"bark": "res://assets/textures/ciocchi/faggio/Bark005", "leaf": "aspen_color.png", "uv": Vector2(1.0, 1.0),
+	"beech": {"bark": "res://assets/textures/logs/beech/Bark005", "leaf": "aspen_color.png", "uv": Vector2(1.0, 1.0),
 		"a": Color(0.8, 0.43, 0.12), "b": Color(0.6, 0.28, 0.08), "c": Color(0.9, 0.66, 0.2), "green": 0.18,
 		"back": Color(0.6, 0.36, 0.1), "spacing": 8.5, "bark_tint": Color(1.0, 1.0, 1.0), "desat": 0.2},
-	"quercia": {"bark": "res://assets/textures/ciocchi/quercia/jolcham_oak_bark_01", "leaf": "oak_color.png", "uv": Vector2(1.0, 1.0),
+	"oak": {"bark": "res://assets/textures/logs/oak/jolcham_oak_bark_01", "leaf": "oak_color.png", "uv": Vector2(1.0, 1.0),
 		"a": Color(0.62, 0.45, 0.16), "b": Color(0.46, 0.3, 0.11), "c": Color(0.72, 0.58, 0.22), "green": 0.3,
 		"back": Color(0.45, 0.33, 0.1), "spacing": 10.0, "bark_tint": Color(1.0, 1.0, 1.0), "desat": 0.0},
-	"betulla": {"bark": "res://assets/textures/ciocchi/betulla/BirchBark01", "leaf": "aspen_color.png", "uv": Vector2(1.0, 1.0),
+	"birch": {"bark": "res://assets/textures/logs/birch/BirchBark01", "leaf": "aspen_color.png", "uv": Vector2(1.0, 1.0),
 		"a": Color(0.95, 0.78, 0.22), "b": Color(0.86, 0.6, 0.1), "c": Color(0.98, 0.86, 0.4), "green": 0.12,
 		"back": Color(0.75, 0.58, 0.12), "spacing": 6.0, "bark_tint": Color(1.0, 1.0, 1.0), "desat": 0.0},
-	"abete": {"bark": "res://assets/textures/ciocchi/abete/Bark014", "leaf": "pine_color.png", "uv": Vector2(1.0, 1.0),
+	"spruce": {"bark": "res://assets/textures/logs/spruce/Bark014", "leaf": "pine_color.png", "uv": Vector2(1.0, 1.0),
 		"a": Color(0.2, 0.26, 0.12), "b": Color(0.15, 0.2, 0.1), "c": Color(0.24, 0.3, 0.14), "green": 0.0,
 		"back": Color(0.12, 0.16, 0.05), "spacing": 5.2, "bark_tint": Color(0.95, 0.92, 0.9), "desat": 0.0},
 }
@@ -56,11 +56,11 @@ var _foliage_mats: Array[ShaderMaterial] = []
 var _far_items: Array = [] ## [file, Transform3D] degli alberi, per gli impostori
 var _tree_nodes := {} ## pezzo -> MultiMeshInstance3D degli alberi veri
 var _impostor_mat: ShaderMaterial
-var _trunks: Array = [] ## [forma, Transform3D, indice dell'albero]
-var _trunk_tree: Array[int] = [] ## indice della forma nel corpo "Tronchi" -> albero
+var _trunks: Array = [] ## [forma, Transform3D, mesh_index dell'albero]
+var _trunk_tree: Array[int] = [] ## mesh_index della forma nel corpo "Tronchi" -> albero
 var _far_by_chunk := {}
 var trunk_body: StaticBody3D
-var _ranged: Array = [] ## [MultiMeshInstance3D, distanza di base, è una pianta]
+var _ranged: Array = [] ## [MultiMeshInstance3D, view_distance di base, è una pianta]
 var _far_nodes: Array = [] ## gruppi di impostori
 var _plant_mats: Array[ShaderMaterial] = []
 var _mesh_cache := {}
@@ -188,7 +188,7 @@ static func edge_d(x: float, z: float) -> float:
 # mettere qualunque cosa, così niente finisce dentro un pezzo messo a mano.
 
 const HAND_CELL := 4.0
-var _hand_grid := {} ## cella -> [Vector3(x, z, raggio)] (pezzi piccoli)
+var _hand_grid := {} ## cella -> [Vector3(x, z, zone_radius)] (pezzi piccoli)
 var _hand_big: Array[Vector3] = [] ## zone libere e pezzi grandi (pochi: si guardano tutti)
 
 
@@ -236,23 +236,23 @@ func add_hand(nodes: Array) -> void:
 			n_zones += 1
 			continue
 		var xf := node.global_transform
-		var tipo := int(node.get("tipo"))
-		var k := float(node.get("scala"))
-		var sink := float(node.get("affonda"))
-		if bool(node.get("segue_terreno")):
-			xf.origin.y = height_at(xf.origin.x, xf.origin.z) - sink - (0.05 if tipo == 0 else 0.0)
+		var kind := int(node.get("kind"))
+		var k := float(node.get("model_scale"))
+		var sink := float(node.get("sink"))
+		if bool(node.get("snap_to_ground")):
+			xf.origin.y = height_at(xf.origin.x, xf.origin.z) - sink - (0.05 if kind == 0 else 0.0)
 		else:
 			xf.origin.y -= sink
-		if tipo == 0:
-			var file := str(node.get("modello"))
+		if kind == 0:
+			var file := str(node.get("model"))
 			if _tree_mesh(file) == null:
-				push_warning("Bosco: albero a mano senza modello: %s (%s)" % [file, node.name])
+				push_warning("Bosco: albero a mano senza model: %s (%s)" % [file, node.name])
 				continue
 			var meta: Dictionary = _tree_meta.get(file, {})
-			# scala uniforme (la più grande), rotazione com'è
+			# model_scale uniforme (la più grande), rotazione com'è
 			var sc := xf.basis.get_scale()
 			var s := maxf(sc.x, maxf(sc.y, sc.z)) * k
-			var young := bool(meta.get("giovane", false)) or s < 0.45
+			var young := bool(meta.get("young", false)) or s < 0.45
 			var sp := file.get_slice("/", 0)
 			var r_trunk := float(meta.get("trunk_base_radius_m", 0.08 if young else 0.25)) * s
 			var spacing := 3.2 if young else float((SPECIES.get(sp, {}) as Dictionary).get("spacing", 6.0))
@@ -262,25 +262,25 @@ func add_hand(nodes: Array) -> void:
 			_hand_insert(xf.origin.x, xf.origin.z, r_trunk + 0.15)
 			n_trees += 1
 			continue
-		var meshes := _model_meshes(str(node.get("modello")))
-		var idx := int(node.get("indice"))
+		var meshes := _model_meshes(str(node.get("model")))
+		var idx := int(node.get("mesh_index"))
 		if idx < 0 or idx >= meshes.size():
-			push_warning("Bosco: pezzo a mano senza modello: %s (%s)" % [node.get("modello"), node.name])
+			push_warning("Bosco: pezzo a mano senza model: %s (%s)" % [node.get("model"), node.name])
 			continue
 		var mesh: Mesh = meshes[idx]
 		var child := node.get_node_or_null("Modello") as Node3D
 		var local := child.transform if child != null else Transform3D()
 		var full := xf * Transform3D(Basis().scaled(Vector3.ONE * k), Vector3.ZERO) * local
 		var size := mesh.get_aabb().size.length() * full.basis.get_scale().x
-		var vis := float(node.get("distanza"))
+		var vis := float(node.get("view_distance"))
 		if vis <= 0.0:
 			vis = clampf(25.0 + 60.0 * size, 25.0, 150.0)
-		if tipo == 1: # solido: sasso, ceppo, tronco
+		if kind == 1: # solido: sasso, ceppo, tronco
 			_add_instance(mesh, full, vis, size > 0.6)
 			if size > 0.5:
 				_add_body(mesh, full)
 		else:
-			_add_instance(mesh, full, vis, vis >= 45.0, float(node.get("autunno")))
+			_add_instance(mesh, full, vis, vis >= 45.0, float(node.get("autumn")))
 		_hand_insert(xf.origin.x, xf.origin.z, float(node.call("footprint")))
 		n_other += 1
 	stats["a_mano"] = "%d alberi, %d altri, %d zone libere" % [n_trees, n_other, n_zones]
@@ -289,12 +289,12 @@ func add_hand(nodes: Array) -> void:
 # --- Alberi ------------------------------------------------------------------------
 
 func _load_tree_meta() -> void:
-	var f := FileAccess.open(TREES_DIR + "alberi.json", FileAccess.READ)
+	var f := FileAccess.open(TREES_DIR + "trees.json", FileAccess.READ)
 	if f == null:
 		return
 	var d: Variant = JSON.parse_string(f.get_as_text())
 	if d is Dictionary:
-		_tree_meta = (d as Dictionary).get("alberi", {})
+		_tree_meta = (d as Dictionary).get("trees", {})
 
 
 ## Che specie a (x, z): pesi dal disegno del bosco + caso.
@@ -304,10 +304,10 @@ func _pick_species(x: float, z: float, h: float) -> String:
 	var sw := layout.spruce_weight(x, z, h)
 	var edge := smoothstep(0.0, 0.25, c) * (1.0 - smoothstep(0.5, 0.9, c))
 	var w := {
-		"abete": sw * 3.0,
-		"betulla": 0.25 + 2.2 * edge + 1.4 * (1.0 - smoothstep(3.0, 12.0, ds)) + 0.8 * smoothstep(0.3, 0.7, layout.n2(x, z, 30.0, 1)),
-		"quercia": 0.35 + 0.5 * smoothstep(0.2, 0.6, layout.n2(x + 200.0, z, 45.0)),
-		"faggio": 1.6 * (1.0 - sw),
+		"spruce": sw * 3.0,
+		"birch": 0.25 + 2.2 * edge + 1.4 * (1.0 - smoothstep(3.0, 12.0, ds)) + 0.8 * smoothstep(0.3, 0.7, layout.n2(x, z, 30.0, 1)),
+		"oak": 0.35 + 0.5 * smoothstep(0.2, 0.6, layout.n2(x + 200.0, z, 45.0)),
+		"beech": 1.6 * (1.0 - sw),
 	}
 	var total := 0.0
 	for k: String in w:
@@ -317,7 +317,7 @@ func _pick_species(x: float, z: float, h: float) -> String:
 		r -= w[k]
 		if r <= 0.0:
 			return k
-	return "faggio"
+	return "beech"
 
 
 ## Si può mettere un albero qui? (fuori da radura, sentiero, alveo, casetta e
@@ -337,7 +337,7 @@ func _tree_ok(x: float, z: float, margin: float) -> bool:
 
 
 func _place_trees() -> void:
-	# lancio di freccette con distanza minima variabile (Poisson a raggio variabile)
+	# lancio di freccette con view_distance minima variabile (Poisson a zone_radius variabile)
 	var grid := {}
 	var cell := 4.0
 	var tries := 26000
@@ -390,19 +390,19 @@ func _place_young() -> void:
 		if not hand_free(x, z, 0.6):
 			continue
 		var sp := _pick_species(x, z, field(x, z, 3))
-		if sp == "abete":
-			sp = "abete"
+		if sp == "spruce":
+			sp = "spruce"
 		var spacing := 3.2 * rng.randf_range(0.9, 1.3)
 		if not _free(grid, cell, x, z, spacing):
 			continue
 		_insert(grid, cell, x, z, spacing)
 		var file := ""
 		var scale := 1.0
-		if sp == "abete":
-			file = "abete/abete_%d.glb" % rng.randi_range(1, 3)
+		if sp == "spruce":
+			file = "spruce/spruce_%d.glb" % rng.randi_range(1, 3)
 			scale = rng.randf_range(0.16, 0.3) # abetini
 		else:
-			file = "%s/%s_giovane_%d.glb" % [sp, sp, rng.randi_range(1, 2)]
+			file = "%s/%s_young_%d.glb" % [sp, sp, rng.randi_range(1, 2)]
 			scale = rng.randf_range(0.8, 1.2)
 		var meta: Dictionary = _tree_meta.get(file, {})
 		trees.append({"pos": Vector2(x, z), "species": sp, "file": file, "scale": scale, "spacing": spacing,
@@ -574,7 +574,7 @@ func _place_ford() -> void:
 # --- Piante, legno morto --------------------------------------------------------------
 
 func _place_plants() -> void:
-	# poche varianti per tipo: ogni variante è un gruppo (una chiamata) in più per pezzo
+	# poche varianti per kind: ogni variante è un gruppo (una chiamata) in più per pezzo
 	var ferns := _model_meshes("fern_02").slice(0, 3)
 	var shrubs := _model_meshes("shrub_02").slice(0, 2) + _model_meshes("shrub_03").slice(0, 1)
 	var grass := _model_meshes("grass_medium_02").slice(0, 3)
@@ -677,8 +677,8 @@ func _place_deadwood() -> void:
 
 # --- Modelli e materiali ------------------------------------------------------------
 
-## Le mesh di un modello Poly Haven (una per pezzo del set), con i materiali
-## convertiti per il bosco (trasparenza a ritaglio, vento, tinta d'autunno).
+## Le mesh di un model Poly Haven (una per pezzo del set), con i materiali
+## convertiti per il bosco (trasparenza a ritaglio, vento, tinta d'autumn).
 func _model_meshes(slug: String) -> Array:
 	if _mesh_cache.has(slug):
 		return _mesh_cache[slug]
@@ -775,7 +775,7 @@ func _bark_material(sp: String, height: float) -> ShaderMaterial:
 	sm.set_shader_parameter("tint", info["bark_tint"])
 	sm.set_shader_parameter("desaturate", info["desat"])
 	sm.set_shader_parameter("tree_height", height)
-	sm.set_shader_parameter("moss_amount", 0.15 if sp == "betulla" else 0.55)
+	sm.set_shader_parameter("moss_amount", 0.15 if sp == "birch" else 0.55)
 	_mesh_cache[key] = sm
 	return sm
 
@@ -790,10 +790,10 @@ func _leaf_material(sp: String, height: float, centre: Vector3) -> ShaderMateria
 	sm.set_shader_parameter("col_c", info["c"])
 	sm.set_shader_parameter("green_amount", info["green"])
 	sm.set_shader_parameter("backlight_color", info["back"])
-	sm.set_shader_parameter("recolor", 0.0 if sp == "abete" else 1.0)
+	sm.set_shader_parameter("recolor", 0.0 if sp == "spruce" else 1.0)
 	sm.set_shader_parameter("tree_height", height)
 	sm.set_shader_parameter("crown_center", centre)
-	sm.set_shader_parameter("bend", 0.18 if sp == "abete" else 0.35)
+	sm.set_shader_parameter("bend", 0.18 if sp == "spruce" else 0.35)
 	_foliage_mats.append(sm)
 	return sm
 
@@ -933,7 +933,7 @@ func bake_far(host: Node, progress := Callable()) -> void:
 var _imp_cells := {}
 var _imp_quad: QuadMesh
 const BACKDROP_OUT := 310.0 ## fin dove arrivano gli alberi dipinti (dal centro)
-const BACKDROP_STEP := [3.8, 3.3, 2.9] ## distanza fra gli alberi dipinti, vicino al bordo
+const BACKDROP_STEP := [3.8, 3.3, 2.9] ## view_distance fra gli alberi dipinti, vicino al bordo
 ## (più fuori si diradano: lì li copre la foschia)
 
 
@@ -952,10 +952,10 @@ func build_backdrop(parent: Node3D) -> void:
 	var files: Array = []
 	var spruce: Array = []
 	for f: String in _imp_cells:
-		if f.contains("giovane"):
+		if f.contains("young"):
 			continue
 		files.append(f)
-		if f.begins_with("abete"):
+		if f.begins_with("spruce"):
 			spruce.append(f)
 	if files.is_empty():
 		return
@@ -1029,7 +1029,7 @@ func _build_backdrop_ground(parent: Node3D) -> void:
 	mi.name = "SuoloDipinto"
 	mi.mesh = st.commit()
 	var mat := StandardMaterial3D.new()
-	var tex := load("res://assets/nature/terreno/_impacchettate/foglie_albedo_altezza.png") as Texture2D
+	var tex := load("res://assets/nature/terrain/_packed/leaves_albedo_height.png") as Texture2D
 	mat.albedo_texture = tex
 	mat.albedo_color = Color(0.62, 0.5, 0.42)
 	mat.roughness = 1.0
@@ -1059,7 +1059,7 @@ func _build_bodies(parent: Node3D) -> void:
 		cs.shape = b[0]
 		cs.transform = b[1]
 		body.add_child(cs)
-	# i tronchi degli alberi in un corpo a parte: dall'indice della forma colpita
+	# i tronchi degli alberi in un corpo a parte: dall'mesh_index della forma colpita
 	# si risale all'albero (per l'ascia)
 	trunk_body = StaticBody3D.new()
 	trunk_body.name = "Tronchi"
@@ -1078,7 +1078,7 @@ func _build_bodies(parent: Node3D) -> void:
 
 # --- Alberi da abbattere --------------------------------------------------------------
 
-## Indice dell'albero dal risultato di un raggio (collider + shape), -1 se non è un tronco.
+## Indice dell'albero dal risultato di un zone_radius (collider + shape), -1 se non è un tronco.
 func tree_from_hit(collider: Object, shape_idx: int) -> int:
 	if collider != trunk_body or shape_idx < 0 or shape_idx >= _trunk_tree.size():
 		return -1
@@ -1171,7 +1171,7 @@ func _build_bounds(parent: Node3D) -> void:
 # --- Torrente -----------------------------------------------------------------------
 
 const WATER_ACROSS := 11 ## vertici di traverso
-const WATER_CHUNK := 40 ## punti dell'alveo per pezzo (un pezzo = una distanza di vista)
+const WATER_CHUNK := 40 ## punti dell'alveo per pezzo (un pezzo = una view_distance di vista)
 const WATER_ABOVE_BED := 0.22
 const WATER_DEPTH_SCALE := 0.6 ## COLOR.r = profondità / questo
 
@@ -1346,7 +1346,7 @@ var _stream_pts: PackedVector3Array
 
 
 func _add_stream_sound(holder: Node3D, st: PackedVector2Array, bed: PackedFloat32Array) -> void:
-	var snd := load("res://assets/audio/bosco/torrente_01.wav") as AudioStream
+	var snd := load("res://assets/audio/forest/stream_01.wav") as AudioStream
 	if snd == null:
 		return
 	_stream_pts = PackedVector3Array()

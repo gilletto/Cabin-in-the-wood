@@ -1,6 +1,6 @@
 extends RefCounted
 ## Carica le registrazioni di una cartella raggruppandole per prefisso:
-## "banco_ascia_03.wav" va nel gruppo "banco_ascia" (il numero finale è la
+## "bench_axe_03.wav" va nel gruppo "bench_axe" (il numero finale è la
 ## variante). Funziona anche nel gioco esportato (ResourceLoader.list_directory
 ## vede i file importati). I gruppi sono in ordine alfabetico di file.
 
@@ -28,7 +28,7 @@ static func load_dir(dir: String, into: Dictionary = {}) -> Dictionary:
 	return into
 
 
-## "passo_foglie_07.wav" → "passo_foglie"; "" se il nome non finisce con _<numero>.
+## "step_leaves_07.wav" → "step_leaves"; "" se il nome non finisce con _<numero>.
 static func group_of(file_name: String) -> String:
 	var base := file_name.get_basename()
 	var cut := base.rfind("_")

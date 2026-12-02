@@ -407,7 +407,7 @@ static func _roof(root: Node3D) -> void:
 	var deck := CB._planks(0.16, Color(0.36, 0.27, 0.19), Color(0.22, 0.16, 0.11), 171.0)
 	var shingle_mat := ShaderMaterial.new()
 	shingle_mat.shader = SHINGLES
-	var wood_photo := "res://assets/textures/tronchi/rough_wood_diff_1k.jpg"
+	var wood_photo := "res://assets/textures/trunks/rough_wood_diff_1k.jpg"
 	if ResourceLoader.exists(wood_photo):
 		shingle_mat.set_shader_parameter("photo_wood", load(wood_photo))
 		shingle_mat.set_shader_parameter("photo_mix", 0.8)
@@ -466,7 +466,7 @@ static func _masonry(tint: Color, soot := 0.0, moss := 0.6) -> ShaderMaterial:
 	m.set_shader_parameter("tint", tint)
 	m.set_shader_parameter("soot_top", soot)
 	m.set_shader_parameter("moss_amount", moss)
-	var dir := "res://assets/textures/pietra/"
+	var dir := "res://assets/textures/stone/"
 	for pair: Array in [["rock_surface_diff_1k.jpg", "photo_albedo"], ["rock_surface_nor_gl_1k.jpg", "photo_normal"]]:
 		if ResourceLoader.exists(dir + pair[0]):
 			m.set_shader_parameter(pair[1], load(dir + pair[0]))

@@ -15,21 +15,21 @@ extends Node3D
 const RATE := 44100
 const BED_RATE := 22050
 const VOICES := 10
-const SPECIES_POP := {"faggio": 1.0, "quercia": 0.8, "betulla": 1.1, "abete": 2.2}
+const SPECIES_POP := {"beech": 1.0, "oak": 0.8, "birch": 1.1, "spruce": 2.2}
 const AUDIO_DIR := "res://assets/audio/fire"
 ## Gruppi di file (prefisso del nome → gruppo). I prefissi più lunghi prima:
-## "camino_sfrigolio_loop_" non deve finire tra gli sfrigolii brevi.
+## "fire_sizzle_loop_" non deve finire tra gli sfrigolii brevi.
 const FILE_GROUPS := [
-	["camino_sfrigolio_loop_", "sfrigolio_loop"],
-	["camino_loop_calmo_", "loop_calmo"],
-	["camino_loop_vivo_", "loop_vivo"],
-	["camino_attizzatoio_", "attizzatoio"],
-	["camino_sfrigolio_", "sfrigolio"],
-	["camino_crepitio_", "crepitio"],
-	["camino_scoppio_", "scoppio"],
-	["camino_crollo_", "crollo"],
-	["camino_brace_", "brace"],
-	["camino_soffio_", "soffio"],
+	["fire_sizzle_loop_", "sfrigolio_loop"],
+	["fire_loop_calm_", "loop_calmo"],
+	["fire_loop_lively_", "loop_vivo"],
+	["fire_poker_", "attizzatoio"],
+	["fire_sizzle_", "sfrigolio"],
+	["fire_crackle_", "crepitio"],
+	["fire_pop_", "scoppio"],
+	["fire_collapse_", "crollo"],
+	["fire_embers_", "brace"],
+	["fire_puff_", "soffio"],
 ]
 ## Suono sintetizzato da usare se un gruppo non ha file.
 const FALLBACK := {"crepitio": "crackle", "scoppio": "snap", "brace": "tick", "sfrigolio": "sizzle",
@@ -368,7 +368,7 @@ func _species_pop() -> float:
 		if not is_instance_valid(lg) or not lg.has_method("is_burning") or not lg.call("is_burning"):
 			continue
 		var par: Variant = lg.get("params")
-		var sp := String((par as Dictionary).get("species", "faggio")) if par is Dictionary else "faggio"
+		var sp := String((par as Dictionary).get("species", "beech")) if par is Dictionary else "beech"
 		tot += float(SPECIES_POP.get(sp, 1.0))
 		w += 1.0
 	return tot / w if w > 0.0 else 1.0
