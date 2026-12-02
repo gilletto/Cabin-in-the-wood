@@ -1,24 +1,24 @@
-// Woodland - generatore headless di alberi autunnali europei con EZ-Tree (Dan Greenheck, MIT).
+// Woodland - headless generator of European autumn trees with EZ-Tree (Dan Greenheck, MIT).
 //
-// Uso (dalla cartella tools/eztree, dopo `npm install`):
-//   node genera_alberi.mjs --out ../../assets/nature/trees [--previews <cartella>] [--only faggio,quercia]
-// Opzioni:
-//   --out <dir>        cartella di uscita (crea <specie>/<specie>_<n>.glb e alberi.json)
-//   --previews <dir>   scrive anche una silhouette PNG ortografica per ogni albero
-//                      (usa una cartella FUORI dal progetto Godot, altrimenti Godot le importa)
-//   --only <lista>     rigenera solo le specie indicate (le altre voci di alberi.json restano)
-//   --modules <dir>    cartella node_modules alternativa (se lo script non sta accanto a node_modules)
-//   --leaves <dir>     cartella con le PNG delle foglie di EZ-Tree per le anteprime
+// Usage (from the tools/eztree folder, after `npm install`):
+//   node generate_trees.mjs --out ../../assets/nature/trees [--previews <folder>] [--only beech,oak]
+// Options:
+//   --out <dir>        output folder (creates <species>/<species>_<n>.glb and trees.json)
+//   --previews <dir>   also writes an orthographic PNG silhouette for each tree
+//                      (use a folder OUTSIDE the Godot project, otherwise Godot imports them)
+//   --only <list>      regenerates only the listed species (the other entries of trees.json stay)
+//   --modules <dir>    alternative node_modules folder (if the script is not next to node_modules)
+//   --leaves <dir>     folder with the EZ-Tree leaf PNGs for the previews
 //                      (default: node_modules/@dgreenheck/ez-tree/src/lib/assets/leaves)
 //
-// Nessun Godot, nessun browser: EZ-Tree gira in Node con un finto `document`
-// (le texture del pacchetto non servono, la geometria e' tutto cio' che esportiamo).
+// No Godot, no browser: EZ-Tree runs in Node with a fake `document`
+// (the package textures are not needed, the geometry is all we export).
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import { writeGLB, decodePNG, encodePNG } from './lib_glb_png.mjs';
 
-// ------------------------------------------------------------------ argomenti
+// ------------------------------------------------------------------ arguments
 const args = {};
 for (let i = 2; i < process.argv.length; i++) {
   const a = process.argv[i];
@@ -30,9 +30,9 @@ const PREV = args.previews ? path.resolve(args.previews) : null;
 const ONLY = args.only ? String(args.only).split(',') : null;
 const MODULES = args.modules ? path.resolve(args.modules) : path.join(HERE, 'node_modules');
 
-// ------------------------------------------------------------------ finto DOM
-// three.TextureLoader (chiamato da EZ-Tree al caricamento del modulo) crea un <img>:
-// gli diamo un oggetto inerte. Nessuna immagine viene mai decodificata.
+// ------------------------------------------------------------------ fake DOM
+// three.TextureLoader (called by EZ-Tree when the module loads) creates an <img>:
+// we give it an inert object. No image is ever decoded.
 const fakeEl = () => ({ style: {}, addEventListener() {}, removeEventListener() {}, setAttribute() {}, getContext: () => null });
 globalThis.document = { createElementNS: fakeEl, createElement: fakeEl };
 globalThis.self = globalThis;
@@ -43,11 +43,11 @@ const { Tree } = EZ;
 const LEAF_DIR = path.resolve(args.leaves || path.join(MODULES, '@dgreenheck/ez-tree/src/lib/assets/leaves'));
 
 // ------------------------------------------------------------------ patch EZ-Tree
-// 1) UV della corteccia: EZ-Tree mette V = 0/1 alternato per sezione (texture specchiata).
-//    Le ricalcoliamo: U gira attorno al ramo (0..nU, nU = ripetizioni intere), V cresce lungo
-//    la lunghezza in metri / larghezza di una ripetizione => texel quadrati, texture tileabile.
-//    I rami "terminali" (prosecuzione dello stesso asse) ereditano V e scala dal genitore.
-const BARK_TILE_M = 1.0; // una ripetizione della texture copre ~1 m di corteccia
+// 1) Bark UVs: EZ-Tree sets V = 0/1 alternating per section (mirrored texture).
+//    We recompute them: U goes around the branch (0..nU, nU = whole repetitions), V grows along
+//    the length in metres / width of one repetition => square texels, tileable texture.
+//    The "terminal" branches (continuation of the same axis) inherit V and scale from the parent.
+const BARK_TILE_M = 1.0; // one repetition of the texture covers ~1 m of bark
 const proto = Tree.prototype;
 const origGenerateBranch = proto.generateBranch;
 proto.generateBranch = function (branch) {
@@ -91,9 +91,9 @@ proto.generateBranch = function (branch) {
   if (isMain) this._mainTop = last;
 };
 
-// 2) Palchi (verticilli) per l'abete: i rami di livello 1 nascono a gruppi alla stessa quota,
-//    distribuiti radialmente, invece che sparsi a caso lungo il tronco. Logica copiata da
-//    Tree.generateChildBranches di EZ-Tree (MIT) cambiando solo posizione e angolo radiale.
+// 2) Whorls for the spruce: the level-1 branches grow in groups at the same height,
+//    distributed radially, instead of scattered at random along the trunk. Logic copied from
+//    Tree.generateChildBranches of EZ-Tree (MIT), changing only position and radial angle.
 const origGenerateChildBranches = proto.generateChildBranches;
 proto.generateChildBranches = function (count, level, sections) {
   const wh = this._whorl;
@@ -131,9 +131,9 @@ proto.generateChildBranches = function (count, level, sections) {
   }
 };
 
-// ------------------------------------------------------------------ specie
-// Unita': metri. Tutte le opzioni sono nello schema di EZ-Tree (TreeOptions);
-// `extra` contiene i ritocchi fatti da questo script dopo la generazione.
+// ------------------------------------------------------------------ species
+// Units: metres. All the options are in the EZ-Tree schema (TreeOptions);
+// `extra` holds the touch-ups made by this script after generation.
 const base = () => ({
   seed: 0,
   type: 'deciduous',
@@ -156,7 +156,7 @@ const base = () => ({
   trellis: { enabled: false },
 });
 
-// Saplings: meno sezioni/segmenti, sono piccoli e numerosi.
+// Saplings: fewer sections/segments, they are small and numerous.
 const YOUNG_MESH = { sections: { 0: 8, 1: 5, 2: 3, 3: 2 }, segments: { 0: 6, 1: 4, 2: 3, 3: 3 } };
 
 const merge = (a, b) => {
@@ -168,12 +168,12 @@ const merge = (a, b) => {
 };
 const scaleLengths = (o, s, levels = [0, 1, 2, 3]) => { for (const l of levels) if (o.branch.length[l] != null) o.branch.length[l] *= s; };
 
-// Ogni specie: funzione (variante, giovane) -> { options, extra }
+// Each species: function (variant, young) -> { options, extra }
 const SPECIES = {
-  faggio: {
-    nome: 'Faggio (Fagus sylvatica)',
-    adulti: [{ seed: 1101, s: 1.0 }, { seed: 1207, s: 1.05 }, { seed: 1313, s: 0.92 }],
-    giovani: [{ seed: 1501, s: 1.0 }, { seed: 1607, s: 0.75 }],
+  beech: {
+    name: 'European beech (Fagus sylvatica)',
+    adults: [{ seed: 1101, s: 1.0 }, { seed: 1207, s: 1.05 }, { seed: 1313, s: 0.92 }],
+    youngs: [{ seed: 1501, s: 1.0 }, { seed: 1607, s: 0.75 }],
     build(v, young) {
       const o = merge(base(), {
         seed: v.seed,
@@ -201,10 +201,10 @@ const SPECIES = {
       return { options: o, extra };
     },
   },
-  quercia: {
-    nome: 'Quercia (Quercus robur / petraea)',
-    adulti: [{ seed: 2101, s: 1.0 }, { seed: 2207, s: 1.08 }, { seed: 2311, s: 0.9 }],
-    giovani: [{ seed: 2501, s: 1.0 }, { seed: 2609, s: 0.75 }],
+  oak: {
+    name: 'Oak (Quercus robur / petraea)',
+    adults: [{ seed: 2101, s: 1.0 }, { seed: 2207, s: 1.08 }, { seed: 2311, s: 0.9 }],
+    youngs: [{ seed: 2501, s: 1.0 }, { seed: 2609, s: 0.75 }],
     build(v, young) {
       const o = merge(base(), {
         seed: v.seed,
@@ -234,10 +234,10 @@ const SPECIES = {
       return { options: o, extra };
     },
   },
-  betulla: {
-    nome: 'Betulla (Betula pendula)',
-    adulti: [{ seed: 3101, s: 1.0 }, { seed: 3203, s: 1.07 }, { seed: 3307, s: 0.88 }],
-    giovani: [{ seed: 3501, s: 1.0 }, { seed: 3607, s: 0.75 }],
+  birch: {
+    name: 'Silver birch (Betula pendula)',
+    adults: [{ seed: 3101, s: 1.0 }, { seed: 3203, s: 1.07 }, { seed: 3307, s: 0.88 }],
+    youngs: [{ seed: 3501, s: 1.0 }, { seed: 3607, s: 0.75 }],
     build(v, young) {
       const o = merge(base(), {
         seed: v.seed,
@@ -266,10 +266,10 @@ const SPECIES = {
       return { options: o, extra };
     },
   },
-  abete: {
-    nome: 'Abete rosso (Picea abies)',
-    adulti: [{ seed: 4101, s: 1.0 }, { seed: 4203, s: 1.1 }, { seed: 4307, s: 0.88 }],
-    giovani: [],
+  spruce: {
+    name: 'Norway spruce (Picea abies)',
+    adults: [{ seed: 4101, s: 1.0 }, { seed: 4203, s: 1.1 }, { seed: 4307, s: 0.88 }],
+    youngs: [],
     build(v) {
       const o = merge(base(), {
         seed: v.seed,
@@ -298,7 +298,7 @@ const SPECIES = {
   },
 };
 
-// ------------------------------------------------------------------ generazione
+// ------------------------------------------------------------------ generation
 function generate(options, extra) {
   const tree = new Tree();
   tree.options.copy(structuredClone(options));
@@ -309,7 +309,7 @@ function generate(options, extra) {
   const trunk = tree._trunk;
   const N = trunk.seg + 1;
 
-  // Svasatura alla base (contrafforti radicali) solo sui vertici del tronco.
+  // Flare at the base (root buttresses) only on the trunk vertices.
   const rnd = mulberry(options.seed * 7 + 3);
   const phase = rnd() * Math.PI * 2;
   const flareAt = (y, j) => {
@@ -333,7 +333,7 @@ function generate(options, extra) {
       pos[k + 2] = c[2] + (pos[k + 2] - c[2]) * f;
     }
   }
-  // Prolunga il tronco sotto terra (per terreni in pendenza): un anello in piu' a -underground.
+  // Extends the trunk underground (for sloping terrain): one more ring at -underground.
   if (extra.underground_m > 0) {
     const baseIdx = pos.length / 3;
     const d = extra.underground_m;
@@ -351,8 +351,8 @@ function generate(options, extra) {
     }
   }
 
-  // Foglie: normali di faccia per ogni card (EZ-Tree riusa la normale della prima card
-  // anche per quella ruotata di 90 gradi) e V capovolta per la convenzione glTF.
+  // Leaves: face normals for each card (EZ-Tree reuses the normal of the first card
+  // also for the one rotated by 90 degrees) and V flipped for the glTF convention.
   let lpos = Array.from(l.verts), lidx = Array.from(l.indices);
   const luv = [], lnor = [];
   for (let q = 0; q < lpos.length / 12; q++) {
@@ -363,7 +363,7 @@ function generate(options, extra) {
     for (let i = 0; i < 4; i++) lnor.push(...n);
   }
   if (extra.leafTopShrink) {
-    // Card piu' piccole verso la cima (punta dell'abete affusolata).
+    // Smaller cards toward the top (tapered tip of the spruce).
     let top = 0;
     for (let i = 1; i < lpos.length; i += 3) top = Math.max(top, lpos[i]);
     for (let q = 0; q < lpos.length / 12; q++) {
@@ -376,10 +376,10 @@ function generate(options, extra) {
     }
   }
   for (let i = 0; i < l.uvs.length; i += 2) luv.push(l.uvs[i], 1 - l.uvs[i + 1]);
-  // Corteccia: anche qui V verso il basso per glTF (solo segno, la texture e' tileabile).
+  // Bark: here too V downward for glTF (sign only, the texture is tileable).
   for (let i = 1; i < uv.length; i += 2) uv[i] = -uv[i];
 
-  // Inclinazione dell'intero albero attorno alla base.
+  // Tilt of the whole tree around the base.
   let leanDir = 0;
   if (extra.lean_deg) {
     leanDir = rnd() * Math.PI * 2;
@@ -395,7 +395,7 @@ function generate(options, extra) {
     rot(pos); rot(nor); rot(lpos); rot(lnor);
   }
 
-  // Normalizza le normali della corteccia (la svasatura non le ricalcola, va bene cosi').
+  // Normalizes the bark normals (the flare does not recompute them, that is fine).
   for (let i = 0; i < nor.length; i += 3) {
     const n = norm([nor[i], nor[i + 1], nor[i + 2]]);
     nor[i] = n[0]; nor[i + 1] = n[1]; nor[i + 2] = n[2];
@@ -416,13 +416,13 @@ const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const norm = (a) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
 
-// ------------------------------------------------------------------ misure
+// ------------------------------------------------------------------ measurements
 function measure(g, extra) {
   const P = g.bark.positions, L = g.leaves.positions, t = g.trunk;
   let maxY = 0;
   for (let i = 1; i < P.length; i += 3) maxY = Math.max(maxY, P[i]);
   for (let i = 1; i < L.length; i += 3) maxY = Math.max(maxY, L[i]);
-  // Anelli del tronco: raggio medio (centro = media dei vertici) a quota y
+  // Trunk rings: mean radius (centre = mean of the vertices) at height y
   const rings = [];
   for (let i = 0; i < t.rings; i++) {
     let c = [0, 0, 0];
@@ -439,7 +439,7 @@ function measure(g, extra) {
     }
     return rings[rings.length - 1].r;
   };
-  // Chioma: centro = media xz dei vertici foglia
+  // Crown: centre = xz mean of the leaf vertices
   let cx = 0, cz = 0; const n = L.length / 3;
   for (let i = 0; i < L.length; i += 3) { cx += L[i]; cz += L[i + 2]; }
   cx /= n; cz /= n;
@@ -474,14 +474,14 @@ function measure(g, extra) {
   };
 }
 
-// ------------------------------------------------------------------ anteprima
+// ------------------------------------------------------------------ preview
 const leafTexCache = {};
 function leafTex(type) {
   if (!leafTexCache[type]) leafTexCache[type] = decodePNG(fs.readFileSync(path.join(LEAF_DIR, `${type}_color.png`)));
   return leafTexCache[type];
 }
 function renderPreview(g, leafType, title, file) {
-  const VW = 256, VH = 384, PPM = 12.5; // pixel per metro, uguale per tutte le specie
+  const VW = 256, VH = 384, PPM = 12.5; // pixels per metre, the same for all species
   const W = VW * 2 + 4, H = VH;
   const img = new Uint8Array(W * H * 3);
   for (let i = 0; i < W * H; i++) img.set([226, 232, 238], i * 3);
@@ -491,7 +491,7 @@ function renderPreview(g, leafType, title, file) {
   for (const vw of views) {
     const zbuf = new Float32Array(VW * H).fill(-Infinity);
     for (let y = groundY; y < H; y++) for (let x = 0; x < VW; x++) img.set([150, 140, 110], (y * W + vw.ox + x) * 3);
-    // omino 1.8 m per scala
+    // little 1.8 m figure for scale
     for (let y = groundY - Math.round(1.8 * PPM); y < groundY; y++) for (let x = 8; x < 8 + Math.round(0.45 * PPM); x++) img.set([60, 60, 200], (y * W + vw.ox + x) * 3);
     const proj = (A, i) => [vw.ox + VW / 2 + A[i + vw.ax] * PPM, groundY - A[i + 1] * PPM, A[i + vw.az] * (vw.ax === 0 ? 1 : -1)];
     const drawMesh = (m, isLeaf) => {
@@ -503,7 +503,7 @@ function renderPreview(g, leafType, title, file) {
         const miny = Math.max(0, Math.floor(Math.min(a[1], b[1], c[1]))), maxy = Math.min(H - 1, Math.ceil(Math.max(a[1], b[1], c[1])));
         const area = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
         if (Math.abs(area) < 1e-9) continue;
-        // luce semplice dalla normale
+        // simple light from the normal
         const nx = (Nn[ia * 3] + Nn[ib * 3] + Nn[ic * 3]) / 3, ny = (Nn[ia * 3 + 1] + Nn[ib * 3 + 1] + Nn[ic * 3 + 1]) / 3;
         const shade = isLeaf ? 1 : 0.55 + 0.45 * Math.max(0, 0.5 * ny + 0.7 * nx + 0.3);
         for (let y = miny; y <= maxy; y++) for (let x = minx; x <= maxx; x++) {
@@ -533,7 +533,7 @@ function renderPreview(g, leafType, title, file) {
     drawMesh(g.bark, false);
     drawMesh(g.leaves, true);
   }
-  // linee guida orizzontali ogni 5 m
+  // horizontal guide lines every 5 m
   for (let m = 5; m * PPM < groundY; m += 5) {
     const y = Math.round(groundY - m * PPM);
     for (let x = 0; x < W; x += 3) { const k = (y * W + x) * 3; if (img[k] === 226) img.set([170, 170, 170], k); }
@@ -544,15 +544,15 @@ function renderPreview(g, leafType, title, file) {
 
 // ------------------------------------------------------------------ main
 const results = {};
-const prevJsonPath = path.join(OUT, 'alberi.json');
-let manifest = { generatore: {}, alberi: {} };
+const prevJsonPath = path.join(OUT, 'trees.json');
+let manifest = { generator: {}, trees: {} };
 if (ONLY && fs.existsSync(prevJsonPath)) manifest = JSON.parse(fs.readFileSync(prevJsonPath, 'utf8'));
-manifest.generatore = {
-  strumento: 'EZ-Tree @dgreenheck/ez-tree@1.1.0 (MIT) + tools/eztree/generate_trees.mjs',
-  unita: 'metri, base del tronco nell\'origine, +Y in alto',
-  materiali: { corteccia: 'UV: U attorno al ramo (ripetizioni intere), V lungo il ramo, ~1 m per ripetizione', foglie: 'card con UV 0..1 complete, gambo in basso (v=1)' },
-  sotto_terra: 'il tronco prosegue sotto y=0 di underground_m (vedi extra) per terreni irregolari',
-  nota_misure: 'crown_radius_m = 95-esimo percentile della distanza orizzontale dei vertici foglia dal centro chioma; crown_base_height_m = 2o percentile della quota dei vertici foglia',
+manifest.generator = {
+  tool: 'EZ-Tree @dgreenheck/ez-tree@1.1.0 (MIT) + tools/eztree/generate_trees.mjs',
+  units: 'metres, trunk base at the origin, +Y up',
+  materials: { bark: 'UV: U around the branch (whole repetitions), V along the branch, ~1 m per repetition', leaves: 'cards with full 0..1 UVs, stalk at the bottom (v=1)' },
+  underground: 'the trunk continues below y=0 by underground_m (see extra) for uneven terrain',
+  measurement_notes: 'crown_radius_m = 95th percentile of the horizontal distance of the leaf vertices from the crown centre; crown_base_height_m = 2nd percentile of the height of the leaf vertices',
 };
 
 fs.mkdirSync(OUT, { recursive: true });
@@ -561,8 +561,8 @@ for (const [sp, def] of Object.entries(SPECIES)) {
   if (ONLY && !ONLY.includes(sp)) continue;
   fs.mkdirSync(path.join(OUT, sp), { recursive: true });
   const list = [
-    ...def.adulti.map((v, i) => ({ v, young: false, name: `${sp}_${i + 1}` })),
-    ...def.giovani.map((v, i) => ({ v, young: true, name: `${sp}_giovane_${i + 1}` })),
+    ...def.adults.map((v, i) => ({ v, young: false, name: `${sp}_${i + 1}` })),
+    ...def.youngs.map((v, i) => ({ v, young: true, name: `${sp}_young_${i + 1}` })),
   ];
   for (const it of list) {
     const { options, extra } = def.build(it.v, it.young);
@@ -570,22 +570,22 @@ for (const [sp, def] of Object.entries(SPECIES)) {
     const m = measure(g, extra);
     const glb = writeGLB({
       name: it.name,
-      extras: { specie: sp, height_m: m.height_m, crown_radius_m: m.crown_radius_m, trunk_base_radius_m: m.trunk_base_radius_m },
+      extras: { species: sp, height_m: m.height_m, crown_radius_m: m.crown_radius_m, trunk_base_radius_m: m.trunk_base_radius_m },
       primitives: [
-        { ...g.bark, material: { name: 'corteccia', pbrMetallicRoughness: { baseColorFactor: [0.36, 0.31, 0.27, 1], metallicFactor: 0, roughnessFactor: 0.95 } } },
-        { ...g.leaves, material: { name: 'foglie', doubleSided: true, pbrMetallicRoughness: { baseColorFactor: [0.78, 0.45, 0.14, 1], metallicFactor: 0, roughnessFactor: 0.9 } } },
+        { ...g.bark, material: { name: 'bark', pbrMetallicRoughness: { baseColorFactor: [0.36, 0.31, 0.27, 1], metallicFactor: 0, roughnessFactor: 0.95 } } },
+        { ...g.leaves, material: { name: 'leaves', doubleSided: true, pbrMetallicRoughness: { baseColorFactor: [0.78, 0.45, 0.14, 1], metallicFactor: 0, roughnessFactor: 0.9 } } },
       ],
     });
     const rel = `${sp}/${it.name}.glb`;
     fs.writeFileSync(path.join(OUT, rel), glb);
-    manifest.alberi[rel] = {
-      specie: def.nome,
-      giovane: it.young,
+    manifest.trees[rel] = {
+      species: def.name,
+      young: it.young,
       seed: options.seed,
       variant_scale: it.v.s,
       ...m,
       file_bytes: glb.length,
-      texture_foglie_eztree_usata_in_anteprima: `${options.leaves.type}_color.png`,
+      eztree_leaf_texture_used_in_preview: `${options.leaves.type}_color.png`,
       extra,
       options,
     };

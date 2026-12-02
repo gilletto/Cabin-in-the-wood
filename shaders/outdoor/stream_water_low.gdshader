@@ -1,7 +1,7 @@
-// Acqua del torrente, qualità Bassa: niente copia dello schermo né della
-// profondità (le più care sulla scheda integrata). Trasparenza dalla profondità
-// salvata nella mesh e dall'angolo di vista (Fresnel: di sbieco riflette di più),
-// riflesso del cielo, increspature che scorrono, schiuma.
+// Stream water, Low quality: no screen copy nor depth copy (the most
+// expensive on the integrated card). Transparency from the depth
+// stored in the mesh and from the view angle (Fresnel: at a grazing angle it reflects more),
+// sky reflection, flowing ripples, foam.
 shader_type spatial;
 render_mode blend_mix, depth_draw_never, cull_disabled, diffuse_burley, specular_schlick_ggx;
 
@@ -24,8 +24,8 @@ void fragment() {
 	EMISSION = forest * (1.0 - foam);
 	ROUGHNESS = mix(0.05, 0.5, foam);
 	SPECULAR = mix(spec, 0.5, foam);
-	// l'acqua scura e trasparente "bagna" il ghiaino sotto (lo scurisce come
-	// pietre bagnate); più piena dove è fonda e di sbieco, dove riflette il cielo
+	// the dark, transparent water "wets" the gravel below (darkens it like
+	// wet stones); fuller where it is deep and at a grazing angle, where it reflects the sky
 	float a = mix(0.3, 0.75, k) + fres * 0.6 + foam * 0.8;
 	ALPHA = clamp(a, 0.0, 0.95) * smoothstep(0.0, 0.03, depth);
 }

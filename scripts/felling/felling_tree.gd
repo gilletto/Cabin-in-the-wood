@@ -1,63 +1,63 @@
 extends Node3D
-## Un albero del bosco che si sta abbattendo con l'ascia.
+## A forest tree that is being felled with the axe.
 ##
-## La parte bassa del tronco (fascia da Y0 a Y1) diventa una griglia SDF di legno
-## (come il pezzo sul banco): ogni colpo d'ascia toglie un cuneo esatto (facce
-## piatte come quelle vere, non a gradini), poi i blocchetti toccati vengono
-## ricostruiti con Surface Nets in un thread. Sopra la fascia resta il modello
-## dell'albero (EZ-Tree), con la corteccia tagliata sotto Y1.
+## The lower part of the trunk (band from Y0 to Y1) becomes an SDF wood grid
+## (like the piece on the workbench): each axe hit removes an exact wedge (flat
+## faces like real ones, not stepped), then the touched chunks are
+## rebuilt with Surface Nets in a thread. Above the band the tree model
+## (EZ-Tree) stays, with its bark cut below Y1.
 ##
-## Dopo ogni colpo si guarda quanto legno tiene ancora in piedi l'albero: una
-## griglia di "fibre" verticali dentro il tronco; una fibra è tagliata se in un
-## punto della fascia il legno non c'è più. Quando resta poco legno (la cerniera),
-## l'albero cade:
-##  - verso la tacca (il baricentro del legno tolto), ma guidato dalla forma della
-##    cerniera: una cerniera lunga e stretta lo fa cadere perpendicolare a sé;
-##  - prima ruota sulla cerniera (con la gravità), poi si posa sul terreno, con
-##    un piccolo rimbalzo;
-##  - il ceppo resta, con le facce dei colpi e le fibre strappate della cerniera.
-## Alla fine una "pagella" gentile: tacca, cerniera, direzione, colpi, tempo.
+## After each hit we look at how much wood still holds the tree up: a
+## grid of vertical "fibres" inside the trunk; a fibre is cut if at some
+## point of the band the wood is gone. When little wood is left (the hinge),
+## the tree falls:
+##  - towards the notch (the centroid of the removed wood), but guided by the shape of
+##    the hinge: a long, narrow hinge makes it fall perpendicular to itself;
+##  - first it rotates on the hinge (with gravity), then it settles on the ground, with
+##    a small bounce;
+##  - the stump stays, with the faces of the hits and the torn fibres of the hinge.
+## At the end a gentle "report card": notch, hinge, direction, hits, time.
 ##
-## Sistema dell'albero (locale): origine alla base del tronco, +Y in su, la stessa
-## rotazione dell'istanza nel bosco ma senza scala (metri veri).
+## Tree frame (local): origin at the base of the trunk, +Y up, the same
+## rotation as the instance in the forest but without scale (real metres).
 
 const SN := preload("res://scripts/wood/surface_nets.gd")
 const WOOD_SHADER := preload("res://shaders/felling/felling_wood.gdshader")
 const BARK_CLIP := preload("res://shaders/outdoor/tree_bark_clip.gdshader")
 
 const VOXEL := 0.012
-## fondo della fascia: sotto resta il piede vero del modello (con le radici di
-## EZ-Tree), che dopo la caduta rimane col ceppo
+## bottom of the band: below it stays the real foot of the model (with the roots of
+## EZ-Tree), which after the fall stays with the stump
 const Y0 := 0.45
-const Y1 := 1.5 ## cima della fascia: sopra c'è il modello
-const CUT_MIN := 0.55 ## dove si può colpire (altezza sul terreno)
+const Y1 := 1.5 ## top of the band: above it is the model
+const CUT_MIN := 0.55 ## where you can hit (height above the ground)
 const CUT_MAX := 1.35
 const CHUNK := 16
-const FALL_HELD := 0.13 ## sotto questa frazione di fibre intere l'albero va giù
-const CREAK_HELD := 0.3 ## sotto questa scricchiola
+const FALL_HELD := 0.13 ## below this fraction of whole fibres the tree goes down
+const CREAK_HELD := 0.3 ## below this it creaks
 
-## Colori del legno fresco per specie (alburno, durame, legno tardivo).
+## Fresh wood colours per species (sapwood, heartwood, latewood).
 const WOOD_COLORS := {
 	"beech": [Color(0.9, 0.78, 0.64), Color(0.86, 0.7, 0.56), Color(0.72, 0.56, 0.42)],
 	"oak": [Color(0.86, 0.74, 0.54), Color(0.7, 0.53, 0.33), Color(0.56, 0.4, 0.24)],
 	"birch": [Color(0.94, 0.88, 0.74), Color(0.9, 0.83, 0.68), Color(0.8, 0.7, 0.54)],
 	"spruce": [Color(0.94, 0.86, 0.66), Color(0.9, 0.8, 0.6), Color(0.76, 0.6, 0.4)],
 }
-## Durezza: quanto entra la lama a parità di colpo (1 = faggio).
+## Hardness: how deep the blade goes for the same hit (1 = beech).
 const BITE := {"beech": 1.0, "oak": 0.85, "birch": 1.12, "spruce": 1.2}
 
 signal hit_done(info: Dictionary)
 signal creaking(level: float)
 signal fell(report: Dictionary)
 signal landed(strength: float)
-## Un pezzo di legno rimasto senza appoggio è saltato via (per i trucioli).
+## A piece of wood left without support jumped off (for the chips).
 signal chips_at(world_point: Vector3)
-## Il fusto ha toccato terra: dove (mondo), che direzione, quanto è lungo e largo
-## (per scuotere gli alberi presi in pieno).
+## The trunk has touched the ground: where (world), which direction, how long and wide
+## it is (to shake the trees it hits squarely).
 signal swept(base: Vector3, dir: Vector3, length: float, width: float)
-## Il legno SDF si vede: il bosco può togliere la sua istanza (scambio invisibile).
+## The SDF wood is visible: the forest can remove its instance (invisible swap).
 signal shown
-## Il legno SDF è pronto (preparato in sottofondo), ma non ancora mostrato.
+## The SDF wood is ready (prepared in the background), but not shown yet.
 signal prepared
 
 var species := "beech"
@@ -65,13 +65,13 @@ var tree_index := -1
 var tree_height := 18.0
 var crown_base := 6.0
 var crown_radius := 6.0
-var radius_base := 0.25 ## raggio a y = Y0
-var radius_top := 0.2 ## raggio a y = Y1
-var lean := Vector2.ZERO ## spostamento del midollo per metro d'altezza
-var center0 := Vector2.ZERO ## dove sta il midollo a y = 0 (sistema dell'albero)
+var radius_base := 0.25 ## radius at y = Y0
+var radius_top := 0.2 ## radius at y = Y1
+var lean := Vector2.ZERO ## pith offset per metre of height
+var center0 := Vector2.ZERO ## where the pith is at y = 0 (tree frame)
 var terrain: Node3D = null
 
-var state := "preparazione" ## preparazione, in_piedi, scricchiola, cade, a_terra
+var state := "preparing" ## preparing, standing, creaking, falling, fallen
 var hits := 0
 var held_frac := 1.0
 var report := {}
@@ -82,15 +82,15 @@ var _wood_mat: ShaderMaterial
 var _nx := 0
 var _ny := 0
 var _nz := 0
-var _origin := Vector3.ZERO ## angolo della griglia nel sistema dell'albero
+var _origin := Vector3.ZERO ## corner of the grid in the tree frame
 var _sdf := PackedFloat32Array()
 var _chunks := {} ## Vector3i -> MeshInstance3D
 var _band: Node3D
 var _busy := false
-var _queue: Array = [] ## colpi in attesa (arrivati mentre il thread lavorava)
+var _queue: Array = [] ## hits waiting (arrived while the thread was working)
 var _t_first := 0.0
-var _removed_cols := {} ## per l'analisi
-# caduta
+var _removed_cols := {} ## for the analysis
+# fall
 var _stem: Node3D
 var _stump: Node3D
 var _fall_dir := Vector3.FORWARD
@@ -104,14 +104,14 @@ var _bounced := false
 var _impacts := 0
 var _roll := 0.0
 var _roll_goal := 0.0
-var impact_point := Vector3.ZERO ## dove la chioma ha toccato terra (mondo)
+var impact_point := Vector3.ZERO ## where the crown touched the ground (world)
 var _bark_mat: StandardMaterial3D
 var _rest_t := 0.0
 
 
-## tree: il dizionario dell'albero del bosco (pos, species, file, scale, xf);
-## mesh: la mesh con i materiali del bosco; meta: i dati di alberi.json.
-## Per i test: il lavoro più lungo fatto sul thread principale in un fotogramma (µs).
+## tree: the forest tree dictionary (pos, species, file, scale, xf);
+## mesh: the mesh with the forest materials; meta: the data from trees.json.
+## For tests: the longest work done on the main thread in one frame (µs).
 static var main_us_max := 0
 static var setup_us_max := 0
 
@@ -132,23 +132,23 @@ func _setup(tree: Dictionary, mesh: ArrayMesh, meta: Dictionary, terrain_node: N
 	tree_height = float(meta.get("height_m", 18.0)) * _scale
 	crown_base = float(meta.get("crown_base_height_m", tree_height * 0.4)) * _scale
 	crown_radius = float(meta.get("crown_radius_m", 5.0)) * _scale
-	# mesh del modello, del piede e vertici per la misura: una volta per file
-	# (le copie e le letture dalla scheda video costano), poi condivise
+	# model mesh, foot and vertices for measuring: once per file
+	# (copies and reads from the video card are costly), then shared
 	var c: Dictionary = _model_cache(str(tree.get("file", "")), mesh)
 	_mesh_verts = c["verts"]
 	_mesh_idx = c["idx"]
 	_wood_mat = _make_wood_material(c["bark"])
 	var custom: Color = tree.get("custom", Color(0, 0, 0, 0))
-	# lo stesso albero del bosco, disegnato allo stesso modo: MultiMesh di una sola
-	# istanza con gli stessi dati (fase del vento, caso) dell'istanza originale
-	_model = _one_instance(c["model"], custom, "Modello")
+	# the same forest tree, drawn in the same way: a one-instance MultiMesh
+	# with the same data (wind phase, randomness) as the original instance
+	_model = _one_instance(c["model"], custom, "Model")
 	if c["foot"] != null:
-		# il piede (sotto la fascia): la corteccia del modello con le sue radici; resta col ceppo
-		_one_instance(c["foot"], custom, "Piede")
+		# the foot (below the band): the model's bark with its roots; it stays with the stump
+		_one_instance(c["foot"], custom, "Foot")
 	_band = Node3D.new()
-	_band.name = "Fascia"
+	_band.name = "Band"
 	add_child(_band)
-	# finché il legno non è pronto non si vede niente di questo nodo: resta l'albero del bosco
+	# until the wood is ready nothing of this node is seen: the forest tree stays
 	visible = false
 	WorkerThreadPool.add_task(_build_grid)
 
@@ -156,9 +156,9 @@ func _setup(tree: Dictionary, mesh: ArrayMesh, meta: Dictionary, terrain_node: N
 static var _cache := {}
 
 
-## Per ogni file di albero: il modello con la corteccia tagliata nella fascia
-## (Y0..Y1, in metri veri: vale per tutte le scale), il solo piede, i vertici e
-## gli indici del tronco per la misura, il materiale di corteccia d'origine.
+## For each tree file: the model with the bark cut in the band
+## (Y0..Y1, in real metres: valid for all scales), the foot alone, the vertices and
+## indices of the trunk for measuring, the original bark material.
 static func _model_cache(file: String, mesh: ArrayMesh) -> Dictionary:
 	if _cache.has(file):
 		return _cache[file]
@@ -208,22 +208,22 @@ func _one_instance(mesh: Mesh, custom: Color, node_name: String) -> MultiMeshIns
 
 var _mesh_verts := PackedVector3Array()
 var _mesh_idx := PackedInt32Array()
-## Blocchetti pronti da trasformare in mesh, pochi per fotogramma (niente scatti).
+## Chunks ready to be turned into meshes, a few per frame (no stutter).
 var _mesh_queue: Array = []
 const MESHES_PER_FRAME := 6
 
 
-## Forma del tronco presa dal modello: lo si taglia con PROF_K piani orizzontali
-## fra Y0 e Y1 e per ogni sezione si registra, angolo per angolo (PROF_B settori),
-## la distanza del contorno dal centro: il poligono vero del modello (EZ-Tree ha
-## una decina di lati), non un cerchio. Fra due sezioni si interpola. Così la fascia
-## SDF combacia col modello anche agli spigoli; lo shader riceve lo stesso profilo
-## (texture) per capire dove sta la corteccia esterna.
-## I pezzi di ramo che toccano un piano (abeti) si scartano perché troppo lontani.
+## Trunk shape taken from the model: it is cut with PROF_K horizontal planes
+## between Y0 and Y1 and for each section the distance of the outline from the
+## centre is recorded, angle by angle (PROF_B sectors): the real polygon of the model
+## (EZ-Tree has about ten sides), not a circle. Between two sections we interpolate.
+## This way the SDF band matches the model even at the edges; the shader receives the
+## same profile (texture) to know where the outer bark is.
+## Branch pieces that touch a plane (spruces) are discarded because they are too far.
 const PROF_K := 12
 const PROF_B := 96
-var _prof_r := PackedFloat32Array() ## PROF_K * PROF_B raggi (metri)
-var _prof_c := PackedVector2Array() ## PROF_K centri (metri)
+var _prof_r := PackedFloat32Array() ## PROF_K * PROF_B radii (metres)
+var _prof_c := PackedVector2Array() ## PROF_K centres (metres)
 
 
 func _measure_trunk(verts: PackedVector3Array, idx: PackedInt32Array) -> void:
@@ -243,7 +243,7 @@ func _measure_trunk(verts: PackedVector3Array, idx: PackedInt32Array) -> void:
 		for bi in PROF_B:
 			_prof_r[k * PROF_B + bi] = rr[bi] * _scale
 	if ok < PROF_K:
-		# una sezione non riuscita: si copia la vicina (o un cilindro, se mancano tutte)
+		# a section failed: copy the neighbouring one (or a cylinder, if all are missing)
 		for k in PROF_K:
 			if _prof_r[k * PROF_B] > 0.0:
 				continue
@@ -269,7 +269,7 @@ func _measure_trunk(verts: PackedVector3Array, idx: PackedInt32Array) -> void:
 	center0 = _prof_c[0] - lean * Y0
 
 
-## Una sezione del modello a quota yl (unità del modello): [centro, raggi per settore].
+## A section of the model at height yl (model units): [centre, radii per sector].
 func _slice_profile(verts: PackedVector3Array, idx: PackedInt32Array, yl: float) -> Variant:
 	var pts: Array[Vector2] = []
 	for k in range(0, idx.size(), 3):
@@ -288,7 +288,7 @@ func _slice_profile(verts: PackedVector3Array, idx: PackedInt32Array, yl: float)
 				pts.append(Vector2(q.x, q.z))
 	if pts.size() < 6:
 		return null
-	# centro senza i punti lontani (rami), poi i punti ordinati per angolo
+	# centre without the far points (branches), then the points sorted by angle
 	var c := Vector2.ZERO
 	for q in pts:
 		c += q
@@ -321,7 +321,7 @@ func _slice_profile(verts: PackedVector3Array, idx: PackedInt32Array, yl: float)
 			j += 1
 		var pa: Vector2 = ang[(j - 1 + n) % n][1]
 		var pb: Vector2 = ang[j % n][1]
-		# raggio = dove il raggio dal centro taglia il lato pa-pb del poligono
+		# radius = where the ray from the centre cuts the pa-pb side of the polygon
 		var dir := Vector2(cos(th), sin(th))
 		var e := pb - pa
 		var den := dir.x * e.y - dir.y * e.x
@@ -335,7 +335,7 @@ func _slice_profile(verts: PackedVector3Array, idx: PackedInt32Array, yl: float)
 	return [c2, rr]
 
 
-## Centro e raggio del profilo a quota y (sistema dell'albero) e angolo th.
+## Centre and radius of the profile at height y (tree frame) and angle th.
 func _prof_center(y: float) -> Vector2:
 	var f := clampf((y - Y0) / (Y1 - Y0), 0.0, 1.0) * (PROF_K - 1)
 	var k0 := mini(int(f), PROF_K - 2)
@@ -355,7 +355,7 @@ func _prof_radius(y: float, th: float) -> float:
 	return lerpf(ra, rb, t)
 
 
-## Punto dell'asse del tronco (midollo) alla quota y del sistema dell'albero, nel mondo.
+## Point of the trunk axis (pith) at height y of the tree frame, in the world.
 func axis_world(y: float) -> Vector3:
 	var c := center0 + lean * y
 	return global_transform * Vector3(c.x, y, c.y)
@@ -369,7 +369,7 @@ func _radius_at(y: float) -> float:
 	return lerpf(radius_base, radius_top, clampf((y - Y0) / (Y1 - Y0), -0.6, 1.6))
 
 
-## Distanza firmata dal tronco intatto (negativa dentro): il profilo del modello.
+## Signed distance from the intact trunk (negative inside): the model's profile.
 func _trunk_sdf(p: Vector3) -> float:
 	if _prof_r.is_empty():
 		var c0 := center0 + lean * p.y
@@ -407,7 +407,7 @@ func _make_wood_material(bark_src: ShaderMaterial) -> ShaderMaterial:
 	return m
 
 
-# --- Griglia SDF (in un thread) -------------------------------------------------------
+# --- SDF grid (in a thread) -------------------------------------------------------
 
 func _build_grid() -> void:
 	_measure_trunk(_mesh_verts, _mesh_idx)
@@ -457,7 +457,7 @@ func _apply_meshes(meshes: Dictionary, first: bool) -> void:
 		for c: Vector3i in meshes:
 			if not (meshes[c] as Array).is_empty():
 				_mesh_queue.append([c, meshes[c]])
-		_mesh_queue.append(["fine"])
+		_mesh_queue.append(["end"])
 		return
 	for c: Vector3i in meshes:
 		var res: Array = meshes[c]
@@ -481,7 +481,7 @@ func _apply_meshes(meshes: Dictionary, first: bool) -> void:
 		mi.mesh = am
 
 
-## Trasforma in mesh qualche blocchetto della coda; finita la coda l'albero è pronto.
+## Turns a few chunks of the queue into meshes; when the queue is done the tree is ready.
 func _drain_queue() -> void:
 	var t0 := Time.get_ticks_usec()
 	_drain_queue_inner()
@@ -500,7 +500,7 @@ func _drain_queue_inner() -> void:
 
 
 func _on_prepared() -> void:
-	# misure del tronco arrivate dal thread: anche lo shader le usa
+	# trunk measurements arrived from the thread: the shader uses them too
 	for pname: String in ["lean", "center0", "radius_base", "radius_top"]:
 		_wood_mat.set_shader_parameter(pname, get(pname))
 	if not _prof_r.is_empty():
@@ -513,26 +513,26 @@ func _on_prepared() -> void:
 		_wood_mat.set_shader_parameter("prof_radius", ImageTexture.create_from_image(ri))
 		_wood_mat.set_shader_parameter("prof_center", ImageTexture.create_from_image(ci))
 		_wood_mat.set_shader_parameter("use_profile", 1.0)
-	state = "in_piedi"
+	state = "standing"
 	prepared.emit()
 	if _want_reveal:
 		reveal()
 
 
-## Mostra l'albero da abbattere al posto di quello del bosco (appena è pronto).
+## Shows the tree to be felled in place of the forest one (as soon as it is ready).
 func reveal() -> void:
 	_want_reveal = true
-	if state == "preparazione" or revealed:
+	if state == "preparing" or revealed:
 		return
 	revealed = true
 	visible = true
 	shown.emit()
 
 
-## Torna "nascosto" (se non è mai stato colpito): rimane l'albero del bosco.
+## Goes back to "hidden" (if it was never hit): the forest tree remains.
 func conceal() -> void:
 	_want_reveal = false
-	if not revealed or hits > 0 or state != "in_piedi":
+	if not revealed or hits > 0 or state != "standing":
 		return
 	revealed = false
 	visible = false
@@ -543,13 +543,13 @@ var _want_reveal := false
 
 
 func is_ready() -> bool:
-	return state != "preparazione"
+	return state != "preparing"
 
 
-# --- Mira: dove entra la lama ---------------------------------------------------------
+# --- Aiming: where the blade enters ---------------------------------------------------------
 
-## Punto della superficie del legno colpito da un raggio (coordinate del mondo),
-## o null. Marcia nella griglia (o nel tronco intatto se non è pronta).
+## Point on the wood surface hit by a ray (world coordinates),
+## or null. Marches through the grid (or the intact trunk if not ready).
 func raycast(from: Vector3, dir: Vector3, max_dist: float) -> Variant:
 	var inv := global_transform.affine_inverse()
 	var o := inv * from
@@ -564,8 +564,8 @@ func raycast(from: Vector3, dir: Vector3, max_dist: float) -> Variant:
 	return null
 
 
-## Distanza firmata in un punto (sistema dell'albero): trilineare nella griglia,
-## il tronco intatto fuori dalla griglia.
+## Signed distance at a point (tree frame): trilinear in the grid,
+## the intact trunk outside the grid.
 func _sample(p: Vector3) -> float:
 	if _sdf.is_empty():
 		return _trunk_sdf(p) if p.y > Y0 else 1.0
@@ -590,11 +590,11 @@ func _sample(p: Vector3) -> float:
 	return lerpf(lerpf(c00, c10, ty), lerpf(c01, c11, ty), tz)
 
 
-## Dove entra davvero la lama: la lama segue il suo piano di colpo, quindi dal
-## punto mirato si torna indietro lungo la traiettoria (orizzontale, o inclinata
-## verso il basso) e si cerca il primo legno lungo di essa. Così i colpi dati in
-## un taglio già aperto vanno in fondo al taglio, invece di mordere il labbro di
-## sopra (che è quello che vede il raggio della vista).
+## Where the blade really enters: the blade follows its strike plane, so from the
+## aimed point we go back along the trajectory (horizontal, or tilted
+## downwards) and look for the first wood along it. This way hits made in
+## an already open cut go to the bottom of the cut, instead of biting the upper
+## lip (which is what the view ray sees).
 func blade_entry(aimed: Vector3, swing: Vector3, tilt_deg: float) -> Variant:
 	var s := Vector3(swing.x, 0.0, swing.z).normalized()
 	var t := (s * cos(deg_to_rad(tilt_deg)) - Vector3.UP * sin(deg_to_rad(tilt_deg))).normalized()
@@ -606,8 +606,8 @@ func blade_entry(aimed: Vector3, swing: Vector3, tilt_deg: float) -> Variant:
 	var inv := global_transform.affine_inverse()
 	var tl := (inv.basis * t).normalized()
 	var start := inv * (aimed - t * 0.5)
-	# si cerca il fondo del taglio un filo dal lato del truciolo (dentro
-	# l'apertura), poi il colpo parte alla quota mirata a quella profondità
+	# we look for the bottom of the cut slightly on the chip side (inside
+	# the opening), then the hit starts at the aimed height at that depth
 	var probe := (inv.basis * n).normalized() * side * 0.012
 	var d := 0.0
 	while d < 1.2:
@@ -618,19 +618,19 @@ func blade_entry(aimed: Vector3, swing: Vector3, tilt_deg: float) -> Variant:
 	return null
 
 
-## Quota del punto nel sistema dell'albero (per dire "troppo in alto/basso").
+## Height of the point in the tree frame (to say "too high/low").
 func local_height(world_point: Vector3) -> float:
 	return (global_transform.affine_inverse() * world_point).y
 
 
-# --- Il colpo ---------------------------------------------------------------------------
+# --- The hit ---------------------------------------------------------------------------
 
-## Un colpo d'ascia. point: dove la lama tocca il legno (mondo); swing: direzione
-## del colpo (orizzontale, verso il tronco, mondo); tilt: inclinazione della lama in
-## gradi (0 = colpo dritto, >0 = dall'alto verso il basso); power 0..1.
-## Restituisce false se il colpo non si può dare (albero non pronto o già caduto).
+## An axe hit. point: where the blade touches the wood (world); swing: direction
+## of the hit (horizontal, towards the trunk, world); tilt: blade tilt in
+## degrees (0 = straight hit, >0 = from above downwards); power 0..1.
+## Returns false if the hit can't be made (tree not ready or already fallen).
 func chop(point: Vector3, swing: Vector3, tilt_deg: float, power: float) -> bool:
-	if state == "preparazione" or state == "cade" or state == "a_terra":
+	if state == "preparing" or state == "falling" or state == "fallen":
 		return false
 	if not revealed:
 		reveal()
@@ -654,9 +654,9 @@ func _next_job() -> void:
 	WorkerThreadPool.add_task(_job.bind(w))
 
 
-## In un thread: toglie il cuneo, ricostruisce i blocchetti toccati, analizza le fibre.
+## In a thread: removes the wedge, rebuilds the touched chunks, analyses the fibres.
 func _job(w: Dictionary) -> void:
-	var g := _sdf # copia alla prima scrittura: il thread principale legge ancora la vecchia
+	var g := _sdf # copy on first write: the main thread still reads the old one
 	var box := _apply_wedge(g, w)
 	var dirty: Array[Vector3i] = []
 	if box.size != Vector3.ZERO:
@@ -680,23 +680,23 @@ func _job_done(g: PackedFloat32Array, meshes: Dictionary, an: Dictionary) -> voi
 	_apply_meshes(meshes, false)
 	held_frac = float(an["frac"])
 	hit_done.emit(an)
-	if state == "in_piedi" or state == "scricchiola":
+	if state == "standing" or state == "creaking":
 		if held_frac <= FALL_HELD:
 			_start_fall(an)
 		elif held_frac <= CREAK_HELD:
-			state = "scricchiola"
+			state = "creaking"
 			creaking.emit(clampf((CREAK_HELD - held_frac) / (CREAK_HELD - FALL_HELD), 0.0, 1.0))
 	_next_job()
 
 
-## Toglie il truciolo (un prisma triangolare) dalla griglia g. Restituisce il
-## riquadro di voxel toccati.
-##  - la lama entra lungo t (orizzontale e verso il tronco, inclinata di tilt
-##    verso il basso) fino a una profondità D che dipende dalla forza;
-##  - il filo della lama è orizzontale (e) e largo 2W;
-##  - il legno che salta via sta dal lato aperto: sopra la lama nei colpi dritti
-##    (la base della tacca), sotto nei colpi inclinati (il tetto della tacca);
-##  - la "guancia" del truciolo forma un angolo BETA con la lama.
+## Removes the chip (a triangular prism) from the grid g. Returns the
+## box of touched voxels.
+##  - the blade enters along t (horizontal and towards the trunk, tilted by tilt
+##    downwards) to a depth D that depends on the power;
+##  - the blade edge is horizontal (e) and 2W wide;
+##  - the wood that flies off is on the open side: above the blade in straight hits
+##    (the base of the notch), below in tilted hits (the roof of the notch);
+##  - the chip's "cheek" forms an angle BETA with the blade.
 func _apply_wedge(g: PackedFloat32Array, w: Dictionary) -> AABB:
 	var p0: Vector3 = w["p"]
 	var s: Vector3 = w["s"]
@@ -706,23 +706,23 @@ func _apply_wedge(g: PackedFloat32Array, w: Dictionary) -> AABB:
 	var power := float(w["power"])
 	var e := Vector3.UP.cross(s).normalized()
 	var t := (s * cos(tilt) - Vector3.UP * sin(tilt)).normalized()
-	var n := t.cross(e).normalized() # normale della lama
+	var n := t.cross(e).normalized() # blade normal
 	if n.y < 0.0:
 		n = -n
-	var side := 1.0 if float(w["tilt"]) < 15.0 else -1.0 # da che parte salta il truciolo
+	var side := 1.0 if float(w["tilt"]) < 15.0 else -1.0 # which side the chip flies off
 	var bite: float = BITE.get(species, 1.0)
 	var sweet := 1.15 if power > 0.72 and power < 0.95 else 1.0
 	var depth := lerpf(0.022, 0.07, pow(clampf(power, 0.0, 1.0), 0.8)) * bite * sweet
 	w["depth"] = depth
-	const BETA := 0.6 # ~34°: guancia del truciolo
-	var half_w := 0.065 # metà del filo della lama
+	const BETA := 0.6 # ~34°: chip cheek
+	var half_w := 0.065 # half of the blade edge
 	var cb := cos(BETA)
 	var sb := sin(BETA)
-	# il punto di partenza un poco fuori dal legno, così la lama "entra" davvero
+	# the start point slightly outside the wood, so the blade really "enters"
 	var start := p0 - t * 0.01
 	var dmax := depth + 0.01
 	var mouth := dmax * tan(BETA) + 0.01
-	# riquadro (in voxel) che contiene il prisma
+	# box (in voxels) that contains the prism
 	var corners: Array[Vector3] = []
 	for a: float in [0.0, dmax]:
 		for b: float in [-half_w, half_w]:
@@ -749,10 +749,10 @@ func _apply_wedge(g: PackedFloat32Array, w: Dictionary) -> AABB:
 			var row := y * _nx + z * _nx * _ny
 			for x in range(x0, x1 + 1):
 				var q := _origin + Vector3(x, y, z) * VOXEL - start
-				var u := q.dot(t) # profondità lungo la lama
-				var v := q.dot(n) * side # dal lato del truciolo
+				var u := q.dot(t) # depth along the blade
+				var v := q.dot(n) * side # from the chip side
 				var we := absf(q.dot(e)) - half_w
-				# filo della lama un po' arrotondato agli estremi
+				# blade edge slightly rounded at the ends
 				var chip := maxf(maxf(-v, u - dmax), maxf(v * cb + (u - dmax) * sb, we))
 				var k := row + x
 				var nd := maxf(g[k], -chip)
@@ -764,7 +764,7 @@ func _apply_wedge(g: PackedFloat32Array, w: Dictionary) -> AABB:
 	return AABB(Vector3(x0, y0, z0), Vector3(x1 - x0, y1 - y0, z1 - z0))
 
 
-## Le fibre verticali: quante tengono ancora (nessun buco nella fascia dei tagli).
+## The vertical fibres: how many still hold (no hole in the cutting band).
 func _analyze(g: PackedFloat32Array) -> Dictionary:
 	var stride := 2
 	var total := 0
@@ -804,17 +804,17 @@ func _analyze(g: PackedFloat32Array) -> Dictionary:
 		"held_pts": held_pts, "cut_y": y_sum / maxf(y_cnt, 1.0), "radius": rmid}
 
 
-# --- La caduta ----------------------------------------------------------------------------
+# --- The fall ----------------------------------------------------------------------------
 
 func _start_fall(an: Dictionary) -> void:
-	state = "cade"
+	state = "falling"
 	var rd: Vector2 = an["removed_dir"]
 	var dir := Vector2(rd.x, rd.y)
 	if dir.length() < 0.001:
 		dir = lean if lean.length() > 0.001 else Vector2(1.0, 0.0)
 	dir = dir.normalized()
 	var face := dir
-	# la cerniera guida: se è lunga e stretta, si cade perpendicolari a lei
+	# the hinge guides: if it is long and narrow, the tree falls perpendicular to it
 	var pts: Array = an["held_pts"]
 	var hinge_c := Vector2.ZERO
 	for p: Vector2 in pts:
@@ -854,30 +854,30 @@ func _start_fall(an: Dictionary) -> void:
 			pmin = minf(pmin, p.dot(perp))
 			pmax = maxf(pmax, p.dot(perp))
 		hinge_len = amax - amin + VOXEL * 2.0
-		# spessore medio: area delle fibre intere / lunghezza della cerniera
-		# (le poche fibre rimaste sui fianchi non la fanno sembrare spessa)
+		# average thickness: area of the whole fibres / length of the hinge
+		# (the few fibres left on the sides don't make it look thick)
 		var cell := VOXEL * 2.0
 		hinge_thick = minf(pts.size() * cell * cell / maxf(hinge_len, 0.01), pmax - pmin + cell)
 	elif lean.length() > 0.001:
-		# niente cerniera: cade da dove pende, un po' verso la tacca
+		# no hinge: it falls where it leans, a bit towards the notch
 		dir = (dir * 0.4 + lean.normalized() * 0.6).normalized()
 	var diam := float(an["radius"]) * 2.0
 	report = {
-		"colpi": hits,
-		"tempo": Time.get_ticks_msec() / 1000.0 - _t_first,
-		"cerniera_spessore": hinge_thick / maxf(diam, 0.01),
-		"cerniera_lunghezza": hinge_len / maxf(diam, 0.01),
-		"direzione_errore": rad_to_deg(acos(clampf(face.dot(dir), -1.0, 1.0))),
-		"diametro": diam,
-		"specie": species,
+		"hits": hits,
+		"time": Time.get_ticks_msec() / 1000.0 - _t_first,
+		"hinge_thickness": hinge_thick / maxf(diam, 0.01),
+		"hinge_length": hinge_len / maxf(diam, 0.01),
+		"direction_error": rad_to_deg(acos(clampf(face.dot(dir), -1.0, 1.0))),
+		"diameter": diam,
+		"species": species,
 	}
 	report.merge(_notch_report(face, float(an["radius"])))
-	# la tacca arriva fin dove comincia la cerniera: il bordo anteriore delle fibre intere
+	# the notch reaches where the hinge begins: the front edge of the whole fibres
 	if pts.size() >= 3:
 		var front := -1e9
 		for p: Vector2 in pts:
 			front = maxf(front, p.dot(face))
-		report["tacca_profondita"] = clampf((float(an["radius"]) - front) / maxf(diam, 0.01), 0.0, 1.0)
+		report["notch_depth"] = clampf((float(an["radius"]) - front) / maxf(diam, 0.01), 0.0, 1.0)
 	var dir3 := Vector3(dir.x, 0.0, dir.y)
 	_fall_dir = (global_transform.basis * dir3).normalized()
 	_fall_axis = Vector3.UP.cross(dir3).normalized()
@@ -887,15 +887,15 @@ func _start_fall(an: Dictionary) -> void:
 	fell.emit(report)
 
 
-## Profondità e apertura della tacca, misurate sulla griglia lungo la direzione
-## della tacca (face): fin dove arriva il vuoto, e quanto è alta la bocca.
+## Depth and opening of the notch, measured on the grid along the direction
+## of the notch (face): how far the void reaches, and how tall the mouth is.
 func _notch_report(face: Vector2, radius: float) -> Dictionary:
 	var deepest := radius
 	var mouth_lo := 1e9
 	var mouth_hi := -1e9
 	var steps := int(radius * 2.0 / VOXEL)
 	for i in steps:
-		var along := radius - i * VOXEL # dal bordo verso il centro e oltre
+		var along := radius - i * VOXEL # from the edge towards the centre and beyond
 		var ymid := (CUT_MIN + CUT_MAX) * 0.5
 		var c := center0 + lean * ymid + face * along
 		var ix := int((c.x - _origin.x) / VOXEL)
@@ -914,16 +914,16 @@ func _notch_report(face: Vector2, radius: float) -> Dictionary:
 		if any:
 			deepest = along
 		elif i > 2:
-			break # la prima fibra intera: lì comincia la cerniera
+			break # the first whole fibre: that is where the hinge begins
 	var depth := radius - deepest
 	var mouth := maxf(mouth_hi - mouth_lo, 0.0)
 	var angle := rad_to_deg(atan2(mouth, maxf(depth, 0.01)))
-	return {"tacca_profondita": depth / maxf(radius * 2.0, 0.01), "tacca_apertura": angle}
+	return {"notch_depth": depth / maxf(radius * 2.0, 0.01), "notch_angle": angle}
 
 
-## In un thread: divide la griglia in ceppo e fusto. Per ogni fibra verticale:
-## il legno sopra il taglio va al fusto, quello sotto al ceppo; nelle fibre della
-## cerniera lo strappo è a quota split_y, frastagliato (schegge).
+## In a thread: splits the grid into stump and trunk. For each vertical fibre:
+## the wood above the cut goes to the trunk, the one below to the stump; in the hinge
+## fibres the tear is at height split_y, jagged (splinters).
 func _split_job(split_y: float, held_pts: Array, hinge3: Vector3) -> void:
 	var stem := _sdf.duplicate()
 	var stump := _sdf.duplicate()
@@ -954,8 +954,8 @@ func _split_job(split_y: float, held_pts: Array, hinge3: Vector3) -> void:
 					stump[k] = maxf(stump[k], VOXEL * 0.5)
 				else:
 					stem[k] = maxf(stem[k], VOXEL * 0.5)
-	# solo il legno collegato: il ceppo dal fondo, il fusto dalla cima; le schegge
-	# rimaste senza appoggio diventano trucioli che cadono
+	# only the connected wood: the stump from the bottom, the trunk from the top; splinters
+	# left without support become falling chips
 	var loose := _keep_connected(stump, false)
 	loose.append_array(_keep_connected(stem, true))
 	var all: Array[Vector3i] = []
@@ -968,9 +968,9 @@ func _split_job(split_y: float, held_pts: Array, hinge3: Vector3) -> void:
 	_split_done.call_deferred(m_stem, m_stump, hinge3, loose)
 
 
-## Tiene solo il legno collegato al fondo (ceppo) o alla cima (fusto) della griglia,
-## seguendo i voxel pieni vicini (6 direzioni). Il resto si toglie; restituisce
-## qualche punto dei pezzi tolti (per i trucioli).
+## Keeps only the wood connected to the bottom (stump) or the top (trunk) of the grid,
+## following the neighbouring full voxels (6 directions). The rest is removed; returns
+## a few points of the removed pieces (for the chips).
 func _keep_connected(g: PackedFloat32Array, from_top: bool) -> PackedVector3Array:
 	var n := _nx * _ny * _nz
 	var layer := _nx * _ny
@@ -1020,19 +1020,19 @@ func _split_done(m_stem: Dictionary, m_stump: Dictionary, hinge3: Vector3, loose
 	_chunks.clear()
 	_band.queue_free()
 	_stump = Node3D.new()
-	_stump.name = "Ceppo"
+	_stump.name = "Stump"
 	add_child(_stump)
 	_add_meshes(_stump, m_stump, Vector3.ZERO)
-	# il fusto ruota attorno alla cerniera
+	# the trunk rotates around the hinge
 	_stem = Node3D.new()
-	_stem.name = "Fusto"
+	_stem.name = "Trunk"
 	_stem.position = hinge3
 	add_child(_stem)
 	_add_meshes(_stem, m_stem, -hinge3)
 	remove_child(_model)
 	_stem.add_child(_model)
 	_model.position = -hinge3
-	# collisione del ceppo
+	# collision of the stump
 	var body := StaticBody3D.new()
 	body.collision_layer = 1
 	body.collision_mask = 0
@@ -1044,7 +1044,7 @@ func _split_done(m_stem: Dictionary, m_stump: Dictionary, hinge3: Vector3, loose
 	cs.position = Vector3(0.0, cyl.height * 0.5, 0.0)
 	body.add_child(cs)
 	_stump.add_child(body)
-	# dinamica: baricentro a ~38% dell'altezza sopra la cerniera
+	# dynamics: centre of mass at ~38% of the height above the hinge
 	var length := tree_height - hinge3.y
 	_lever = length * 0.38
 	_inertia = _lever * _lever + length * length / 12.0
@@ -1074,8 +1074,8 @@ func _add_meshes(parent: Node3D, meshes: Dictionary, offset: Vector3) -> void:
 		parent.add_child(mi)
 
 
-## L'angolo a cui il fusto tocca terra: si prova a ruotarlo a passi e si guarda
-## quando un punto del tronco o il fondo della chioma va sotto il terreno.
+## The angle at which the trunk touches the ground: we try rotating it in steps and see
+## when a point of the trunk or the bottom of the crown goes below the terrain.
 func _find_landing(hinge: Vector3) -> float:
 	var pts: Array[Vector3] = []
 	var length := tree_height - hinge.y
@@ -1111,10 +1111,10 @@ func _process(delta: float) -> void:
 		_drain_queue()
 	if _stem == null:
 		return
-	if state == "cade":
-		var g := 9.81 * 1.3 # la chioma pesa in alto: cade più deciso del bastone ideale
+	if state == "falling":
+		var g := 9.81 * 1.3 # the crown weighs at the top: it falls more decisively than the ideal stick
 		var acc := g * _lever * sin(_theta) / _inertia
-		# la cerniera frena un po' all'inizio (si piega, non si spezza subito)
+		# the hinge brakes a little at the start (it bends, it doesn't snap right away)
 		var hinge_brake := 0.6 * exp(-_theta * 6.0)
 		_omega += (acc - hinge_brake * _omega) * delta
 		_theta += _omega * delta
@@ -1123,24 +1123,24 @@ func _process(delta: float) -> void:
 			_impacts += 1
 			if _impacts == 1:
 				_on_first_impact(_omega)
-				_omega = -_omega * 0.26 # rimbalza sui rami
+				_omega = -_omega * 0.26 # bounces on the branches
 			elif _impacts == 2 and absf(_omega) > 0.05:
 				_omega = -_omega * 0.12
 			else:
 				_omega = 0.0
-				state = "a_terra"
+				state = "fallen"
 				_settle()
-		# la chioma che si schiaccia fa ruotare un po' il fusto attorno al suo asse
+		# the crown being crushed rotates the trunk slightly around its axis
 		_roll = lerpf(_roll, _roll_goal, 1.0 - exp(-delta * 5.0))
 		_stem.basis = Basis(_fall_axis, _theta) * Basis(Vector3.UP, _roll)
-	elif state == "a_terra":
+	elif state == "fallen":
 		_roll = lerpf(_roll, _roll_goal, 1.0 - exp(-delta * 5.0))
 		_stem.basis = Basis(_fall_axis, _theta) * Basis(Vector3.UP, _roll)
 		if absf(_roll - _roll_goal) < 0.001:
 			set_process(false)
 
 
-## Il primo colpo a terra: forza, punto d'impatto, rami spezzati, alberi presi in pieno.
+## The first impact with the ground: strength, impact point, broken branches, trees hit squarely.
 func _on_first_impact(omega: float) -> void:
 	var hinge := _stem.position
 	var b := Basis(_fall_axis, _theta)
@@ -1156,8 +1156,8 @@ func _on_first_impact(omega: float) -> void:
 	_spawn_branches(impact_point, int(clampf(crown_radius * 1.6, 5.0, 12.0)), strength)
 
 
-## Rami spezzati dall'urto: bastoni con la fisica, che saltano via dalla chioma e
-## restano a terra (un giorno: legna da raccogliere).
+## Branches broken by the impact: sticks with physics, that fly off the crown and
+## stay on the ground (one day: firewood to collect).
 func _spawn_branches(at: Vector3, n: int, strength: float) -> void:
 	if _bark_mat == null:
 		_bark_mat = StandardMaterial3D.new()
@@ -1198,7 +1198,7 @@ func _spawn_branches(at: Vector3, n: int, strength: float) -> void:
 		rb.angular_velocity = Vector3(randf_range(-8, 8), randf_range(-8, 8), randf_range(-8, 8))
 
 
-## Il fusto a terra: collisione semplice (capsula lungo il tronco).
+## The trunk on the ground: simple collision (capsule along the trunk).
 func _settle() -> void:
 	var body := StaticBody3D.new()
 	body.collision_layer = 1

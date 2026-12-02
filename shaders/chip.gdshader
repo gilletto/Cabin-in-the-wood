@@ -1,7 +1,7 @@
-// Trucioli e schegge. Il colore arriva per istanza:
-// - trucioli ancora in movimento: parametro "chip_tint"
-// - trucioli fermi sul tavolo (MultiMesh): colore di istanza (COLOR)
-// I colori sono già convertiti in spazio lineare dallo script.
+// Shavings and splinters. The color arrives per instance:
+// - shavings still moving: parameter "chip_tint"
+// - shavings resting on the table (MultiMesh): instance color (COLOR)
+// The colors are already converted to linear space by the script.
 shader_type spatial;
 render_mode cull_disabled;
 

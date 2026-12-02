@@ -1,34 +1,34 @@
 extends RefCounted
-## Costruisce il camino in muratura da primitive: lastra del focolare rialzata,
-## petto del camino con bocca e fianchi svasati, mattoni refrattari anneriti,
-## canna fumaria buia, trave di legno sopra la bocca, griglia e alari in ghisa.
-## Tutte le coordinate sono nel sistema LOCALE del camino: origine sulla faccia
-## interna del muro al livello del pavimento, x attraverso la bocca, +z verso
-## la stanza, y in alto. Le mesh sono costruite direttamente in queste
-## coordinate (MeshInstance all'identità), così lo shader della pietra disegna
-## la muratura continua da una faccia all'altra.
-## Collisioni statiche sul layer 1 (mondo).
+## Builds the masonry fireplace from primitives: raised hearth slab,
+## chimney breast with mouth and flared sides, blackened fire bricks,
+## dark flue, wooden beam above the mouth, cast-iron grate and andirons.
+## All coordinates are in the fireplace's LOCAL system: origin on the inner
+## face of the wall at floor level, x across the mouth, +z toward
+## the room, y up. The meshes are built directly in these
+## coordinates (MeshInstance at identity), so the stone shader draws the
+## masonry continuous from one face to the other.
+## Static collisions on layer 1 (world).
 
 const STONE_SHADER := preload("res://shaders/fire/stone.gdshader")
 const PLANKS_SHADER := preload("res://shaders/planks.gdshader")
 
-const FLOOR_Y := 0.18          # piano del focolare = piano della lastra
+const FLOOR_Y := 0.18          # hearth floor = slab top
 const SLAB_HALF_X := 0.78
-const SLAB_Z := 1.06           # la lastra sporge ~0.5 m oltre il petto
+const SLAB_Z := 1.06           # the slab juts out ~0.5 m past the breast
 const BREAST_HALF_X := 0.75
-const FRONT_Z := 0.56          # faccia del petto del camino
-const OPEN_HALF := 0.45        # bocca larga 0.9 m
-const BACK_HALF := 0.31        # fondo più stretto: fianchi svasati
-const BACK_Z := 0.06           # faccia del fondo (profondità 0.5 m)
-const OPEN_TOP := 0.93         # bocca alta 0.75 m
-const LINTEL_BACK_Z := 0.42    # spessore dell'architrave
-const FLUE_TOP := 1.65         # oltre: buio (la canna "continua")
+const FRONT_Z := 0.56          # face of the chimney breast
+const OPEN_HALF := 0.45        # mouth 0.9 m wide
+const BACK_HALF := 0.31        # narrower back: flared sides
+const BACK_Z := 0.06           # face of the back (depth 0.5 m)
+const OPEN_TOP := 0.93         # mouth 0.75 m tall
+const LINTEL_BACK_Z := 0.42    # thickness of the lintel
+const FLUE_TOP := 1.65         # beyond: dark (the flue "continues")
 const CEIL_Y := 2.6
 const BEAM_Y0 := 1.05
 const BEAM_H := 0.15
 const BEAM_D := 0.2
 
-# griglia: i ciocchi stanno ~7 cm sopra il fondo, l'aria passa sotto
+# grate: the logs sit ~7 cm above the floor, air flows underneath
 const GRATE_TOP := FLOOR_Y + 0.075
 const GRATE_Z0 := 0.10
 const GRATE_Z1 := 0.47
@@ -42,13 +42,13 @@ const EMBER_SIZE := Vector2(0.64, 0.40)
 const SIM_BOX := Vector3(0.84, 1.0, 0.46)
 
 
-## Metà larghezza interna del focolare alla profondità z.
+## Half the inner width of the firebox at depth z.
 static func half_width_at(z: float) -> float:
 	var t := clampf((z - BACK_Z) / (FRONT_Z - BACK_Z), 0.0, 1.0)
 	return lerpf(BACK_HALF, OPEN_HALF, t)
 
 
-## Vero se il punto locale è dentro il vano del focolare.
+## True if the local point is inside the firebox.
 static func in_firebox(p: Vector3, margin := 0.0) -> bool:
 	if p.z < BACK_Z - margin or p.z > FRONT_Z + margin:
 		return false
@@ -63,7 +63,7 @@ static func build(root: Node3D, quality := 1) -> Dictionary:
 	root.add_child(hearth)
 	var mats := _materials(quality)
 
-	# --- pietra esterna: petto del camino ---
+	# --- outer stone: chimney breast ---
 	var outer := _new_st()
 	var fz := FRONT_Z
 	_quad_n(outer, Vector3(-BREAST_HALF_X, FLOOR_Y, fz), Vector3(-OPEN_HALF, FLOOR_Y, fz),
@@ -76,12 +76,12 @@ static func build(root: Node3D, quality := 1) -> Dictionary:
 		var x: float = s * BREAST_HALF_X
 		_quad_n(outer, Vector3(x, FLOOR_Y, 0.0), Vector3(x, FLOOR_Y, fz),
 				Vector3(x, CEIL_Y, fz), Vector3(x, CEIL_Y, 0.0), Vector3(s, 0, 0))
-	# mensole di pietra sotto la trave
+	# stone brackets under the beam
 	for s in [-1.0, 1.0]:
 		_box_faces(outer, Vector3(s * 0.66, BEAM_Y0 - 0.06, fz + 0.065), Vector3(0.11, 0.12, 0.13))
 	_add_mesh(hearth, "Breast", outer, mats.outer)
 
-	# --- lastra del focolare (piano) e suoi bordi ---
+	# --- hearth slab (top) and its edges ---
 	var slab_top := _new_st()
 	_quad_n(slab_top, Vector3(-SLAB_HALF_X, FLOOR_Y, fz), Vector3(SLAB_HALF_X, FLOOR_Y, fz),
 			Vector3(SLAB_HALF_X, FLOOR_Y, SLAB_Z), Vector3(-SLAB_HALF_X, FLOOR_Y, SLAB_Z), Vector3.UP)
@@ -90,8 +90,8 @@ static func build(root: Node3D, quality := 1) -> Dictionary:
 		var x1: float = s * SLAB_HALF_X
 		_quad_n(slab_top, Vector3(minf(x0, x1), FLOOR_Y, 0.0), Vector3(maxf(x0, x1), FLOOR_Y, 0.0),
 				Vector3(maxf(x0, x1), FLOOR_Y, fz), Vector3(minf(x0, x1), FLOOR_Y, fz), Vector3.UP)
-	# solo ricevono ombre (la luce del fuoco sta sempre sopra): non le proiettano,
-	# così niente archi falsi del doppio paraboloide sul piano (qualità Bassa)
+	# they only receive shadows (the fire light is always above): they don't cast any,
+	# so no false arcs from the double paraboloid on the floor (Low quality)
 	_add_mesh(hearth, "SlabTop", slab_top, mats.slab).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var slab_side := _new_st()
 	_quad_n(slab_side, Vector3(-SLAB_HALF_X, 0.0, SLAB_Z), Vector3(SLAB_HALF_X, 0.0, SLAB_Z),
@@ -102,23 +102,23 @@ static func build(root: Node3D, quality := 1) -> Dictionary:
 				Vector3(x, FLOOR_Y, SLAB_Z), Vector3(x, FLOOR_Y, 0.0), Vector3(s, 0, 0))
 	_add_mesh(hearth, "SlabEdge", slab_side, mats.slab_edge)
 
-	# --- interno: refrattario annerito ---
+	# --- interior: blackened fire brick ---
 	var inner := _new_st()
 	var hw_l := half_width_at(LINTEL_BACK_Z)
 	_quad_n(inner, Vector3(-BACK_HALF, FLOOR_Y, BACK_Z), Vector3(BACK_HALF, FLOOR_Y, BACK_Z),
 			Vector3(BACK_HALF, FLUE_TOP, BACK_Z), Vector3(-BACK_HALF, FLUE_TOP, BACK_Z), Vector3.BACK)
 	for s in [-1.0, 1.0]:
 		var nrm := Vector3(-s * (FRONT_Z - BACK_Z), 0.0, OPEN_HALF - BACK_HALF).normalized()
-		# fianco svasato del vano
+		# flared side of the firebox
 		_quad_n(inner, Vector3(s * BACK_HALF, FLOOR_Y, BACK_Z), Vector3(s * OPEN_HALF, FLOOR_Y, FRONT_Z),
 				Vector3(s * OPEN_HALF, OPEN_TOP, FRONT_Z), Vector3(s * BACK_HALF, OPEN_TOP, BACK_Z), nrm)
-		# prosecuzione nella gola, dietro l'architrave
+		# continuation into the throat, behind the lintel
 		_quad_n(inner, Vector3(s * BACK_HALF, OPEN_TOP, BACK_Z), Vector3(s * hw_l, OPEN_TOP, LINTEL_BACK_Z),
 				Vector3(s * hw_l, FLUE_TOP, LINTEL_BACK_Z), Vector3(s * BACK_HALF, FLUE_TOP, BACK_Z), nrm)
-	# sotto l'architrave
+	# under the lintel
 	_quad_n(inner, Vector3(-hw_l, OPEN_TOP, LINTEL_BACK_Z), Vector3(hw_l, OPEN_TOP, LINTEL_BACK_Z),
 			Vector3(OPEN_HALF, OPEN_TOP, FRONT_Z), Vector3(-OPEN_HALF, OPEN_TOP, FRONT_Z), Vector3.DOWN)
-	# retro dell'architrave (parete anteriore della gola) e soffitto della gola
+	# back of the lintel (front wall of the throat) and throat ceiling
 	_quad_n(inner, Vector3(-hw_l, OPEN_TOP, LINTEL_BACK_Z), Vector3(hw_l, OPEN_TOP, LINTEL_BACK_Z),
 			Vector3(hw_l, FLUE_TOP, LINTEL_BACK_Z), Vector3(-hw_l, FLUE_TOP, LINTEL_BACK_Z), Vector3.FORWARD)
 	_quad_n(inner, Vector3(-BACK_HALF, FLUE_TOP, BACK_Z), Vector3(BACK_HALF, FLUE_TOP, BACK_Z),
@@ -131,7 +131,7 @@ static func build(root: Node3D, quality := 1) -> Dictionary:
 			Vector3(OPEN_HALF, fy, FRONT_Z), Vector3(-OPEN_HALF, fy, FRONT_Z), Vector3.UP)
 	_add_mesh(hearth, "FireboxFloor", fb_floor, mats.floor).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
-	# --- trave di legno (mensola) ---
+	# --- wooden beam (mantel) ---
 	var beam := MeshInstance3D.new()
 	beam.name = "MantelBeam"
 	var bm := BoxMesh.new()
@@ -141,7 +141,7 @@ static func build(root: Node3D, quality := 1) -> Dictionary:
 	beam.position = Vector3(0.0, BEAM_Y0 + BEAM_H * 0.5, fz + BEAM_D * 0.5)
 	hearth.add_child(beam)
 
-	# --- griglia e alari ---
+	# --- grate and andirons ---
 	var iron := _new_st()
 	var bar_len := GRATE_Z1 - GRATE_Z0
 	var bar_zc := (GRATE_Z0 + GRATE_Z1) * 0.5
@@ -150,19 +150,19 @@ static func build(root: Node3D, quality := 1) -> Dictionary:
 		var x := -GRATE_HALF_X + i * (2.0 * GRATE_HALF_X / (GRATE_BARS - 1))
 		bars.append(Vector3(x, GRATE_TOP - BAR * 0.5, bar_zc))
 		_box_faces(iron, bars[i], Vector3(BAR, BAR, bar_len))
-		# dentini anteriori che reggono il bordo
+		# small front teeth that hold the rim
 		_box_faces(iron, Vector3(x, GRATE_TOP + 0.02, GRATE_Z1 - 0.006), Vector3(0.011, 0.04, 0.011))
 	var rail_w := 2.0 * GRATE_HALF_X + 0.03
 	for z in [GRATE_Z0 + 0.02, GRATE_Z1 - 0.02]:
 		_box_faces(iron, Vector3(0.0, GRATE_TOP - BAR - 0.006, z), Vector3(rail_w, 0.012, 0.016))
-	# bordo anteriore rialzato: tiene i ciocchi dentro
+	# raised front rim: keeps the logs in
 	_box_faces(iron, Vector3(0.0, GRATE_TOP + 0.045, GRATE_Z1 - 0.006), Vector3(rail_w, 0.012, 0.014))
-	# gambe
+	# legs
 	for sx in [-1.0, 1.0]:
 		for z in [GRATE_Z0 + 0.02, GRATE_Z1 - 0.02]:
 			var lh := GRATE_TOP - BAR - FLOOR_Y
 			_box_faces(iron, Vector3(sx * (GRATE_HALF_X + 0.008), FLOOR_Y + lh * 0.5, z), Vector3(0.016, lh, 0.016))
-	# alari: montante davanti con pomolo, barra che va verso il fondo, piede
+	# andirons: front post with knob, bar running toward the back, foot
 	for sx in [-1.0, 1.0]:
 		var ax: float = sx * ANDIRON_X
 		_cylinder(iron, Vector3(ax, FLOOR_Y, 0.505), 0.015, 0.27, 10)
@@ -183,7 +183,7 @@ static func build(root: Node3D, quality := 1) -> Dictionary:
 		knob.position = Vector3(sx * ANDIRON_X, FLOOR_Y + 0.285, 0.505)
 		hearth.add_child(knob)
 
-	# --- collisioni (layer 1) ---
+	# --- collisions (layer 1) ---
 	var body := StaticBody3D.new()
 	body.name = "HearthBody"
 	body.collision_layer = 1
@@ -194,31 +194,31 @@ static func build(root: Node3D, quality := 1) -> Dictionary:
 	body.physics_material_override = pm
 	hearth.add_child(body)
 	_col_box(body, Vector3(0, FLOOR_Y * 0.5, SLAB_Z * 0.5), Vector3(SLAB_HALF_X * 2.0, FLOOR_Y, SLAB_Z))
-	# fondo
+	# back
 	_col_box(body, Vector3(0, (FLOOR_Y + CEIL_Y) * 0.5, (BACK_Z - 0.25) * 0.5),
 			Vector3(OPEN_HALF * 2.0, CEIL_Y - FLOOR_Y, BACK_Z + 0.25))
-	# pilastri esterni + fianchi svasati (scatole ruotate dietro la faccia)
+	# outer pillars + flared sides (boxes rotated behind the face)
 	var dz := FRONT_Z - BACK_Z
 	var dx := OPEN_HALF - BACK_HALF
 	var wl := sqrt(dz * dz + dx * dx)
 	for s in [-1.0, 1.0]:
 		_col_box(body, Vector3(s * (OPEN_HALF + BREAST_HALF_X) * 0.5, (FLOOR_Y + CEIL_Y) * 0.5, FRONT_Z * 0.5),
 				Vector3(BREAST_HALF_X - OPEN_HALF, CEIL_Y - FLOOR_Y, FRONT_Z))
-		# normale verso l'esterno del vano (fuori dal fuoco)
+		# normal pointing out of the firebox (away from the fire)
 		var out := Vector3(s * dz / wl, 0.0, -dx / wl)
 		var th := 0.3
 		var mid := Vector3(s * (OPEN_HALF + BACK_HALF) * 0.5, (FLOOR_Y + FLUE_TOP) * 0.5, (FRONT_Z + BACK_Z) * 0.5)
 		var basis := Basis(out, Vector3.UP, out.cross(Vector3.UP))
 		var xf := Transform3D(basis, mid + out * th * 0.5)
 		_col_box_xf(body, xf, Vector3(th, FLUE_TOP - FLOOR_Y, wl))
-	# architrave + tappo sopra la gola
+	# lintel + plug above the throat
 	_col_box(body, Vector3(0, (OPEN_TOP + CEIL_Y) * 0.5, (LINTEL_BACK_Z + FRONT_Z) * 0.5),
 			Vector3(OPEN_HALF * 2.0, CEIL_Y - OPEN_TOP, FRONT_Z - LINTEL_BACK_Z))
 	_col_box(body, Vector3(0, (FLUE_TOP + CEIL_Y) * 0.5, FRONT_Z * 0.5),
 			Vector3(BREAST_HALF_X * 2.0, CEIL_Y - FLUE_TOP, FRONT_Z))
-	# trave
+	# beam
 	_col_box(body, beam.position, bm.size)
-	# griglia: barre sottili, così i ciocchi poggiano davvero sulle sbarre
+	# grate: thin bars, so the logs really rest on the bars
 	for b in bars:
 		_col_box(body, b, Vector3(BAR, BAR, bar_len))
 	_col_box(body, Vector3(0.0, GRATE_TOP + 0.045, GRATE_Z1 - 0.006), Vector3(rail_w, 0.012, 0.014))
@@ -329,7 +329,7 @@ static func _common(m: ShaderMaterial) -> void:
 	m.set_shader_parameter("back_z", BACK_Z)
 
 
-## Qualità: a "Bassa" la muratura resta, ma senza rilievo (meno calcoli).
+## Quality: at "Low" the masonry stays, but without relief (less computation).
 static func set_quality(mats: Dictionary, q: int) -> void:
 	for k in ["outer", "slab", "slab_edge", "inner", "floor"]:
 		var m := mats.get(k) as ShaderMaterial
@@ -352,9 +352,9 @@ static func _add_mesh(parent: Node3D, node_name: String, st: SurfaceTool, mat: M
 	return mi
 
 
-## Quadrilatero piano a-b-c-d con la normale voluta: l'ordine dei vertici
-## viene sistemato in modo che la faccia sia "davanti" dal lato della normale
-## (Godot: senso orario visto da fuori).
+## Flat quadrilateral a-b-c-d with the wanted normal: the vertex order
+## is fixed so that the face is "front" on the normal's side
+## (Godot: clockwise seen from outside).
 static func _quad_n(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, n: Vector3) -> void:
 	var cr := (b - a).cross(c - a)
 	if cr.dot(n) > 0.0:
@@ -383,7 +383,7 @@ static func _box_faces(st: SurfaceTool, c: Vector3, s: Vector3) -> void:
 	_quad_n(st, Vector3(x0, y0, z0), Vector3(x1, y0, z0), Vector3(x1, y0, z1), Vector3(x0, y0, z1), Vector3.DOWN)
 
 
-## Cilindro verticale (base in "base", raggio r, altezza h), normali lisce.
+## Vertical cylinder (base at "base", radius r, height h), smooth normals.
 static func _cylinder(st: SurfaceTool, base: Vector3, r: float, h: float, seg: int) -> void:
 	for i in seg:
 		var a0 := TAU * i / seg
@@ -393,7 +393,7 @@ static func _cylinder(st: SurfaceTool, base: Vector3, r: float, h: float, seg: i
 		var p0 := base + n0 * r
 		var p1 := base + n1 * r
 		var up := Vector3(0, h, 0)
-		# orario visto da fuori
+		# clockwise seen from outside
 		for pr in [[p0, n0], [p0 + up, n0], [p1 + up, n1], [p0, n0], [p1 + up, n1], [p1, n1]]:
 			st.set_normal(pr[1])
 			st.add_vertex(pr[0])

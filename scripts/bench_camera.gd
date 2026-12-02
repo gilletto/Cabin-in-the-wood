@@ -1,7 +1,7 @@
 extends Camera3D
-## Visuale in prima persona davanti al banco da lavoro.
-## Rotellina: ti avvicini o ti allontani dal pezzo. Tasto centrale o WASD: ti
-## sporgi di lato o in avanti. Piccoli scossoni sui colpi d'ascia e di scalpello.
+## First-person view in front of the workbench.
+## Mouse wheel: you move closer to or farther from the piece. Middle button or WASD: you
+## lean sideways or forward. Small shakes on axe and chisel hits.
 
 @export var pitch_deg := -38.0
 @export var home_distance := 0.4
@@ -11,8 +11,8 @@ extends Camera3D
 var target := Vector3.ZERO
 var home_target := Vector3.ZERO
 var distance := 0.4
-## Vista ortogonale (senza prospettiva), come le viste di un editor 3D: le
-## linee dritte restano dritte e parallele, così si mira con precisione.
+## Orthographic view (no perspective), like the views of a 3D editor: straight
+## lines stay straight and parallel, so you can aim precisely.
 var ortho := false
 
 var _distance_goal := 0.4
@@ -48,7 +48,7 @@ func pan_keys(dir: Vector2, delta: float) -> void:
 
 
 func shake(amount: float) -> void:
-	# in ortogonale niente scossoni: la mira deve restare ferma
+	# no shakes in orthographic: the aim must stay still
 	if not ortho:
 		_shake = maxf(_shake, amount)
 
@@ -85,14 +85,14 @@ func _apply() -> void:
 	var p := deg_to_rad(pitch_deg)
 	var fwd := Vector3(0.0, sin(p), -cos(p))
 	if ortho:
-		# stessa inquadratura della prospettiva alla stessa distanza; la telecamera
-		# resta lontana, così avvicinandosi non taglia il pezzo (lo zoom è "size")
+		# same framing as the perspective at the same distance; the camera
+		# stays far away, so when getting closer it does not cut the piece (zoom is "size")
 		size = 2.0 * distance * tan(deg_to_rad(fov) * 0.5)
 		global_position = target - fwd * maxf(distance, 0.6)
 		look_at(target, Vector3.UP)
 		return
 	var pos := target - fwd * distance
-	# respiro leggerissimo, per non sembrare una telecamera fissa
+	# very slight breathing, so it does not look like a fixed camera
 	pos.y += sin(_time * 1.1) * 0.0012
 	var jitter := Vector3(randf_range(-1.0, 1.0), randf_range(-1.0, 1.0), randf_range(-1.0, 1.0)) * _shake
 	global_position = pos + jitter

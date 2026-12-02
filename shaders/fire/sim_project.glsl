@@ -1,8 +1,8 @@
 #[compute]
 #version 450
-// Sottrae il gradiente di pressione (campo a divergenza nulla) e impone le pareti:
-// la componente che entra in un ciocco o in una parete va a zero, così il fuoco
-// gira attorno ai ciocchi invece di attraversarli.
+// Subtracts the pressure gradient (divergence-free field) and imposes the walls:
+// the component entering a log or a wall goes to zero, so the fire
+// goes around the logs instead of crossing them.
 
 #include "sim_common.glsli"
 

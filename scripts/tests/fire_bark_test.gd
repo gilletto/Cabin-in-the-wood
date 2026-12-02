@@ -1,9 +1,9 @@
 extends SceneTree
-## Prova visiva della corteccia fotografica e delle differenze del legno interno.
-## Uso: godot --path . -s res://scripts/tests/fire_bark_test.gd -- --shots=<cartella>
-## Fila di ciocchi: una riga per specie, tre ciocchi diversi per riga (due tondi
-## e un mezzo), fotografati con la corteccia procedurale (stile 0) e con la foto
-## (stile 1), poi le teste da vicino per vedere gli anelli.
+## Visual test of the photographic bark and of the differences in the inner wood.
+## Usage: godot --path . -s res://scripts/tests/fire_bark_test.gd -- --shots=<folder>
+## Row of logs: one row per species, three different logs per row (two rounds
+## and one half), photographed with the procedural bark (style 0) and with the
+## photo (style 1), then the ends up close to see the rings.
 
 const LogFactory := preload("res://scripts/fire/log_factory.gd")
 const BarkTextures := preload("res://scripts/fire/bark_textures.gd")
@@ -46,7 +46,7 @@ func _run() -> void:
 	cam.make_current()
 	var rng := RandomNumberGenerator.new()
 	var species := ["beech", "oak", "birch", "spruce"]
-	var kinds := ["tondo", "tondo", "mezzo"]
+	var kinds := ["round", "round", "half"]
 	for si in species.size():
 		for ki in kinds.size():
 			rng.seed = 1000 + si * 31 + ki * 7
@@ -56,8 +56,8 @@ func _run() -> void:
 			lg.freeze = true
 			root.add_child(lg)
 			lg.global_position = Vector3((ki - 1) * 0.36, 0.0, -si * 0.2)
-			# corteccia verso la camera, i mezzi con lo spacco in alto
-			lg.rotation_degrees = Vector3(-90.0 if kinds[ki] == "mezzo" else 0.0, 0, 0)
+			# bark facing the camera, halves with the split on top
+			lg.rotation_degrees = Vector3(-90.0 if kinds[ki] == "half" else 0.0, 0, 0)
 			_logs.append(lg)
 	for i in 12:
 		await process_frame
@@ -65,18 +65,18 @@ func _run() -> void:
 		BarkTextures.style = st
 		for lg in _logs:
 			lg.call("refresh_bark")
-		# fianco: corteccia
+		# side: bark
 		cam.global_position = Vector3(0.0, 0.42, 0.55)
 		cam.look_at(Vector3(0.0, 0.0, -0.3))
-		await _shot("fila_stile%d" % st)
-		# da vicino: quercia e betulla
+		await _shot("row_style%d" % st)
+		# close up: oak and birch
 		cam.global_position = Vector3(-0.2, 0.14, -0.05)
 		cam.look_at(Vector3(-0.2, 0.0, -0.32))
-		await _shot("vicino_stile%d" % st)
-	# teste: anelli diversi nella stessa specie
+		await _shot("closeup_style%d" % st)
+	# ends: different rings in the same species
 	cam.global_position = Vector3(0.75, 0.25, -0.3)
 	cam.look_at(Vector3(0.0, 0.0, -0.3))
-	await _shot("teste")
+	await _shot("ends")
 	quit()
 
 
@@ -85,4 +85,4 @@ func _shot(n: String) -> void:
 		await process_frame
 	if _dir != "":
 		get_root().get_texture().get_image().save_png(_dir.path_join(n + ".png"))
-		print("foto ", n)
+		print("shot ", n)

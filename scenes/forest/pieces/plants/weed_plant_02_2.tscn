@@ -11,6 +11,6 @@ mesh_index = 2
 autumn = 0.6
 view_distance = 28.0
 
-[node name="Modello" type="MeshInstance3D" parent="." unique_id=2127192360]
+[node name="Model" type="MeshInstance3D" parent="." unique_id=2127192360]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.009131916, 0.0015672353, -0.0038822591)
 mesh = ExtResource("2_cl16m")

@@ -1,17 +1,17 @@
 {
-  "generatore": {
-    "strumento": "EZ-Tree @dgreenheck/ez-tree@1.1.0 (MIT) + tools/eztree/generate_trees.mjs",
-    "unita": "metri, base del tronco nell'origine, +Y in alto",
-    "materiali": {
-      "corteccia": "UV: U attorno al ramo (ripetizioni intere), V lungo il ramo, ~1 m per ripetizione",
-      "foglie": "card con UV 0..1 complete, gambo in basso (v=1)"
+  "generator": {
+    "tool": "EZ-Tree @dgreenheck/ez-tree@1.1.0 (MIT) + tools/eztree/generate_trees.mjs",
+    "units": "metres, trunk base at the origin, +Y up",
+    "materials": {
+      "bark": "UV: U around the branch (whole repetitions), V along the branch, ~1 m per repetition",
+      "leaves": "cards with full 0..1 UVs, stalk at the bottom (v=1)"
     },
-    "sotto_terra": "il tronco prosegue sotto y=0 di underground_m (vedi extra) per terreni irregolari",
-    "nota_misure": "crown_radius_m = 95-esimo percentile della distanza orizzontale dei vertici foglia dal centro chioma; crown_base_height_m = 2o percentile della quota dei vertici foglia"
+    "underground": "the trunk continues below y=0 by underground_m (see extra) for uneven terrain",
+    "measurement_notes": "crown_radius_m = 95th percentile of the horizontal distance of the leaf vertices from the crown centre; crown_base_height_m = 2nd percentile of the height of the leaf vertices"
   },
   "trees": {
     "beech/beech_1.glb": {
-      "specie": "Faggio (Fagus sylvatica)",
+      "species": "European beech (Fagus sylvatica)",
       "young": false,
       "seed": 1101,
       "variant_scale": 1,
@@ -46,7 +46,7 @@
       "leaf_verts": 12000,
       "leaf_cards": 3000,
       "file_bytes": 749940,
-      "texture_foglie_eztree_usata_in_anteprima": "aspen_color.png",
+      "eztree_leaf_texture_used_in_preview": "aspen_color.png",
       "extra": {
         "flare": 0.3,
         "lobes": 5,
@@ -151,7 +151,7 @@
       }
     },
     "beech/beech_2.glb": {
-      "specie": "Faggio (Fagus sylvatica)",
+      "species": "European beech (Fagus sylvatica)",
       "young": false,
       "seed": 1207,
       "variant_scale": 1.05,
@@ -186,7 +186,7 @@
       "leaf_verts": 12000,
       "leaf_cards": 3000,
       "file_bytes": 749936,
-      "texture_foglie_eztree_usata_in_anteprima": "aspen_color.png",
+      "eztree_leaf_texture_used_in_preview": "aspen_color.png",
       "extra": {
         "flare": 0.3,
         "lobes": 5,
@@ -291,7 +291,7 @@
       }
     },
     "beech/beech_3.glb": {
-      "specie": "Faggio (Fagus sylvatica)",
+      "species": "European beech (Fagus sylvatica)",
       "young": false,
       "seed": 1313,
       "variant_scale": 0.92,
@@ -326,7 +326,7 @@
       "leaf_verts": 12000,
       "leaf_cards": 3000,
       "file_bytes": 749940,
-      "texture_foglie_eztree_usata_in_anteprima": "aspen_color.png",
+      "eztree_leaf_texture_used_in_preview": "aspen_color.png",
       "extra": {
         "flare": 0.3,
         "lobes": 5,
@@ -431,7 +431,7 @@
       }
     },
     "beech/beech_young_1.glb": {
-      "specie": "Faggio (Fagus sylvatica)",
+      "species": "European beech (Fagus sylvatica)",
       "young": true,
       "seed": 1501,
       "variant_scale": 1,
@@ -466,7 +466,7 @@
       "leaf_verts": 4480,
       "leaf_cards": 1120,
       "file_bytes": 255628,
-      "texture_foglie_eztree_usata_in_anteprima": "aspen_color.png",
+      "eztree_leaf_texture_used_in_preview": "aspen_color.png",
       "extra": {
         "flare": 0.15,
         "lobes": 5,
@@ -571,7 +571,7 @@
       }
     },
     "beech/beech_young_2.glb": {
-      "specie": "Faggio (Fagus sylvatica)",
+      "species": "European beech (Fagus sylvatica)",
       "young": true,
       "seed": 1607,
       "variant_scale": 0.75,
@@ -606,7 +606,7 @@
       "leaf_verts": 4480,
       "leaf_cards": 1120,
       "file_bytes": 255632,
-      "texture_foglie_eztree_usata_in_anteprima": "aspen_color.png",
+      "eztree_leaf_texture_used_in_preview": "aspen_color.png",
       "extra": {
         "flare": 0.15,
         "lobes": 5,
@@ -711,7 +711,7 @@
       }
     },
     "oak/oak_1.glb": {
-      "specie": "Quercia (Quercus robur / petraea)",
+      "species": "Oak (Quercus robur / petraea)",
       "young": false,
       "seed": 2101,
       "variant_scale": 1,
@@ -746,7 +746,7 @@
       "leaf_verts": 9600,
       "leaf_cards": 2400,
       "file_bytes": 604500,
-      "texture_foglie_eztree_usata_in_anteprima": "oak_color.png",
+      "eztree_leaf_texture_used_in_preview": "oak_color.png",
       "extra": {
         "flare": 0.45,
         "lobes": 4,
@@ -851,7 +851,7 @@
       }
     },
     "oak/oak_2.glb": {
-      "specie": "Quercia (Quercus robur / petraea)",
+      "species": "Oak (Quercus robur / petraea)",
       "young": false,
       "seed": 2207,
       "variant_scale": 1.08,
@@ -886,7 +886,7 @@
       "leaf_verts": 9600,
       "leaf_cards": 2400,
       "file_bytes": 604500,
-      "texture_foglie_eztree_usata_in_anteprima": "oak_color.png",
+      "eztree_leaf_texture_used_in_preview": "oak_color.png",
       "extra": {
         "flare": 0.45,
         "lobes": 4,
@@ -991,7 +991,7 @@
       }
     },
     "oak/oak_3.glb": {
-      "specie": "Quercia (Quercus robur / petraea)",
+      "species": "Oak (Quercus robur / petraea)",
       "young": false,
       "seed": 2311,
       "variant_scale": 0.9,
@@ -1026,7 +1026,7 @@
       "leaf_verts": 9600,
       "leaf_cards": 2400,
       "file_bytes": 604500,
-      "texture_foglie_eztree_usata_in_anteprima": "oak_color.png",
+      "eztree_leaf_texture_used_in_preview": "oak_color.png",
       "extra": {
         "flare": 0.45,
         "lobes": 4,
@@ -1131,7 +1131,7 @@
       }
     },
     "oak/oak_young_1.glb": {
-      "specie": "Quercia (Quercus robur / petraea)",
+      "species": "Oak (Quercus robur / petraea)",
       "young": true,
       "seed": 2501,
       "variant_scale": 1,
@@ -1166,7 +1166,7 @@
       "leaf_verts": 3840,
       "leaf_cards": 960,
       "file_bytes": 220444,
-      "texture_foglie_eztree_usata_in_anteprima": "oak_color.png",
+      "eztree_leaf_texture_used_in_preview": "oak_color.png",
       "extra": {
         "flare": 0.2,
         "lobes": 4,
@@ -1271,7 +1271,7 @@
       }
     },
     "oak/oak_young_2.glb": {
-      "specie": "Quercia (Quercus robur / petraea)",
+      "species": "Oak (Quercus robur / petraea)",
       "young": true,
       "seed": 2609,
       "variant_scale": 0.75,
@@ -1306,7 +1306,7 @@
       "leaf_verts": 3840,
       "leaf_cards": 960,
       "file_bytes": 220444,
-      "texture_foglie_eztree_usata_in_anteprima": "oak_color.png",
+      "eztree_leaf_texture_used_in_preview": "oak_color.png",
       "extra": {
         "flare": 0.2,
         "lobes": 4,
@@ -1411,7 +1411,7 @@
       }
     },
     "birch/birch_1.glb": {
-      "specie": "Betulla (Betula pendula)",
+      "species": "Silver birch (Betula pendula)",
       "young": false,
       "seed": 3101,
       "variant_scale": 1,
@@ -1446,7 +1446,7 @@
       "leaf_verts": 12000,
       "leaf_cards": 3000,
       "file_bytes": 772372,
-      "texture_foglie_eztree_usata_in_anteprima": "aspen_color.png",
+      "eztree_leaf_texture_used_in_preview": "aspen_color.png",
       "extra": {
         "flare": 0.15,
         "lobes": 3,
@@ -1551,7 +1551,7 @@
       }
     },
     "birch/birch_2.glb": {
-      "specie": "Betulla (Betula pendula)",
+      "species": "Silver birch (Betula pendula)",
       "young": false,
       "seed": 3203,
       "variant_scale": 1.07,
@@ -1586,7 +1586,7 @@
       "leaf_verts": 12000,
       "leaf_cards": 3000,
       "file_bytes": 772372,
-      "texture_foglie_eztree_usata_in_anteprima": "aspen_color.png",
+      "eztree_leaf_texture_used_in_preview": "aspen_color.png",
       "extra": {
         "flare": 0.15,
         "lobes": 3,
@@ -1691,7 +1691,7 @@
       }
     },
     "birch/birch_3.glb": {
-      "specie": "Betulla (Betula pendula)",
+      "species": "Silver birch (Betula pendula)",
       "young": false,
       "seed": 3307,
       "variant_scale": 0.88,
@@ -1726,7 +1726,7 @@
       "leaf_verts": 12000,
       "leaf_cards": 3000,
       "file_bytes": 772376,
-      "texture_foglie_eztree_usata_in_anteprima": "aspen_color.png",
+      "eztree_leaf_texture_used_in_preview": "aspen_color.png",
       "extra": {
         "flare": 0.15,
         "lobes": 3,
@@ -1831,7 +1831,7 @@
       }
     },
     "birch/birch_young_1.glb": {
-      "specie": "Betulla (Betula pendula)",
+      "species": "Silver birch (Betula pendula)",
       "young": true,
       "seed": 3501,
       "variant_scale": 1,
@@ -1866,7 +1866,7 @@
       "leaf_verts": 4320,
       "leaf_cards": 1080,
       "file_bytes": 259200,
-      "texture_foglie_eztree_usata_in_anteprima": "aspen_color.png",
+      "eztree_leaf_texture_used_in_preview": "aspen_color.png",
       "extra": {
         "flare": 0.08,
         "lobes": 3,
@@ -1971,7 +1971,7 @@
       }
     },
     "birch/birch_young_2.glb": {
-      "specie": "Betulla (Betula pendula)",
+      "species": "Silver birch (Betula pendula)",
       "young": true,
       "seed": 3607,
       "variant_scale": 0.75,
@@ -2006,7 +2006,7 @@
       "leaf_verts": 4320,
       "leaf_cards": 1080,
       "file_bytes": 259204,
-      "texture_foglie_eztree_usata_in_anteprima": "aspen_color.png",
+      "eztree_leaf_texture_used_in_preview": "aspen_color.png",
       "extra": {
         "flare": 0.08,
         "lobes": 3,
@@ -2111,7 +2111,7 @@
       }
     },
     "spruce/spruce_1.glb": {
-      "specie": "Abete rosso (Picea abies)",
+      "species": "Norway spruce (Picea abies)",
       "young": false,
       "seed": 4101,
       "variant_scale": 1,
@@ -2146,7 +2146,7 @@
       "leaf_verts": 7040,
       "leaf_cards": 1760,
       "file_bytes": 320632,
-      "texture_foglie_eztree_usata_in_anteprima": "pine_color.png",
+      "eztree_leaf_texture_used_in_preview": "pine_color.png",
       "extra": {
         "flare": 0.3,
         "lobes": 5,
@@ -2257,7 +2257,7 @@
       }
     },
     "spruce/spruce_2.glb": {
-      "specie": "Abete rosso (Picea abies)",
+      "species": "Norway spruce (Picea abies)",
       "young": false,
       "seed": 4203,
       "variant_scale": 1.1,
@@ -2292,7 +2292,7 @@
       "leaf_verts": 6952,
       "leaf_cards": 1738,
       "file_bytes": 316768,
-      "texture_foglie_eztree_usata_in_anteprima": "pine_color.png",
+      "eztree_leaf_texture_used_in_preview": "pine_color.png",
       "extra": {
         "flare": 0.3,
         "lobes": 5,
@@ -2403,7 +2403,7 @@
       }
     },
     "spruce/spruce_3.glb": {
-      "specie": "Abete rosso (Picea abies)",
+      "species": "Norway spruce (Picea abies)",
       "young": false,
       "seed": 4307,
       "variant_scale": 0.88,
@@ -2438,7 +2438,7 @@
       "leaf_verts": 6776,
       "leaf_cards": 1694,
       "file_bytes": 309044,
-      "texture_foglie_eztree_usata_in_anteprima": "pine_color.png",
+      "eztree_leaf_texture_used_in_preview": "pine_color.png",
       "extra": {
         "flare": 0.3,
         "lobes": 5,

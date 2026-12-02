@@ -1,331 +1,350 @@
-# Woodland: prototipo del banco da lavoro
+# Woodland: workbench prototype
 
-Lavorazione libera del legno in prima persona, Godot 4.7 (GDScript, Forward+, Jolt).
+Free-form first-person woodworking, Godot 4.7 (GDScript, Forward+, Jolt).
 
-## Avvio
-Apri la cartella con Godot 4.7 e premi F5 (scena principale: `scenes/workbench.tscn`).
+## Getting started
+Open the folder with Godot 4.7 and press F5 (main scene: `scenes/workbench.tscn`).
 
-## Comandi
-| Comando | Azione |
+## Controls
+| Control | Action |
 |---|---|
-| Tasto sinistro | usa l'attrezzo |
-| Tasto destro + trascina | ruota il pezzo |
-| Alt + tasto sinistro + trascina | ruota il pezzo (comodo sul trackpad) |
-| Maiusc + tasto destro (o Alt + Maiusc + sinistro) | sposta il pezzo |
-| Trackpad: pizzico o due dita | avvicinati / allontanati (con Maiusc: sposta lo sguardo) |
-| Pannello "Vista" a sinistra | allinea il pezzo: Sopra, Sotto, Davanti, Dietro, Sinistra, Destra, 3/4 |
-| Tastierino 7 / 1 / 3 (Ctrl = opposta), 5 | le stesse viste, come in Blender |
-| Frecce | ruota il pezzo a scatti di 15° (con Ctrl: 90°) |
-| Maiusc + ← / → | gira il pezzo nel piano dello schermo (in piedi / sdraiato); con Ctrl: 90° |
-| Pulsanti ‹ 90° / 90° › | come sopra, dal pannello "Vista" |
-| P | visuale prospettica / ortogonale |
-| V | sega: taglio verticale / orizzontale sullo schermo |
-| Rotellina | avvicinati / allontanati |
-| Tasto centrale o WASD | sposta lo sguardo |
-| Q / E | gira il pezzo |
-| 1-8 o clic sulle icone | cambia attrezzo |
-| Z (tieni premuto) | riavvolgi: un passo, poi sempre più veloce (fino a 100 gesti). Non durante un gesto; i gesti che non tolgono legno non contano |
-| T | grana della carta vetrata: grossa (spiana creste e gradini) / fine (liscia) |
-| G | sagoma guida: spenta → visibile → visibile e protetta |
-| M | forma da intagliare: cucchiaio, uovo, coniglietto (pezzo grezzo nuovo) |
-| K / Ctrl+K | cronometro: avvia-pausa / azzera (anche con i pulsanti in alto) |
-| 8 | raschietto (rifinitura) |
-| Maiusc (tenuto) con coltello, sgorbia, due manici | passata sottile (0,6 / 1 / 0,8 mm) per gli ultimi millimetri |
-| C | cucchiaio campione: la sagoma già intagliata nel legno, appoggiata sul banco a sinistra |
-| F4 | qualità grafica: Bassa / Media / Alta |
-| F6 | stile grafico (confronto): Attuale / Realistico neutro / Semi-realistico caldo / Stilizzato |
-| Ctrl+Z | annulla |
-| R | rimetti a posto pezzo e vista |
-| N | nuovo pezzo grezzo |
-| Canc | pulisci il tavolo |
-| F3 / H | contatore prestazioni / aiuto |
+| Left button | use the tool |
+| Right button + drag | rotate the piece |
+| Alt + left button + drag | rotate the piece (handy on a trackpad) |
+| Shift + right button (or Alt + Shift + left) | move the piece |
+| Trackpad: pinch or two fingers | zoom in / out (with Shift: move the view) |
+| "View" panel on the left | aligns the piece: Top, Bottom, Front, Back, Left, Right, 3/4 |
+| Numpad 7 / 1 / 3 (Ctrl = opposite), 5 | the same views, as in Blender |
+| Arrows | rotate the piece in 15° steps (with Ctrl: 90°) |
+| Shift + ← / → | turn the piece in the screen plane (standing / lying); with Ctrl: 90° |
+| ‹ 90° / 90° › buttons | same as above, from the "View" panel |
+| P | perspective / orthographic view |
+| V | saw: vertical / horizontal cut on screen |
+| Mouse wheel | zoom in / out |
+| Middle button or WASD | move the view |
+| Q / E | turn the piece |
+| 1-8 or click on the icons | change tool |
+| Z (hold) | rewind: one step, then faster and faster (up to 100 gestures). Not during a gesture; gestures that remove no wood don't count |
+| T | sandpaper grit: coarse (flattens ridges and steps) / fine (smooths) |
+| G | guide shape: off → visible → visible and protected |
+| M | shape to carve: spoon, egg, bunny (new raw piece) |
+| K / Ctrl+K | stopwatch: start-pause / reset (also with the buttons at the top) |
+| 8 | scraper (finishing) |
+| Shift (held) with knife, gouge, drawknife | thin pass (0.6 / 1 / 0.8 mm) for the last millimetres |
+| C | sample spoon: the shape already carved in the wood, placed on the bench on the left |
+| F4 | graphics quality: Low / Medium / High |
+| F6 | graphic style (comparison): Current / Neutral realistic / Warm semi-realistic / Stylized |
+| Ctrl+Z | undo |
+| R | put the piece and the view back |
+| N | new raw piece |
+| Del | clear the table |
+| F3 / H | performance counter / help |
 
-Gesti: ascia = tieni premuto e rilascia; scalpello = clic; coltello e sgorbia = trascina;
-sega = clicca sulla linea celeste e muovi il mouse avanti e indietro lungo la linea; carta vetrata = strofina.
-La sega verticale scende dall'alto dello schermo; quella orizzontale (V) entra dal lato del pezzo più
-vicino al cursore. In tutti e due i casi la lama avanza lungo la linea e taglia tutto lo spessore man
-mano, quindi il solco che vedi è dritto fino in fondo.
-Il piano della sega si blocca al clic e non segue il mouse (muovere il mouse fa solo segare). Se si
-clicca mentre il pezzo sta ancora girando verso una vista, il taglio vale per la posa finale, quindi
-resta dritto. Lasciando il tasto il cursore torna sul solco; ricliccando entro 3 mm dal solco la lama
-riprende lo stesso taglio alla stessa profondità invece di aprirne uno nuovo accanto.
-Mentre si sega si può girare il pezzo per guardare il taglio: tasto destro + trascina, oppure Alt
-premuto (trackpad), frecce, Q/E o le viste. Il piano del taglio è attaccato al pezzo e gira con lui; da
-qualunque angolazione un clic dentro il solco riprende il taglio. La linea celeste è sottile e
-leggera, mentre si sega copre solo il tratto ancora da tagliare e sparisce quando il piano non è
-visto di taglio.
-Prova: `godot --path . -- --sega --shots=<cartella>`.
+Gestures: axe = hold and release; chisel = click; knife and gouge = drag;
+saw = click on the light-blue line and move the mouse back and forth along the line; sandpaper = rub.
+The vertical saw comes down from the top of the screen; the horizontal one (V) enters from the side of the piece
+closest to the cursor. In both cases the blade advances along the line and cuts through the whole thickness as it
+goes, so the kerf you see is straight all the way down.
+The saw plane locks at the click and does not follow the mouse (moving the mouse only saws). If you
+click while the piece is still turning towards a view, the cut applies to the final pose, so it
+stays straight. When you release the button the cursor returns to the kerf; clicking again within 3 mm of the kerf the blade
+resumes the same cut at the same depth instead of opening a new one beside it.
+While sawing you can turn the piece to look at the cut: right button + drag, or Alt
+held (trackpad), arrows, Q/E or the views. The cut plane is attached to the piece and turns with it; from
+any angle a click inside the kerf resumes the cut. The light-blue line is thin and
+light, while sawing it covers only the part still to be cut and disappears when the plane is not
+seen edge-on.
+Test: `godot --path . -- --saw --shots=<folder>`.
 
-Coltello e due manici in vista ortogonale lavorano "come li vedi":
-- vicino al contorno del pezzo (entro ~6 mm) la lama si appoggia sul profilo e lo rifila in linea
-  retta di 2,2 mm per passata, per tutto lo spessore: il contorno che vedi è quello che tagli, così
-  si seguono le linee a matita. Si può partire anche appena fuori dal legno;
-- in mezzo a una faccia la lama si appoggia piatta sulla faccia rivolta verso di te e la spiana
-  di 2,2 mm lungo il gesto.
-In prospettiva (vista 3/4 o rotazione libera) il coltello è libero come prima.
-Prova: `godot --path . -- --coltello --shots=<cartella>`.
+Knife and drawknife in orthographic view work "as you see them":
+- near the outline of the piece (within ~6 mm) the blade rests on the profile and trims it in a straight
+  line, 2.2 mm per pass, through the whole thickness: the outline you see is the one you cut, so
+  you can follow the pencil lines. You can even start just outside the wood;
+- in the middle of a face the blade rests flat on the face turned towards you and flattens it
+  by 2.2 mm along the gesture.
+In perspective (3/4 view or free rotation) the knife is free as before.
+Test: `godot --path . -- --knife --shots=<folder>`.
 
-Coltello e sgorbia mantengono la quota della passata: attraversano un solco vuoto senza
-ricaderci e riprendono sulla cresta. Il piano della passata è quello medio della superficie
-attorno al cursore (circa 6 mm), così un piccolo colpo sotto il cursore non lo storce.
-Sulla lama cresce un solo ricciolo, che si stacca al rilascio, quando il filo esce nel
-vuoto o quando diventa troppo lungo.
+Knife and gouge keep the height of the pass: they cross an empty groove without
+falling into it and resume on the ridge. The plane of the pass is the average plane of the surface
+around the cursor (about 6 mm), so a small bump under the cursor does not twist it.
+Only one curl grows on the blade, and it comes off on release, when the edge exits into
+the void or when it becomes too long.
 
-Anteprima del taglio (coltello e sgorbia): impronta della lama + freccia nella direzione
-del taglio. Celeste = pronto, giallo = sta togliendo legno, grigio = la lama passa nel vuoto.
-Il coltello taglia in linea retta: la direzione si blocca dopo 3 mm e la lama può solo
-avanzare; per cambiare direzione si rilascia e si riparte.
+Cut preview (knife and gouge): blade footprint + an arrow in the direction
+of the cut. Light blue = ready, yellow = removing wood, grey = the blade is passing through the void.
+The knife cuts in a straight line: the direction locks after 3 mm and the blade can only
+advance; to change direction you release and start again.
 
-Visuale ortogonale: le viste delle facce (Sopra, Davanti, ecc.) passano da sole in ortogonale,
-senza prospettiva, come negli editor 3D: una linea dritta sullo schermo è dritta anche sul pezzo.
-La vista 3/4, la rotazione libera con il tasto destro e R tornano in prospettiva; le frecce
-(scatti di 15°) non cambiano la visuale. Con la sega selezionata una striscia celeste, larga
-quanto il taglio, mostra dove scenderà la lama: in ortogonale è una riga verticale dritta.
+Orthographic view: the face views (Top, Front, etc.) switch to orthographic by themselves,
+without perspective, as in 3D editors: a straight line on the screen is straight on the piece too.
+The 3/4 view, free rotation with the right button and R go back to perspective; the arrows
+(15° steps) do not change the view. With the saw selected a light-blue strip, as wide
+as the cut, shows where the blade will come down: in orthographic it is a straight vertical line.
 
-La sagoma guida (`scripts/wood/guide_shapes.gd`, per ora un cucchiaio) si vede attraverso il
-legno; in modalità "protetta" gli attrezzi tolgono solo il legno fuori dalla sagoma.
-Con la sagoma accesa il legno è anche segnato "a matita", come farebbe un intagliatore:
-- linea a matita grigio-grafite: la sagoma vista dall'alto (sulle facce sopra e sotto), il
-  profilo di lato (sulle facce laterali) e, più avanti nel lavoro, il punto esatto dove la
-  superficie incontra la forma finale. Il legno di scarto fuori dal contorno resta pulito;
-- linee blu (curve di livello): quanto manca alla forma, una ogni 1,5 mm (più marcata ogni
-  3 mm). Scavando la coppa gli anelli si stringono e spariscono;
-- rosso pieno (l'unico rosso): si è scavato troppo, più di 1 mm dentro la forma;
-- accanto al cursore: "mancano 4,5 mm", "sulla forma" oppure "troppo: 1,3 mm".
+The guide shape (`scripts/wood/guide_shapes.gd`, for now a spoon) can be seen through the
+wood; in "protected" mode the tools only remove the wood outside the shape.
+With the shape on, the wood is also marked "in pencil", as a carver would:
+- graphite-grey pencil line: the shape seen from above (on the top and bottom faces), the
+  side profile (on the side faces) and, later in the work, the exact point where the
+  surface meets the final shape. The waste wood outside the outline stays clean;
+- blue lines (contour lines): how much is missing to reach the shape, one every 1.5 mm (bolder every
+  3 mm). While hollowing the bowl the rings tighten and disappear;
+- solid red (the only red): you have dug too much, more than 1 mm inside the shape;
+- next to the cursor: "4.5 mm to go", "on the shape" or "too much: 1.3 mm".
 
-Coltello: il filo sta di traverso al taglio, la lama quasi coricata e il manico verso di te
-(come nell'intaglio vero). Il piano del taglio ignora i punti oltre i bordi del pezzo, così
-la lama non "salta" sul legno dietro.
+Knife: the edge sits across the cut, the blade almost lying down and the handle towards you
+(as in real carving). The cut plane ignores the points beyond the edges of the piece, so
+the blade does not "jump" onto the wood behind.
 
-A fine gesto le lamine di legno più sottili di circa 2 mm si staccano e diventano trucioli,
-e un controllo in background fa cadere i pezzi rimasti isolati (prima succedeva solo con la sega).
+At the end of a gesture the wood slivers thinner than about 2 mm come off and become shavings,
+and a background check drops the pieces left isolated (before, this only happened with the saw).
 
-Carta vetrata: smussa e spiana come lo strumento "ammorbidisci" di un editor di terreni, ma
-segue la curva del pezzo e **non aggiunge mai legno**. Sotto la carta calcola una superficie
-liscia (piano più curvatura) appoggiata sulle valli, come un tampone che tocca prima le creste,
-e abbassa solo ciò che sporge: creste, gradini e faccette si spianano, la curva del manico e
-della coppa resta, gli spigoli vivi si arrotondano. Dove è già liscio quasi non consuma.
-La grana grossa spiana i segni grossi, la fine rifinisce le ondine.
-Prova: `godot --path . -- --carta --shots=<cartella>` (solchi da sgorbia profondi 2 mm:
-dislivello da 1,4 a 0,5 mm, zona liscia consumata di 0,05 mm, nessuna cella riempita).
+Sandpaper: it smooths and flattens like the "smooth" tool of a terrain editor, but
+it follows the curve of the piece and **never adds wood**. Under the paper it computes a
+smooth surface (plane plus curvature) resting on the valleys, like a pad that touches the ridges first,
+and lowers only what sticks out: ridges, steps and facets are flattened, the curve of the handle and
+of the bowl stays, sharp edges are rounded. Where it is already smooth it hardly wears anything.
+The coarse grit flattens the big marks, the fine one finishes the ripples.
+Test: `godot --path . -- --sandpaper --shots=<folder>` (2 mm deep gouge grooves:
+height difference from 1.4 to 0.5 mm, smooth area worn by 0.05 mm, no cell filled).
 
-## Forme
-`scripts/wood/guide_shapes.gd`: cucchiaio, uovo sdraiato (60 × 40 mm) e coniglietto seduto
-(alto 85 mm lungo il pezzo: si lavora con il pezzo in piedi). I segni a matita ci sono anche
-sulle testate (vista di testa), per le forme lavorate in piedi.
+## Shapes
+`scripts/wood/guide_shapes.gd`: spoon, lying egg (60 × 40 mm) and sitting bunny
+(85 mm tall along the piece: worked with the piece standing). The pencil marks are also there
+on the end faces (end view), for the shapes worked standing.
 
-## Raschietto (8)
-Attrezzo di rifinitura: strofinando abbassa la superficie sotto di sé di un velo uniforme
-(0,4 mm per passata, 0,15 mm con Maiusc, impronta di 12 mm) seguendo la curva, concava o
-convessa. Serve per gli ultimi decimi dopo il coltello; tocca solo la faccia sotto la lama,
-non il lato opposto di una parte sottile. Con la sagoma accesa l'impronta diventa rossa dove
-consumeresti la forma.
+## Scraper (8)
+Finishing tool: rubbing it lowers the surface under it by a uniform veil
+(0.4 mm per pass, 0.15 mm with Shift, 12 mm footprint) following the curve, concave or
+convex. It is for the last tenths after the knife; it touches only the face under the blade,
+not the opposite side of a thin part. With the shape on, the footprint turns red where
+you would wear away the shape.
 
-## Coltello in ortogonale: taglia fino al cursore
-Sul contorno il nuovo bordo passa dove clicchi: da 0,4 a 5 mm sotto il bordo (6 mm il due manici).
-Lontano dalla linea si prendono fette grosse, vicino sottili; la linea dell'anteprima è il
-contorno che resterà. Cliccando fuori dal legno resta la passata standard di 2,2 mm.
+## Knife in orthographic: cuts down to the cursor
+On the outline the new edge goes where you click: from 0.4 to 5 mm below the edge (6 mm for the drawknife).
+Far from the line you take thick slices, close to it thin ones; the preview line is the
+outline that will remain. Clicking outside the wood leaves the standard 2.2 mm pass.
 
-## Cronometro
-In alto al centro (K avvia/pausa, Ctrl+K azzera): per misurare quanto ci si mette a intagliare una
-forma e confrontarlo con la stima del giocatore automatico (obiettivo: uovo ~10 minuti,
-cucchiaio e coniglietto 10-15).
+## Stopwatch
+At the top centre (K start/pause, Ctrl+K reset): to measure how long it takes to carve a
+shape and compare it with the estimate of the automatic player (goal: egg ~10 minutes,
+spoon and bunny 10-15).
 
-## Anteprima: cosa lascerà la passata
-Con la sagoma accesa coltello, sgorbia e due manici prevedono quanto legno resterà sopra la forma
-dopo la passata, guardando tutta la fetta che la lama porta via (anche sopra la lama, ai lati e
-1 mm avanti) e la linea dritta su cui scorre davvero il coltello. Celeste = va bene, arancio =
-ultima passata, rosso = andresti oltre la forma di più di 1 mm; accanto al cursore compare
-"questa passata va oltre di X mm". La carta vetrata dice "qui consumi la forma".
+## Preview: what the pass will leave
+With the shape on, knife, gouge and drawknife predict how much wood will remain above the shape
+after the pass, looking at the whole slice the blade takes away (also above the blade, at the sides and
+1 mm ahead) and the straight line the knife really runs along. Light blue = fine, orange =
+last pass, red = you would go beyond the shape by more than 1 mm; next to the cursor appears
+"this pass goes beyond by X mm". Sandpaper says "here you wear away the shape".
 
-## Tolleranza
-Una sola tolleranza per anteprime, scritte e segni sul legno (`TOL_ON` / `TOL_OVER` in
-`wood_piece.gd`): sei "sulla forma" se resta al massimo 0,6 mm di legno sopra la forma o se
-hai scavato al massimo 1 mm dentro. Il rosso compare solo oltre 1 mm. È un gioco rilassato:
-i decimi di millimetro che a occhio non si vedono non contano. `surface_report()` riporta
-`entro_tolleranza_pct`, la parte di superficie "sulla forma" per il gioco.
+## Tolerance
+A single tolerance for previews, texts and marks on the wood (`TOL_ON` / `TOL_OVER` in
+`wood_piece.gd`): you are "on the shape" if at most 0.6 mm of wood remains above the shape or if
+you have dug at most 1 mm inside. Red appears only beyond 1 mm. It is a relaxed game:
+tenths of a millimetre that the eye can't see don't count. `surface_report()` returns
+`within_tolerance_pct`, the part of the surface "on the shape" for the game.
 
-## Misure e analisi
-`surface_report()` misura la superficie vera (punto di superficie interpolato su ogni spigolo
-della griglia, distanza dalla forma matematica). `godot --path . -- --analisi` mostra il limite
-della rappresentazione: un pezzo intagliato alla perfezione ha errore 0,004-0,009 mm, quindi la
-griglia SDF da 1,5 mm non è un limite. (Le vecchie misure "scarto" ed "entro 0,75 mm" si leggono
-sui nodi della griglia e premiano chi lascia legno: vanno guardate con cautela.)
-Prova del giocatore attento (si ferma sul rosso, passate sottili per gli ultimi mm):
-`godot --path . -- --spoon --orto --forma=uovo|coniglietto|cucchiaio --shots=<cartella>`
-(`--distratto` = il comportamento di prima, che non guarda l'anteprima).
+## Measurements and analysis
+`surface_report()` measures the real surface (surface point interpolated on each edge
+of the grid, distance from the mathematical shape). `godot --path . -- --analysis` shows the limit
+of the representation: a perfectly carved piece has an error of 0.004-0.009 mm, so the
+1.5 mm SDF grid is not a limit. (The old "deviation" and "within 0.75 mm" measures are read
+on the grid nodes and reward whoever leaves wood: take them with caution.)
+Test of the careful player (stops at red, thin passes for the last mm):
+`godot --path . -- --spoon --ortho --shape=egg|bunny|spoon --shots=<folder>`
+(`--careless` = the previous behaviour, which does not look at the preview).
 
-## Stili grafici a confronto (F6)
-F6 (nella casetta, anche al banco, e nel banco da solo) passa tra quattro "look" per scegliere a
-occhio, sul proprio computer, la direzione grafica:
-- **Attuale**: tutto procedurale, esattamente come prima (è lo stile di partenza);
-- **Realistico neutro**: le foto CC0 di `assets/textures/` (Poly Haven) a piena forza su
-  pavimento, tavolo, tronchi delle pareti, pietre del camino e corteccia del pezzo grezzo; luci
-  più bianche (~5000 K), niente viraggio;
-- **Semi-realistico caldo** (quello consigliato): le stesse foto ma addomesticate (rilievo più
-  morbido, tinta avvicinata a quella procedurale senza scurire, corteccia senza il verde del
-  muschio, tavolo con un po' del miele procedurale sotto la foto), lanterna e lume caldi
-  (~2700-2900 K), Sole dorato, viraggio caldo leggero, un filo di bagliore e di nebbia (la nebbia
-  solo in qualità Alta);
-- **Stilizzato**: niente foto, colori più piatti e morbidi, meno rilievo e meno nodi, un po' più
-  di luce ambiente (i neri restano).
+## Graphic styles compared (F6)
+F6 (in the cabin, also at the bench, and in the standalone bench) switches between four "looks" to choose
+by eye, on your own computer, the graphic direction:
+- **Current**: everything procedural, exactly as before (it is the starting style);
+- **Neutral realistic**: the CC0 photos in `assets/textures/` (Poly Haven) at full strength on
+  floor, table, wall logs, fireplace stones and bark of the raw piece; whiter
+  lights (~5000 K), no grading;
+- **Warm semi-realistic** (the recommended one): the same photos but tamed (softer relief,
+  tint brought closer to the procedural one without darkening, bark without the moss
+  green, table with a bit of the procedural honey under the photo), warm lantern and lamp
+  (~2700-2900 K), golden Sun, light warm grading, a touch of glow and fog (fog
+  only at High quality);
+- **Stylized**: no photos, flatter and softer colours, less relief and fewer knots, a little more
+  ambient light (the blacks stay).
 
-Restano procedurali in tutti gli stili i ciocchi del camino e la legna che brucia, il tappeto,
-la stoffa e gli oggetti (vasetti, libri, ferro): il confronto riguarda assi, pareti, pietre e il
-pezzo sul banco. In qualità Bassa le foto danno solo il colore (niente normal map né AO/rugosità:
-una lettura per pixel invece di tre); la prima volta che si passa a uno stile con le foto
-c'è un attimo di attesa mentre si caricano.
+In all styles the fireplace logs and the burning wood, the rug,
+the cloth and the objects (jars, books, ironwork) stay procedural: the comparison concerns boards, walls, stones and the
+piece on the bench. At Low quality the photos give only the colour (no normal map or AO/roughness:
+one read per pixel instead of three); the first time you switch to a style with photos
+there is a short wait while they load.
 
-Il legno intagliato dentro resta sempre procedurale: la foto della corteccia va solo sulla
-superficie esterna del pezzo grezzo, nei due stili realistici. Lo stile cambia solo colori,
-intensità e texture: occlusione ambientale, nebbia e bagliore restano accesi o spenti dalla
-qualità (F4). Con `--look=N` (0-3) si parte da uno stile diverso.
-Foto di confronto: `godot --path . res://scenes/cabin.tscn -- --looks --shots=<cartella>` salva per
-ogni stile la stanza (`look0_a_casetta.png` ...), il camino acceso, il pezzo grezzo al banco e lo
-stesso pezzo dopo qualche passata; `godot --path . res://scenes/workbench.tscn -- --looks --shots=<cartella>`
-fa solo le foto del banco. Alla fine controlla che lo stile 0 rimetta tutto com'era.
+The carved wood inside always stays procedural: the bark photo goes only on the
+outer surface of the raw piece, in the two realistic styles. The style changes only colours,
+intensity and textures: ambient occlusion, fog and glow stay on or off according to the
+quality (F4). With `--look=N` (0-3) you start from a different style.
+Comparison photos: `godot --path . res://scenes/cabin.tscn -- --looks --shots=<folder>` saves for
+each style the room (`look0_a_cabin.png` ...), the lit fireplace, the raw piece at the bench and the
+same piece after a few passes; `godot --path . res://scenes/workbench.tscn -- --looks --shots=<folder>`
+takes only the bench photos. At the end check that style 0 puts everything back as it was.
 
-## Come è fatto
-- `scripts/wood/wood_piece.gd`: il pezzo è una griglia SDF (celle da 1,5 mm). Gli attrezzi tolgono
-  materiale; si ricalcolano solo i blocchetti toccati, sui thread. Dopo un taglio di sega un controllo
-  in background trova le parti staccate, che diventano ritagli (`offcut.gd`).
-- `scripts/wood/surface_nets.gd`: trasforma la griglia in triangoli. È la parte da portare in C++
-  se il contatore lo chiederà.
-- `shaders/wood_grain.gdshader`: venatura volumetrica (anelli, alburno, corteccia, fibre) calcolata
-  dalla posizione 3D: ogni taglio mostra la venatura giusta, senza texture.
-- `scripts/tools/tool_controller.gd`: gesti e modelli degli attrezzi.
-- `scripts/fx/chip_system.gd`: trucioli con la fisica, poi "congelati" in MultiMesh quando si fermano.
-- `scripts/ui/hud.gd`: barra degli attrezzi e contatore dei millisecondi.
-- `scripts/level/look_presets.gd`: gli stili grafici (F6). Trova ambienti, luci (non quelle del
-  fuoco) e materiali di assi, tronchi, pietre e legno del pezzo, ricorda i valori di partenza e
-  imposta i parametri `detail_*` / `bark_*` / `stylize` degli shader; carica le foto una volta sola
-  e calcola il viraggio caldo come piccola LUT 3D.
+## How it is built
+- `scripts/wood/wood_piece.gd`: the piece is an SDF grid (1.5 mm cells). The tools remove
+  material; only the touched blocks are recomputed, on threads. After a saw cut a background
+  check finds the detached parts, which become offcuts (`offcut.gd`).
+- `scripts/wood/surface_nets.gd`: turns the grid into triangles. It is the part to port to C++
+  if the counter asks for it.
+- `shaders/wood_grain.gdshader`: volumetric grain (rings, sapwood, bark, fibres) computed
+  from the 3D position: every cut shows the right grain, without textures.
+- `scripts/tools/tool_controller.gd`: gestures and models of the tools.
+- `scripts/fx/chip_system.gd`: shavings with physics, then "frozen" into a MultiMesh when they stop.
+- `scripts/ui/hud.gd`: tool bar and millisecond counter.
+- `scripts/level/look_presets.gd`: the graphic styles (F6). It finds environments, lights (not the
+  fire ones) and materials of boards, logs, stones and the wood of the piece, remembers the starting values and
+  sets the `detail_*` / `bark_*` / `stylize` parameters of the shaders; it loads the photos only once
+  and computes the warm grading as a small 3D LUT.
 
-Sgorbia: segue la superficie com'era all'inizio della passata (non sprofonda nel solco che
-sta scavando) e scava sempre con lo stesso angolo; ogni passata toglie ~3 mm, entrando piano.
-Coltello a due manici (7): come il coltello ma con lama da 36 mm e 3 mm di presa, per sgrossare.
+Gouge: it follows the surface as it was at the start of the pass (it does not sink into the groove it
+is digging) and always digs at the same angle; each pass removes ~3 mm, entering gently.
+Drawknife (7): like the knife but with a 36 mm blade and a 3 mm bite, for roughing out.
 
-## Cucchiaio campione
-Con C compare sul banco il cucchiaio finito, ricavato direttamente dalla sagoma (legno del
-pezzo grezzo ∩ sagoma), con la stessa venatura. Serve per confrontare forma e proporzioni.
-`godot --path . -- --campione --shots=<cartella>` lo fotografa da più lati.
+## Sample spoon
+With C the finished spoon appears on the bench, obtained directly from the shape (wood of the
+raw piece ∩ shape), with the same grain. It is for comparing shape and proportions.
+`godot --path . -- --reference --shots=<folder>` photographs it from several sides.
 
-## Prova del cucchiaio
-`godot --path . -- --spoon --shots=<cartella>`: un giocatore automatico intaglia il cucchiaio
-della sagoma (solo visibile, non protetta) con tutti gli attrezzi, salva le foto e stampa quanto
-del cucchiaio è intatto, quanto legno in eccesso resta e una stima del tempo per un giocatore.
-Con `--orto` dopo la sega rifila contorno (vista Sopra) e profilo (vista Davanti) con il coltello in
-ortogonale, come un giocatore che segue le linee a matita; con `--solo-sega` si ferma dopo la sega.
+## Spoon test
+`godot --path . -- --spoon --shots=<folder>`: an automatic player carves the spoon
+of the shape (visible only, not protected) with all the tools, saves the photos and prints how much
+of the spoon is intact, how much excess wood remains and an estimate of the time for a player.
+With `--ortho` after the saw it trims the outline (Top view) and profile (Front view) with the knife in
+orthographic, like a player following the pencil lines; with `--saw-only` it stops after the saw.
 
-## Test automatico
-`godot --path . -- --autotest --shots=<cartella>` usa tutti gli attrezzi da solo, salva degli screenshot
-e stampa i tempi. Con `--perf` confronta il costo per frame in diverse configurazioni.
+## Automatic test
+`godot --path . -- --autotest --shots=<folder>` uses all the tools by itself, saves screenshots
+and prints the timings. With `--perf` it compares the cost per frame in different configurations.
 
-## Da fare più avanti
-- Camino (dopo il prototipo del legno): bruciare i pezzi intagliati che non piacciono.
-  Serve interazione con l'ambiente: raccogliere gli oggetti, portarli in giro e lasciarli
-  cadere (per esempio nel camino). I ritagli (`offcut.gd`) hanno già la loro griglia SDF.
+## Test watchdog
+Every test run (any test flag such as `--shots=`, `--forest`, `--spoon`, `--scenario=`, or a
+script started with `-s`) is watched by the `TestWatchdog` autoload (`scripts/util/test_watchdog.gd`):
+- after `--timeout=<seconds>` (default 900) the test is ended (exit code 2);
+- if the main loop freezes for `--stall=<seconds>` (default 120), the process is killed
+  (exit code 1).
 
-## Note sulla fisica
-Il pezzo e i trucioli sono di pochi millimetri: in `project.godot` le impostazioni di Jolt
-(`penetration_slop`, `speculative_contact_distance`) sono ridotte alla scala dei millimetri.
-Con i valori predefiniti (2 cm) i trucioli facevano crollare il frame rate.
+Both print a `WATCHDOG:` line and write `TIMEOUT.txt` / `STALLED.txt` into the `--shots=` folder.
+Long tests (the spoon test takes ~20 minutes on a laptop) need a longer `--timeout=`.
+In normal play the watchdog does nothing.
 
-## Casetta e camino
-Ora la scena principale è `scenes/cabin.tscn`: una casetta di tronchi la sera, con il banco
-e un camino. `scenes/workbench.tscn` si apre ancora da sola, come prima.
+## Language and translations
+The code and its texts are in English. Every text the player sees goes through `tr()` and
+is listed in `localization/strings.csv` (columns `keys,en,it`: the key is the English text
+used in the code, `en` is what is shown in English, `it` the Italian translation). Edit the CSV
+(UTF-8, comma separated: VS Code or LibreOffice; Excel in Italian saves with semicolons) and
+Godot reimports it. The game starts in English; `-- --lang=it` starts it in Italian
+(`scripts/util/locale.gd`). Another language = another column.
 
-**A piedi**: WASD cammina, Maiusc corre, il mouse guarda. Con il mirino sul banco, sul camino
-o sulla sedia, E entra. F accende il fuoco guardando il camino. Esc libera il mouse (un clic lo
-riprende), F3 prestazioni, F4 qualità, F6 stile grafico.
+## To do later
+- Fireplace (after the wood prototype): burn the carved pieces you don't like.
+  It needs interaction with the environment: picking up objects, carrying them around and dropping
+  them (for example into the fireplace). The offcuts (`offcut.gd`) already have their own SDF grid.
 
-**Banco**: tutto come prima. Esc torna nella stanza.
+## Notes on physics
+The piece and the shavings are a few millimetres across: in `project.godot` the Jolt settings
+(`penetration_slop`, `speculative_contact_distance`) are reduced to the millimetre scale.
+With the default values (2 cm) the shavings made the frame rate collapse.
 
-**Camino** (cursore libero):
-- clic sulla sacca: prendi un ciocco (Maiusc: legnetti). Trascina un ciocco per spostarlo; un
-  clic breve lo tiene in mano e il clic dopo lo posa piano;
-- rotella o Q/E lo girano, Maiusc+rotella lo inclina, R lo raddrizza;
-- tasto destro: lo lasci, o lo rimetti nella sacca se sei vicino; Spazio lo lancia piano;
-- Alt+clic (o rotella premuta): attizzatoio, anche sulle braci;
-- F accende (diavolina sotto il pezzo più basso e sottile), 1-4 tempo x1/x3/x10/x30,
-  H aiuti, tasto destro trascinato per guardarti intorno, Esc per tornare a camminare.
+## Cabin and fireplace
+The main scene is now `scenes/cabin.tscn`: a log cabin in the evening, with the bench
+and a fireplace. `scenes/workbench.tscn` still opens on its own, as before.
 
-**Seduto**: il mouse guarda (entro un certo angolo). F accende, 1-4 cambia il tempo, E o Esc
-ti alza.
+**On foot**: WASD walks, Shift runs, the mouse looks. With the crosshair on the bench, the fireplace
+or the chair, E enters. F lights the fire while looking at the fireplace. Esc frees the mouse (a click
+takes it back), F3 performance, F4 quality, F6 graphic style.
 
-### Cosa simula
-- **Ciocchi**: tondi, mezzi, quarti, nodosi e legnetti di faggio, quercia, betulla e abete,
-  con umidità diverse. Ognuno ha una forma SDF e toppe di superficie (tratti da 4 cm × 8 settori)
-  con temperatura, acqua, gas di pirolisi, spessore del carbone, cenere e fiamma.
-- **Bilancio di calore** (`combustion.gd`):
-  - irraggiamento fra i ciocchi con fattori di vista, fiamme che salgono e scaldano chi sta
-    sopra, braci sotto, pareti del focolare che si scaldano;
-  - accensione pilotata a ~330 °C, la legna umida resta a 100 °C finché non asciuga;
-  - il carbone isola e rallenta le fiamme, poi brucia come brace e diventa cenere.
-- **Comportamenti che ne nascono**: un ciocco da solo si spegne, due o tre vicini (meglio uno di
-  traverso sopra) si tengono accesi. I ciocchi si consumano, si spaccano e crollano, e il carbone
-  cade nel letto di braci, che riaccende la legna nuova. Scoppiettii, sfrigolii e scintille
-  vengono dagli eventi del modello.
-- **Fiamme**: fluido sulla scheda video (compute shader: galleggiamento, vortici, combustione con
-  l'ossigeno, i ciocchi come ostacoli), disegnato con raymarching e colore di corpo nero. Senza
-  RenderingDevice (Compatibility o headless) si usano particelle.
-- Il tempo: 1 s di gioco a x1 vale 6 s di fuoco vero; un fuoco ben fatto dura una decina di
-  minuti a x1.
+**Bench**: everything as before. Esc goes back to the room.
 
-### Prove
-- `godot --path . -- --casetta --shots=<cartella>`: giro della casetta, banco, camino, sedia,
-  costi per qualità.
-- `godot --path . -- --camino --shots=<cartella> [--tempo=10]`: catasta dalla sacca, accensione,
-  foto dalla postazione e dalla sedia, stato del fuoco stampato.
+**Fireplace** (free cursor):
+- click on the bag: take a log (Shift: kindling). Drag a log to move it; a
+  short click holds it in your hand and the next click sets it down gently;
+- wheel or Q/E turn it, Shift+wheel tilts it, R straightens it;
+- right button: you drop it, or put it back in the bag if you are close; Space throws it gently;
+- Alt+click (or pressed wheel): poker, also on the embers;
+- F lights (firelighter under the lowest and thinnest piece), 1-4 time x1/x3/x10/x30,
+  H help, right button dragged to look around, Esc to go back to walking.
+
+**Seated**: the mouse looks (within a certain angle). F lights, 1-4 changes the time, E or Esc
+stands you up.
+
+### What it simulates
+- **Logs**: round, half, quarter, knotty and kindling of beech, oak, birch and spruce,
+  with different moistures. Each has an SDF shape and surface patches (sections of 4 cm × 8 sectors)
+  with temperature, water, pyrolysis gas, char thickness, ash and flame.
+- **Heat balance** (`combustion.gd`):
+  - radiation between the logs with view factors, flames that rise and heat what is
+    above, embers below, hearth walls that heat up;
+  - piloted ignition at ~330 °C, damp wood stays at 100 °C until it dries;
+  - the char insulates and slows the flames, then burns as an ember and becomes ash.
+- **Behaviours that emerge**: a lone log goes out, two or three close together (better one
+  across the top) keep burning. The logs are consumed, split and collapse, and the char
+  falls into the ember bed, which relights the new wood. Crackles, sizzles and sparks
+  come from the model's events.
+- **Flames**: fluid on the graphics card (compute shader: buoyancy, vortices, combustion with
+  oxygen, the logs as obstacles), drawn with raymarching and black-body colour. Without
+  RenderingDevice (Compatibility or headless) particles are used.
+- Time: 1 s of game at x1 equals 6 s of real fire; a well-built fire lasts about ten
+  minutes at x1.
+
+### Tests
+- `godot --path . -- --cabin --shots=<folder>`: tour of the cabin, bench, fireplace, chair,
+  costs per quality.
+- `godot --path . -- --fireplace --shots=<folder> [--time-scale=10]`: stack from the bag, lighting,
+  photos from the station and from the chair, fire state printed.
 - `godot --headless --path . res://scenes/tests/fire_model_test.tscn --fixed-fps 60 -- --scenario=three_logs`:
-  il modello di combustione da solo. Scenari: `lone_log`, `three_logs`, `kindling_teepee`,
+  the combustion model on its own. Scenarios: `lone_log`, `three_logs`, `kindling_teepee`,
   `wet_log`, `embers_relight`, `collapse`, `perf`.
-- `godot --headless --path . res://scenes/tests/fire_integ_test.tscn --fixed-fps 60 -- --catasta=incrociata --tempo=10`:
-  il camino vero senza finestra, con lo stato di ogni ciocco.
-- Altre scene di prova in `scenes/tests/fire_*.tscn`: fluido, aspetto del legno, postazione.
-- Qualsiasi altro flag (`--views`, `--spoon`, ...) porta subito al banco, come prima.
+- `godot --headless --path . res://scenes/tests/fire_integ_test.tscn --fixed-fps 60 -- --stack=crossed --time-scale=10`:
+  the real fireplace without a window, with the state of every log.
+- Other test scenes in `scenes/tests/fire_*.tscn`: fluid, wood look, station.
+- Any other flag (`--views`, `--spoon`, ...) goes straight to the bench, as before.
 
-### File
-- `scripts/level/`: casetta, giocatore, HUD e costruzione delle pareti.
-- `scripts/fire/`: `fireplace.gd` e `fire_station.gd` (camino e interazione),
-  `hearth_builder.gd`, `log_bag.gd`, `log_factory.gd` e `firewood.gd` (i ciocchi),
-  `combustion.gd`, `ember_bed.gd`, `fire_sim.gd` (fluido), `fire_fx.gd` e `fire_audio.gd`
-  (luce, scintille, suoni registrati con quelli sintetizzati come riserva),
-  `bark_textures.gd` (corteccia fotografica e differenze del legno interno).
-- `shaders/fire/`: kernel `sim_*.glsl`, `fire_volume`, legno che brucia, braci, pietra, sacca.
-- `shaders/level/`: pareti, cielo, tappeto.
+### Files
+- `scripts/level/`: cabin, player, HUD and wall construction.
+- `scripts/fire/`: `fireplace.gd` and `fire_station.gd` (fireplace and interaction),
+  `hearth_builder.gd`, `log_bag.gd`, `log_factory.gd` and `firewood.gd` (the logs),
+  `combustion.gd`, `ember_bed.gd`, `fire_sim.gd` (fluid), `fire_fx.gd` and `fire_audio.gd`
+  (light, sparks, recorded sounds with synthesized ones as a fallback),
+  `bark_textures.gd` (photographic bark and differences of the inner wood).
+- `shaders/fire/`: `sim_*.glsl` kernels, `fire_volume`, burning wood, embers, stone, bag.
+- `shaders/level/`: walls, sky, rug.
 
-### Texture e suoni: da dove vengono
-Tutto CC0, l'elenco completo è in `CREDITS.md`.
-- Cortecce dei ciocchi: `assets/textures/logs/README.md` (faggio ambientCG Bark005, quercia
-  Poly Haven jolcham_oak_bark_01, betulla cgbookcase Birch Bark 01, abete ambientCG Bark014).
-  Si vedono solo negli stili realistici (F6), come la corteccia del pezzo sul banco.
-- Texture della casetta e del banco: `assets/textures/README.md`.
-- Suoni del camino: `assets/audio/fire/README.md` (15 registrazioni Freesound, con link, autore
-  e tagli di ogni file; gli originali sono in `assets/audio/fire/originali/`).
-- Suoni del banco e degli oggetti del camino (sacco, ciocchi, griglia, accendifuoco):
-  `assets/audio/wood/README.md`. Passi (legno in casa; fuori foglie, erba, terra, fango,
-  ghiaia, roccia, acqua secondo la texture del terreno): `assets/audio/footsteps/README.md`.
-  Tutte registrazioni Freesound CC0: nessun suono è più generato via codice, tranne le riserve
-  di `fire_audio.gd` che non suonano finché ci sono i file.
+### Textures and sounds: where they come from
+All CC0, the full list is in `CREDITS.md`.
+- Log barks: `assets/textures/logs/README.md` (beech ambientCG Bark005, oak
+  Poly Haven jolcham_oak_bark_01, birch cgbookcase Birch Bark 01, spruce ambientCG Bark014).
+  They are only seen in the realistic styles (F6), like the bark of the piece on the bench.
+- Cabin and bench textures: `assets/textures/README.md`.
+- Fireplace sounds: `assets/audio/fire/README.md` (15 Freesound recordings, with link, author
+  and cuts of each file; the originals are in `assets/audio/fire/originals/`).
+- Bench sounds and fireplace object sounds (bag, logs, grate, firelighter):
+  `assets/audio/wood/README.md`. Footsteps (wood indoors; outside leaves, grass, dirt, mud,
+  gravel, rock, water according to the terrain texture): `assets/audio/footsteps/README.md`.
+  All CC0 Freesound recordings: no sound is generated by code any more, except the fallbacks
+  of `fire_audio.gd`, which don't play as long as the files are there.
 
-### Da fare (camino)
-Rimandato su richiesta, da riprendere:
-- **Verifica finale** del movimento nuovo delle fiamme (rumore che evolve, aria della stanza):
-  a tutte le qualità e a x1/x10/x30, nella casetta. Prova: `scripts/tests/fire_motion_test.gd`
-  (`--mirror`, `--real`). Se le lingue sembrano più sottili: `vorticity` da 16 a ~20 in `fire_sim.gd`.
-- **Suoni**: ascoltati e approvati per ora, controllo completo alla fine. Ricontrollare le licenze
-  sulle pagine Freesound. L'attizzatoio ancora non suona quando si attizza (va collegato in
-  `fire_station.gd`); il suono di accensione ora c'è (`camino_soffio_*.wav`), il suo volume in `fire_audio.gd` era tarato sul sintetico: da ascoltare.
-  Peso: ~26 MB di WAV + 31 MB di originali (si possono convertire in OGG).
-- **Brace nei ciocchi**: manca una fase affidabile in cui il ciocco resta intero e cova; oggi il
-  carbone cade nel letto di braci.
-- **Cedimento**: la prova `collapse` riesce 2 volte su 4.
-- **Catasta**: il fuoco dipende molto dalla disposizione (quella incrociata va sempre).
-- **Lanci**: un legnetto lanciato contro il ferro della griglia a volte entra di qualche mm.
-- **Sacca**: mostra sempre gli stessi 5 ciocchi e non cambia quando ne prendi uno; decidere se
-  deve mostrare i ciocchi veri e avere una quantità limitata.
-- **Scarti del banco nel camino**: prendere i ritagli e i pezzi intagliati e bruciarli
-  (servono raccogliere, portare e lasciare cadere; i ritagli hanno già la loro griglia SDF).
-- **Prestazioni**: in qualità Alta la scheda video arriva a ~21 ms; le mesh dei ciocchi che si
-  consumano sono ancora costruite sul thread principale.
+### To do (fireplace)
+Postponed on request, to be resumed:
+- **Final check** of the new flame motion (evolving noise, room air):
+  at all qualities and at x1/x10/x30, in the cabin. Test: `scripts/tests/fire_motion_test.gd`
+  (`--mirror`, `--real`). If the tongues look thinner: `vorticity` from 16 to ~20 in `fire_sim.gd`.
+- **Sounds**: listened to and approved for now, full check at the end. Re-check the licenses
+  on the Freesound pages. The poker still doesn't sound when you poke (it has to be wired up in
+  `fire_station.gd`); the ignition sound now exists (`fire_puff_*.wav`), its volume in `fire_audio.gd` was tuned for the synthesized one: to be listened to.
+  Weight: ~26 MB of WAV + 31 MB of originals (they can be converted to OGG).
+- **Embers in the logs**: there is no reliable phase in which the log stays whole and smoulders; today the
+  char falls into the ember bed.
+- **Collapse**: the `collapse` test succeeds 2 times out of 4.
+- **Stack**: the fire depends a lot on the arrangement (the crossed one always works).
+- **Throws**: a kindling stick thrown against the iron of the grate sometimes goes in by a few mm.
+- **Bag**: it always shows the same 5 logs and doesn't change when you take one; decide whether
+  it should show the real logs and have a limited quantity.
+- **Bench leftovers in the fireplace**: take the offcuts and carved pieces and burn them
+  (needs picking up, carrying and dropping; the offcuts already have their own SDF grid).
+- **Performance**: at High quality the graphics card reaches ~21 ms; the meshes of the logs that are
+  consumed are still built on the main thread.

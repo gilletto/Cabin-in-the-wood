@@ -1,6 +1,6 @@
-"""Costruisce i suoni del camino dalle registrazioni CC0 scaricate.
-uso: python -I build.py <cartella originali> <cartella di uscita>
-Servono numpy e ffmpeg (percorso in analyze.py, variabile FF)."""
+"""Builds the fireplace sounds from the downloaded CC0 recordings.
+usage: python -I build.py <originals folder> <output folder>
+Needs numpy and ffmpeg (path in analyze.py, variable FF)."""
 import sys, os, json
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -15,7 +15,7 @@ _cache = {}
 
 
 def src(fid):
-    """Originale: assets/audio/fire/originali/freesound_<id>_*.ogg (o fs_<id>/fs_<id>.ogg)."""
+    """Original: assets/audio/fire/originals/freesound_<id>_*.ogg (or fs_<id>/fs_<id>.ogg)."""
     if fid not in _cache:
         import glob
         hit = glob.glob(os.path.join(SRC, f"freesound_{fid}_*.ogg"))
@@ -30,7 +30,7 @@ def sec(fid, a, b):
 
 
 def raw_peak(x, pos, after=0.08):
-    """Picco a banda piena attorno al colpo: >0,94 = probabilmente saturato."""
+    """Full-band peak around the hit: >0.94 = probably clipped."""
     return float(np.max(np.abs(x[max(0, pos - int(0.005 * SR)): pos + int(after * SR)])))
 
 
@@ -49,39 +49,39 @@ def save(name, x, fid, what, edits, rng=None):
     export(x, path)
     manifest.append({"file": name, "src": fid, "range_s": rng, "use": what, "edits": edits,
                      "dur": round(len(x) / SR, 3)})
-    print(f"{name:34s} {len(x)/SR:6.2f}s  picco {db(float(np.max(np.abs(x)))):6.1f}  rms {db(float(np.sqrt(np.mean(x**2)))):6.1f}")
+    print(f"{name:34s} {len(x)/SR:6.2f}s  peak {db(float(np.max(np.abs(x)))):6.1f}  rms {db(float(np.sqrt(np.mean(x**2)))):6.1f}")
 
 
-# ------------------------------------------------------------------ letti in loop
+# ------------------------------------------------------------------ looping beds
 def bed(name, fid, a, b, hp, a_db, what):
     x = sec(fid, a, b + 2.0)
     x = fft_filter(x, hp=hp)
     x = x - np.mean(x)
     x = make_loop(x, 2.0)
     x, red = normalize_loud(x, a_db, -1.0)
-    print(f"   {name}: limitatore -{red} dB RMS")
+    print(f"   {name}: limiter -{red} dB RMS")
     save(name, x, fid, what,
-         f"mono, passa-alto {hp:g} Hz, tratto {a:g}-{b + 2:g} s, anello con dissolvenza incrociata di 2 s, "
-         f"volume percepito {a_db:g} dB(A) FS, limitatore a -1 dBFS", [a, b + 2.0])
+         f"mono, high-pass {hp:g} Hz, section {a:g}-{b + 2:g} s, loop with 2 s crossfade, "
+         f"perceived volume {a_db:g} dB(A) FS, limiter at -1 dBFS", [a, b + 2.0])
 
 
-bed("fire_loop_calm_01.wav", "484338", 8.0, 98.0, 35, -32, "letto in loop: fiamma piccola che crepita (fuoco calmo/che cala)")
-bed("fire_loop_calm_02.wav", "800660", 20.0, 110.0, 40, -32, "letto in loop: crepitio dentro il camino (fuoco calmo)")
-bed("fire_loop_lively_01.wav", "496130", 30.0, 120.0, 30, -31, "letto in loop: fuoco vivo con il rombo del tiraggio")
+bed("fire_loop_calm_01.wav", "484338", 8.0, 98.0, 35, -32, "looping bed: small crackling flame (calm/dying fire)")
+bed("fire_loop_calm_02.wav", "800660", 20.0, 110.0, 40, -32, "looping bed: crackling inside the fireplace (calm fire)")
+bed("fire_loop_lively_01.wav", "496130", 30.0, 120.0, 30, -31, "looping bed: lively fire with the draught rumble")
 
-# ------------------------------------------------------------------ sfrigolio
+# ------------------------------------------------------------------ sizzle
 x = sec("213802", 0.0, 12.5)
 x = fft_filter(x, hp=900)
 x = make_loop(x - np.mean(x), 1.5)
 x, red = normalize_loud(x, -30, -1.0)
-save("fire_sizzle_loop_01.wav", x, "213802", "loop del vapore (legna umida che sfrigola)",
-     "mono, passa-alto 900 Hz (tolto il rombo), anello con dissolvenza di 1,5 s, volume percepito -30 dB(A) FS", [0.0, 12.5])
+save("fire_sizzle_loop_01.wav", x, "213802", "steam loop (damp wood sizzling)",
+     "mono, high-pass 900 Hz (rumble removed), loop with 1.5 s crossfade, perceived volume -30 dB(A) FS", [0.0, 12.5])
 
 x = fades(fft_filter(sec("870180", 0.15, 4.9), hp=250), 0.01, 0.6)
-save("fire_sizzle_01.wav", normalize_peak(x, -3), "870180", "sfrigolio forte (vapore)",
-     "mono, tratto 0,15-4,9 s, passa-alto 250 Hz, dissolvenza finale 0,6 s, picco -3 dBFS", [0.15, 4.9])
-# due sbuffi d'aria/vapore dal legno umido: le finestre di 2,2 s dove il
-# fruscio acuto è più forte e continuo (20° percentile, così i clic non contano)
+save("fire_sizzle_01.wav", normalize_peak(x, -3), "870180", "strong sizzle (steam)",
+     "mono, section 0.15-4.9 s, high-pass 250 Hz, 0.6 s final fade, peak -3 dBFS", [0.15, 4.9])
+# two puffs of air/steam from the damp wood: the 2.2 s windows where the
+# high hiss is strongest and most continuous (20th percentile, so clicks don't count)
 h = fft_filter(src("660297"), hp=1200, lp=12000)
 w = int(0.05 * SR)
 e = np.array([np.sqrt(np.mean(h[i * w:(i + 1) * w] ** 2)) for i in range(len(h) // w)])
@@ -97,15 +97,15 @@ for k, i in enumerate(sorted(picked)):
     a = i * 0.05
     b = a + 2.2
     x = fades(fft_filter(sec("660297", a, b), hp=1000), 0.15, 0.5)
-    save(f"camino_sfrigolio_{k + 2:02d}.wav", normalize_peak(x, -3), "660297",
-         "sfrigolio breve (aria e vapore che escono dal legno umido)",
-         f"mono, tratto {a:.2f}-{b:.2f} s, passa-alto 1 kHz, dissolvenze 150/500 ms, picco -3 dBFS", [round(a, 2), round(b, 2)])
+    save(f"fire_sizzle_{k + 2:02d}.wav", normalize_peak(x, -3), "660297",
+         "short sizzle (air and steam escaping from the damp wood)",
+         f"mono, section {a:.2f}-{b:.2f} s, high-pass 1 kHz, fades 150/500 ms, peak -3 dBFS", [round(a, 2), round(b, 2)])
 
-# ------------------------------------------------------------------ scoppi e crepitii
-# Colpi netti e non saturati nell'originale, da registrazioni con poco fondo.
-# Per ogni sorgente i più netti diventano "scoppi" (finestra lunga: resta la
-# coda di scintille), i successivi "crepitii" (finestra corta). Dopo il colpo
-# un decadimento esponenziale abbassa il fondo del letto registrato.
+# ------------------------------------------------------------------ pops and crackles
+# Sharp hits that are not clipped in the original, from recordings with little background.
+# For each source the sharpest become "pops" (long window: the tail of
+# sparks stays), the following ones "crackles" (short window). After the hit
+# an exponential decay lowers the background of the recorded bed.
 pops, crackles = [], []
 for fid, hp, npop, ncr in [("592380", 120, 2, 3), ("418274", 150, 2, 2), ("499032", 150, 2, 3),
                            ("138018", 150, 1, 2), ("220786", 150, 2, 1), ("563766", 150, 0, 1)]:
@@ -121,7 +121,7 @@ for fid, hp, npop, ncr in [("592380", 120, 2, 3), ("418274", 150, 2, 2), ("49903
         seg = xf[a:a + int(L * SR)].copy()
         if len(seg) < int(L * SR):
             continue
-        # niente secondi colpi grossi dentro la coda
+        # no second big hits inside the tail
         tail = seg[int(0.06 * SR):]
         if len(tail) and np.max(np.abs(tail)) > 0.6 * np.max(np.abs(seg)):
             continue
@@ -137,7 +137,7 @@ for fid, hp, npop, ncr in [("592380", 120, 2, 3), ("418274", 150, 2, 2), ("49903
 
 
 def take_spread(lst, k):
-    """k elementi alternando le sorgenti (più varietà)."""
+    """k elements alternating the sources (more variety)."""
     by = {}
     for it in lst:
         by.setdefault(it[1], []).append(it)
@@ -150,16 +150,16 @@ def take_spread(lst, k):
 
 
 for i, (prom, fid, t, seg, hp) in enumerate(take_spread(pops, 9)):
-    save(f"camino_scoppio_{i + 1:02d}.wav", normalize_peak(seg, -3), fid, "scoppio (evento 'pop' della combustione, crolli)",
-         f"mono, colpo a {t:.3f} s, finestra 450 ms, passa-alto {hp} Hz, decadimento dopo 30 ms (tau 110 ms), picco -3 dBFS",
+    save(f"fire_pop_{i + 1:02d}.wav", normalize_peak(seg, -3), fid, "pop (combustion 'pop' event, collapses)",
+         f"mono, hit at {t:.3f} s, 450 ms window, high-pass {hp} Hz, decay after 30 ms (tau 110 ms), peak -3 dBFS",
          [round(t - 0.006, 3), round(t - 0.006 + len(seg) / SR, 3)])
 for i, (prom, fid, t, seg, hp) in enumerate(take_spread(crackles, 12)):
-    save(f"camino_crepitio_{i + 1:02d}.wav", normalize_peak(seg, -3), fid, "crepitio breve (scoppiettio di fondo)",
-         f"mono, colpo a {t:.3f} s, finestra 180 ms, passa-alto {hp} Hz, decadimento dopo 12 ms (tau 35 ms), picco -3 dBFS",
+    save(f"fire_crackle_{i + 1:02d}.wav", normalize_peak(seg, -3), fid, "short crackle (background popping)",
+         f"mono, hit at {t:.3f} s, 180 ms window, high-pass {hp} Hz, decay after 12 ms (tau 35 ms), peak -3 dBFS",
          [round(t - 0.006, 3), round(t - 0.006 + len(seg) / SR, 3)])
 
-# ------------------------------------------------------------------ braci
-# ticchettii: i crepitii più piccoli e secchi del fuoco quasi spento, solo acuti
+# ------------------------------------------------------------------ embers
+# ticks: the smallest, driest crackles of the almost dead fire, highs only
 x = src("484338")
 xf = fft_filter(x, hp=2500)
 hits = [hh for hh in find_hits(x, hf=3000, prom_db=22, min_gap_ms=500) if db(hh[1]) < -6.0]
@@ -171,13 +171,13 @@ for pos, amp, prom, bg in hits:
     if len(tail) and np.max(np.abs(tail)) > 0.5 * np.max(np.abs(seg)):
         continue
     k += 1
-    save(f"fire_embers_{k:02d}.wav", normalize_peak(seg, -3), "484338", "ticchettio delle braci che si raffreddano",
-         f"mono, colpo a {pos / SR:.3f} s, passa-alto 2,5 kHz, dissolvenze 2/20 ms, picco -3 dBFS",
+    save(f"fire_embers_{k:02d}.wav", normalize_peak(seg, -3), "484338", "ticking of the cooling embers",
+         f"mono, hit at {pos / SR:.3f} s, high-pass 2.5 kHz, fades 2/20 ms, peak -3 dBFS",
          [round(pos / SR - 0.003, 3), round(pos / SR - 0.003 + len(seg) / SR, 3)])
     if k >= 6:
         break
 
-# ------------------------------------------------------------------ crolli
+# ------------------------------------------------------------------ collapses
 x = src("681416")
 hits = find_hits(x, hf=300, prom_db=20, min_gap_ms=900)
 hits.sort(key=lambda t: -t[1])
@@ -185,8 +185,8 @@ k = 0
 for pos, amp, prom, bg in hits[:2]:
     seg = cut_hit(fft_filter(x, hp=45), pos, pre_ms=8, max_ms=1400, min_ms=1000, tail_db=-45, fade_out_ms=250)
     k += 1
-    save(f"fire_collapse_{k:02d}.wav", normalize_peak(seg, -2), "681416", "tonfo di un ciocco che crolla (evento 'collapse')",
-         f"mono, colpo a {pos / SR:.3f} s, passa-alto 45 Hz, dissolvenza finale 250 ms, picco -2 dBFS",
+    save(f"fire_collapse_{k:02d}.wav", normalize_peak(seg, -2), "681416", "thud of a log collapsing ('collapse' event)",
+         f"mono, hit at {pos / SR:.3f} s, high-pass 45 Hz, 250 ms final fade, peak -2 dBFS",
          [round(pos / SR - 0.008, 3), round(pos / SR - 0.008 + len(seg) / SR, 3)])
 x = src("734628")
 hits = [hh for hh in find_hits(x, hf=300, prom_db=20, min_gap_ms=900) if db(hh[1]) < -0.5]
@@ -194,16 +194,16 @@ hits.sort(key=lambda t: -t[1])
 for pos, amp, prom, bg in hits[:2]:
     seg = cut_hit(fft_filter(x, hp=45), pos, pre_ms=8, max_ms=1400, min_ms=1000, tail_db=-45, fade_out_ms=250)
     k += 1
-    save(f"fire_collapse_{k:02d}.wav", normalize_peak(seg, -2), "734628", "tonfo di legna che si assesta (evento 'collapse')",
-         f"mono, colpo a {pos / SR:.3f} s, passa-alto 45 Hz, dissolvenza finale 250 ms, picco -2 dBFS",
+    save(f"fire_collapse_{k:02d}.wav", normalize_peak(seg, -2), "734628", "thud of wood settling ('collapse' event)",
+         f"mono, hit at {pos / SR:.3f} s, high-pass 45 Hz, 250 ms final fade, peak -2 dBFS",
          [round(pos / SR - 0.008, 3), round(pos / SR - 0.008 + len(seg) / SR, 3)])
 
-# ------------------------------------------------------------------ attizzatoio
+# ------------------------------------------------------------------ poker
 for k, (a, b) in enumerate([(10.15, 11.45), (21.1, 22.3), (32.85, 34.2)]):
     x = fades(fft_filter(sec("423288", a, b), hp=80), 0.01, 0.15)
-    save(f"camino_attizzatoio_{k + 1:02d}.wav", normalize_peak(x, -3), "423288",
-         "attizzatoio che smuove i ciocchi carbonizzati (evento 'stir')",
-         f"mono, tratto {a:g}-{b:g} s, passa-alto 80 Hz, dissolvenze 10/150 ms, picco -3 dBFS", [a, b])
+    save(f"fire_poker_{k + 1:02d}.wav", normalize_peak(x, -3), "423288",
+         "poker stirring the charred logs ('stir' event)",
+         f"mono, section {a:g}-{b:g} s, high-pass 80 Hz, fades 10/150 ms, peak -3 dBFS", [a, b])
 
 with open(os.path.join(OUT, "_manifest.json"), "w", encoding="utf8") as f:
     json.dump(manifest, f, indent=1, ensure_ascii=False)

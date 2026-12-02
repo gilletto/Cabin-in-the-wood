@@ -1,13 +1,13 @@
 extends RefCounted
-## Carica le registrazioni di una cartella raggruppandole per prefisso:
-## "bench_axe_03.wav" va nel gruppo "bench_axe" (il numero finale è la
-## variante). Funziona anche nel gioco esportato (ResourceLoader.list_directory
-## vede i file importati). I gruppi sono in ordine alfabetico di file.
+## Loads the recordings of a folder grouping them by prefix:
+## "bench_axe_03.wav" goes into the group "bench_axe" (the final number is the
+## variant). It also works in the exported game (ResourceLoader.list_directory
+## sees the imported files). The groups are in alphabetical order of file.
 
 const AUDIO_EXT := ["wav", "ogg", "mp3"]
 
 
-## Aggiunge a `into` (gruppo → Array di AudioStream) i suoni di `dir`.
+## Adds to `into` (group → Array of AudioStream) the sounds of `dir`.
 static func load_dir(dir: String, into: Dictionary = {}) -> Dictionary:
 	if not DirAccess.dir_exists_absolute(dir):
 		return into
@@ -28,7 +28,7 @@ static func load_dir(dir: String, into: Dictionary = {}) -> Dictionary:
 	return into
 
 
-## "step_leaves_07.wav" → "step_leaves"; "" se il nome non finisce con _<numero>.
+## "step_leaves_07.wav" → "step_leaves"; "" if the name does not end with _<number>.
 static func group_of(file_name: String) -> String:
 	var base := file_name.get_basename()
 	var cut := base.rfind("_")
@@ -37,7 +37,7 @@ static func group_of(file_name: String) -> String:
 	return base.substr(0, cut)
 
 
-## Sceglie una variante a caso evitando di ripetere l'ultima (last: gruppo → indice).
+## Picks a random variant avoiding repeating the last one (last: group → index).
 static func pick(list: Array, group: String, last: Dictionary) -> AudioStream:
 	if list.is_empty():
 		return null

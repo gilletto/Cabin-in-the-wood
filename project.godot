@@ -11,9 +11,14 @@ config_version=5
 [application]
 
 config/name="Woodland"
-config/description="Prototipo: banco da lavoro e lavorazione libera del legno"
+config/description="Prototype: cozy woodworking at the bench, a cabin with a fireplace and an autumn forest"
 run/main_scene="res://scenes/cabin.tscn"
 config/features=PackedStringArray("4.7", "Forward Plus")
+
+[autoload]
+
+Locale="*res://scripts/util/locale.gd"
+TestWatchdog="*res://scripts/util/test_watchdog.gd"
 
 [display]
 
@@ -23,6 +28,11 @@ window/size/viewport_height=900
 [editor_plugins]
 
 enabled=PackedStringArray("res://addons/terrain_3d/plugin.cfg")
+
+[internationalization]
+
+locale/translations=PackedStringArray("res://localization/strings.en.translation", "res://localization/strings.it.translation")
+locale/fallback="en"
 
 [physics]
 

@@ -1,18 +1,18 @@
 extends SceneTree
-## Pianta il bordo del bosco come pezzi veri dentro scenes/forest.tscn, sotto
-## AMano/Border/{Nord, Sud, Est, Ovest}: una fascia di ~22 m di alberi fitti
-## (abeti soprattutto, abetini e giovani in mezzo) che si possono poi spostare,
-## togliere o aggiungere a mano nell'editor. Sentiero e torrente restano aperti
-## fino al confine; sul sentiero, prima del confine, un tronco caduto di traverso.
-## Non tocca nient'altro della scena. Se il bordo c'è già non fa niente, a meno di
-## --rifai (che lo ricrea da capo: le modifiche a mano del bordo si perdono).
-## Uso: godot --path . --script tools/forest/generate_border.gd [-- --rifai]
+## Plants the forest border as real pieces inside scenes/forest.tscn, under
+## HandPlaced/Border/{North, South, East, West}: a band of ~22 m of dense trees
+## (mostly spruces, with saplings and young trees in between) that can then be moved,
+## removed or added by hand in the editor. Path and stream stay open
+## up to the boundary; on the path, before the boundary, a fallen trunk lies across it.
+## Touches nothing else in the scene. If the border is already there it does nothing, unless
+## --rebuild is given (which recreates it from scratch: hand changes to the border are lost).
+## Usage: godot --path . --script tools/forest/generate_border.gd [-- --rebuild]
 
 const Layout := preload("res://scripts/outdoor/forest_layout.gd")
 const SCENE := "res://scenes/forest.tscn"
 const PIECES := "res://scenes/forest/pieces/"
 const FIELDS := "res://scenes/forest/fields.res"
-const BAND := 24.0 ## larghezza della fascia (m dal bordo del terreno)
+const BAND := 24.0 ## width of the band (m from the terrain edge)
 const SEED := 77
 
 var rng := RandomNumberGenerator.new()
@@ -25,7 +25,7 @@ func _init() -> void:
 	fields = load(FIELDS) as Image
 	var src := ResourceLoader.load(SCENE, "", ResourceLoader.CACHE_MODE_IGNORE) as PackedScene
 	if src == null or fields == null:
-		push_error("manca la scena del bosco o campi.res")
+		push_error("the forest scene or fields.res is missing")
 		quit(1)
 		return
 	var root := src.instantiate(PackedScene.GEN_EDIT_STATE_INSTANCE) as Node3D
@@ -38,7 +38,7 @@ func _init() -> void:
 	var old := hand.get_node_or_null("Border")
 	if old != null:
 		if not ("--rebuild" in OS.get_cmdline_user_args()):
-			print("BORDO: c'è già (AMano/Bordo). Per ricrearlo: -- --rifai")
+			print("BORDER: already there (HandPlaced/Border). To recreate it: -- --rebuild")
 			root.free()
 			quit()
 			return
@@ -54,7 +54,7 @@ func _init() -> void:
 	var err := ps.pack(root)
 	if err == OK:
 		err = ResourceSaver.save(ps, SCENE)
-	print("BORDO: %d pezzi piantati (%s)" % [n, error_string(err)])
+	print("BORDER: %d pieces planted (%s)" % [n, error_string(err)])
 	root.free()
 	quit(0 if err == OK else 1)
 
@@ -97,8 +97,8 @@ func _add(sides: Dictionary, owner: Node, piece: String, x: float, z: float, yaw
 	return 1
 
 
-## Fascia fitta: dardi con distanza minima che cresce verso l'interno (al confine
-## il bosco è un muro, verso dentro si apre e si fonde con quello sparso da solo).
+## Dense band: dart throwing with a minimum distance that grows inward (at the boundary
+## the forest is a wall, further in it opens up and blends with the automatically scattered one).
 func _plant(sides: Dictionary, owner: Node) -> int:
 	var pts: Array[Vector3] = []
 	var grid := {}
@@ -108,17 +108,17 @@ func _plant(sides: Dictionary, owner: Node) -> int:
 		var z := rng.randf_range(-Layout.HALF + 0.8, Layout.HALF - 0.8)
 		var e := edge_d(x, z)
 		if e > BAND:
-			# solo la fascia: salta subito il resto (molto più veloce)
+			# only the band: skip the rest right away (much faster)
 			continue
 		if _field(x, z, 0) < 2.6 or _field(x, z, 1) < 2.3:
-			continue # sentiero e torrente restano aperti
+			continue # path and stream stay open
 		var t := smoothstep(3.0, BAND, e)
-		# verso l'interno sempre più rado (gli ultimi metri si fondono col bosco)
+		# increasingly sparse inward (the last metres blend with the forest)
 		if rng.randf() < smoothstep(0.55, 1.0, t) * 0.75:
 			continue
-		var abete_w := 0.45 + 0.25 * float(z < 0.0) # a nord più abeti
+		var spruce_w := 0.45 + 0.25 * float(z < 0.0) # more spruces to the north
 		var r := rng.randf()
-		var sp := "spruce" if r < abete_w else ("beech" if r < abete_w + 0.25 else ("oak" if r < abete_w + 0.37 else "birch"))
+		var sp := "spruce" if r < spruce_w else ("beech" if r < spruce_w + 0.25 else ("oak" if r < spruce_w + 0.37 else "birch"))
 		var young := rng.randf() < 0.3
 		var spacing := lerpf(2.6, 4.4, t) * (0.85 if sp == "spruce" else 1.0) * (0.7 if young else 1.0)
 		if not _free(grid, x, z, spacing):
@@ -132,7 +132,7 @@ func _plant(sides: Dictionary, owner: Node) -> int:
 		else:
 			piece = "trees/%s_%d" % [sp, rng.randi_range(1, 3)]
 		n += _add(sides, owner, piece, x, z, rng.randf() * TAU, s)
-		# sottobosco fitto qua e là
+		# dense undergrowth here and there
 		if rng.randf() < 0.18:
 			var a := rng.randf() * TAU
 			var px := x + cos(a) * 1.4
@@ -143,8 +143,8 @@ func _plant(sides: Dictionary, owner: Node) -> int:
 	return n
 
 
-## Sul sentiero, dove esce dal bosco: un tronco caduto di traverso (e un paio di
-## sassi), così chi segue il sentiero capisce che di lì non si va.
+## On the path, where it leaves the forest: a fallen trunk across it (and a couple of
+## rocks), so whoever follows the path understands that there is no way through.
 func _block_path(sides: Dictionary, owner: Node) -> int:
 	var L := Layout.new()
 	var n := 0
@@ -155,7 +155,7 @@ func _block_path(sides: Dictionary, owner: Node) -> int:
 		if e0 >= 12.5 and e1 < 12.5:
 			var p := path[i]
 			var dir := (path[i] - path[i - 1]).normalized()
-			var yaw := atan2(dir.x, dir.y) # il tronco (lungo x) messo di traverso al sentiero
+			var yaw := atan2(dir.x, dir.y) # the trunk (along x) laid across the path
 			n += _add(sides, owner, "wood/dead_tree_trunk_02", p.x, p.y, -yaw, 1.15)
 			var across := Vector2(-dir.y, dir.x)
 			for k in [-1.0, 1.0]:

@@ -10,6 +10,6 @@ model = "rock_moss_set_02"
 sink = 0.158601576089859
 autumn = 0.0
 
-[node name="Modello" type="MeshInstance3D" parent="." unique_id=614780038]
+[node name="Model" type="MeshInstance3D" parent="." unique_id=614780038]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.06852585, 0.01100383, -0.047695488)
 mesh = ExtResource("2_o63hq")

@@ -1,27 +1,27 @@
 extends RefCounted
-## Il disegno del bosco attorno alla casetta, in un posto solo: lo usano il
-## generatore del terreno (tools/forest/generate_forest.gd) e la disposizione di
-## alberi, rocce e piante (forest_scatter.gd), così sentiero, torrente e radura
-## coincidono sempre.
+## The layout of the forest around the cabin, in one place: used by the
+## terrain generator (tools/forest/generate_forest.gd) and by the placement of
+## trees, rocks and plants (forest_scatter.gd), so path, stream and clearing
+## always coincide.
 ##
-## Orientamento: +x est, +z sud. La casetta occupa x -4..4, z -0.6..6 (porta a sud
-## in x 2.05..2.95). Il terreno scende piano da nord-ovest a sud-est: il torrente
-## arriva da nord-ovest, passa una trentina di metri a sud della casetta e se ne va
-## a sud-est. Il sentiero esce dalla porta, scende al torrente (guado con le pietre)
-## e prosegue verso sud-est nel bosco. Tutto deterministico (stessi semi).
+## Orientation: +x east, +z south. The cabin occupies x -4..4, z -0.6..6 (door on the south
+## at x 2.05..2.95). The terrain slopes gently from north-west to south-east: the stream
+## comes from the north-west, passes about thirty metres south of the cabin and leaves
+## to the south-east. The path leaves the door, goes down to the stream (ford with stepping stones)
+## and continues south-east into the forest. Everything is deterministic (same seeds).
 
 const VERTEX_SPACING := 0.5
-const REGION_SIZE := 256 ## vertici per lato di una regione (128 m)
-const REGIONS := 2 ## regioni per lato: 2 x 2 = 256 m x 256 m
-const HALF := 128.0 ## il mondo va da -HALF a +HALF in x e in z
-const GROUND_Y := -0.24 ## quota del terreno attorno alla casetta (vedi cabin_exterior.gd)
+const REGION_SIZE := 256 ## vertices per side of a region (128 m)
+const REGIONS := 2 ## regions per side: 2 x 2 = 256 m x 256 m
+const HALF := 128.0 ## the world goes from -HALF to +HALF in x and z
+const GROUND_Y := -0.24 ## terrain height around the cabin (see cabin_exterior.gd)
 const SEED := 20261201
 
-## Indici delle texture del terreno (Terrain3DTextureAsset id) e cartelle in
+## Terrain texture indices (Terrain3DTextureAsset id) and folders in
 ## res://assets/nature/terrain/
-const TEX := {"foglie": 0, "aghi": 1, "fango": 2, "sentiero": 3, "erba": 4, "roccia": 5, "ghiaia": 6}
+const TEX := {"leaves": 0, "needles": 1, "mud": 2, "path": 3, "grass": 4, "rock": 5, "gravel": 6}
 
-## Punti di controllo (x, z): poi lisciati con Catmull-Rom e increspati un poco.
+## Control points (x, z): then smoothed with Catmull-Rom and slightly rippled.
 const PATH_POINTS := [
 	Vector2(2.5, 6.9), Vector2(2.9, 9.5), Vector2(4.6, 14.0), Vector2(7.8, 19.5), Vector2(10.6, 25.0),
 	Vector2(12.4, 30.0), Vector2(13.6, 33.8), Vector2(15.8, 38.5), Vector2(17.0, 45.0), Vector2(15.6, 53.0),
@@ -32,13 +32,13 @@ const STREAM_POINTS := [
 	Vector2(-60.0, -12.0), Vector2(-46.0, 2.0), Vector2(-33.0, 15.0), Vector2(-18.0, 24.0), Vector2(-3.0, 31.0),
 	Vector2(12.0, 34.5), Vector2(25.0, 40.0), Vector2(36.0, 50.0), Vector2(48.0, 61.0), Vector2(61.0, 70.0),
 	Vector2(74.0, 84.0), Vector2(90.0, 97.0), Vector2(106.0, 108.0), Vector2(120.0, 121.0), Vector2(136.0, 134.0)]
-## Quota del fondo del torrente all'inizio e alla fine (scende sempre).
+## Height of the stream bed at the start and at the end (always descends).
 const STREAM_BED_START := 5.5
 const STREAM_BED_END := -9.0
 
-var path: PackedVector2Array ## sentiero lisciato, un punto ogni ~0,5 m
-var stream: PackedVector2Array ## torrente lisciato
-var stream_len: PackedFloat32Array ## distanza lungo il torrente per ogni punto
+var path: PackedVector2Array ## smoothed path, one point every ~0.5 m
+var stream: PackedVector2Array ## smoothed stream
+var stream_len: PackedFloat32Array ## distance along the stream for each point
 var _noise: FastNoiseLite
 var _noise2: FastNoiseLite
 
@@ -63,7 +63,7 @@ func _init() -> void:
 		stream_len[i] = acc
 
 
-## Rumore 2D in [-1, 1] a una certa scala (metri per "onda").
+## 2D noise in [-1, 1] at a given scale (metres per "wave").
 func n2(x: float, z: float, scale: float, which := 0) -> float:
 	var nz := _noise if which == 0 else _noise2
 	return nz.get_noise_2d(x / scale, z / scale)
@@ -80,8 +80,8 @@ func fbm(x: float, z: float, scale: float, octaves := 4) -> float:
 	return s
 
 
-## Catmull-Rom con un passo di ~step metri, più un'increspatura laterale
-## (rumore) di ampiezza `wiggle` metri: i sentieri veri non sono curve perfette.
+## Catmull-Rom with a step of ~step metres, plus a lateral ripple
+## (noise) of amplitude `wiggle` metres: real paths are not perfect curves.
 func _smooth(pts: Array, step: float, wiggle: float, seed_off: float) -> PackedVector2Array:
 	var out := PackedVector2Array()
 	var n := pts.size()
@@ -99,7 +99,7 @@ func _smooth(pts: Array, step: float, wiggle: float, seed_off: float) -> PackedV
 			var p := 0.5 * ((2.0 * p1) + (-p0 + p2) * t + (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * t2 + (-p0 + 3.0 * p1 - 3.0 * p2 + p3) * t3)
 			out.append(p)
 	out.append(pts[n - 1])
-	# increspatura perpendicolare, più forte lontano dagli estremi
+	# perpendicular ripple, stronger away from the ends
 	var res := PackedVector2Array()
 	res.resize(out.size())
 	var acc := 0.0
@@ -115,11 +115,11 @@ func _smooth(pts: Array, step: float, wiggle: float, seed_off: float) -> PackedV
 	return res
 
 
-# --- Campi di distanza (griglia di 1 m o 0,5 m) ---------------------------------
+# --- Distance fields (1 m or 0.5 m grid) ---------------------------------
 
-## Distanza dal sentiero e dal torrente per ogni cella di una griglia che copre il
-## mondo, e quota del fondo del torrente vicino. Calcolata segmento per segmento
-## solo entro `reach` metri (veloce anche in GDScript).
+## Distance from the path and from the stream for each cell of a grid covering the
+## world, and height of the nearby stream bed. Computed segment by segment
+## only within `reach` metres (fast even in GDScript).
 ## Restituisce {"size": n, "cell": m, "path": PackedFloat32Array, "stream": ..., "bed": ..., "flow": PackedVector2Array}
 func distance_fields(cell: float, reach := 30.0, reach_path := -1.0) -> Dictionary:
 	var n := int(round(HALF * 2.0 / cell))
@@ -139,9 +139,9 @@ func distance_fields(cell: float, reach := 30.0, reach_path := -1.0) -> Dictiona
 	return {"size": n, "cell": cell, "path": dp, "stream": ds, "bed": bed, "flow": flow}
 
 
-## Quota del fondo del torrente per ogni punto: segue il terreno di base (media
-## su qualche metro) un metro più in basso, ma scende sempre (minimo progressivo),
-## così l'acqua non risale mai.
+## Height of the stream bed for each point: follows the base terrain (average
+## over a few metres) one metre lower, but always descends (running minimum),
+## so the water never flows uphill.
 func stream_bed() -> PackedFloat32Array:
 	var vals := PackedFloat32Array()
 	vals.resize(stream.size())
@@ -158,10 +158,10 @@ func stream_bed() -> PackedFloat32Array:
 	return vals
 
 
-## Per ogni segmento della linea, aggiorna le celle entro `reach`: distanza minima,
-## valore interpolato (vals -> out_vals, se vals non è vuoto) e direzione (flow, se
-## non è vuoto). Gli array si passano tipizzati: scrivere su una conversione
-## ("as") ne farebbe una copia a ogni scrittura.
+## For each segment of the line, updates the cells within `reach`: minimum distance,
+## interpolated value (vals -> out_vals, if vals is not empty) and direction (flow, if
+## not empty). The arrays are passed typed: writing to a conversion
+## ("as") would make a copy on every write.
 func _rasterize(line: PackedVector2Array, dist: PackedFloat32Array, vals: PackedFloat32Array, out_vals: PackedFloat32Array,
 		n: int, cell: float, reach: float, flow: PackedVector2Array) -> void:
 	var has_vals := not vals.is_empty()
@@ -196,7 +196,7 @@ func _rasterize(line: PackedVector2Array, dist: PackedFloat32Array, vals: Packed
 						flow[k] = dir
 
 
-## Legge un campo in un punto del mondo (interpolazione bilineare).
+## Reads a field at a point in the world (bilinear interpolation).
 static func sample(field: PackedFloat32Array, n: int, cell: float, x: float, z: float) -> float:
 	var fx := clampf((x + HALF) / cell - 0.5, 0.0, n - 1.001)
 	var fz := clampf((z + HALF) / cell - 0.5, 0.0, n - 1.001)
@@ -209,36 +209,36 @@ static func sample(field: PackedFloat32Array, n: int, cell: float, x: float, z: 
 	return lerpf(a, b, tz)
 
 
-# --- Forme del paesaggio --------------------------------------------------------------
+# --- Landscape shapes --------------------------------------------------------------
 
-## Distanza dal rettangolo della casetta (0 dentro), per la radura.
+## Distance from the cabin rectangle (0 inside), for the clearing.
 static func cabin_dist(x: float, z: float) -> float:
 	var dx := maxf(maxf(-4.6 - x, x - 4.6), 0.0)
 	var dz := maxf(maxf(-1.2 - z, z - 6.6), 0.0)
 	return sqrt(dx * dx + dz * dz)
 
 
-## Quanto si è "nella radura" (1 vicino alla casetta, 0 nel bosco), bordo irregolare.
+## How much one is "in the clearing" (1 near the cabin, 0 in the forest), irregular edge.
 func clearing(x: float, z: float) -> float:
 	var d := cabin_dist(x, z)
-	# la radura si allunga un po' verso sud (davanti alla porta) e verso il sentiero
+	# the clearing stretches a little to the south (in front of the door) and toward the path
 	var r := 9.5 + 3.0 * n2(x, z, 11.0) + 2.5 * clampf(z / 12.0, 0.0, 1.0)
 	return 1.0 - smoothstep(r - 3.0, r + 2.5, d)
 
 
-## Quota "di base" del terreno, senza torrente, sentiero e radura.
+## "Base" height of the terrain, without stream, path and clearing.
 func base_height(x: float, z: float) -> float:
 	var trend := -0.032 * x - 0.03 * z
 	var rolling := 3.2 * fbm(x, z, 70.0, 3) + 0.7 * fbm(x + 300.0, z, 18.0, 3) + 0.12 * fbm(x, z + 500.0, 4.0, 2)
-	# colline sul bordo del mondo (il bosco finisce dietro una cresta, non contro un muro)
+	# hills at the edge of the world (the forest ends behind a ridge, not against a wall)
 	var edge := maxf(absf(x), absf(z))
 	var rim := smoothstep(78.0, 126.0, edge + 8.0 * n2(x, z, 23.0)) * (9.0 + 5.0 * n2(x, z, 40.0, 1))
-	# un dosso a nord-ovest, dietro la casetta: lì crescono gli abeti
+	# a rise to the north-west, behind the cabin: the spruces grow there
 	var hill := 6.0 * exp(-((x + 45.0) * (x + 45.0) + (z + 55.0) * (z + 55.0)) / (2.0 * 32.0 * 32.0))
 	return trend + rolling + rim + hill
 
 
-## Quanto è "da abeti" un punto: in alto, a nord, a chiazze.
+## How "spruce-like" a point is: high up, to the north, in patches.
 func spruce_weight(x: float, z: float, h: float) -> float:
 	var high := smoothstep(1.0, 6.0, h)
 	var north := smoothstep(10.0, -40.0, z)

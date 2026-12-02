@@ -1,4 +1,4 @@
-"""Analisi oggettiva di file audio: decodifica con ffmpeg in float32 mono 44.1k."""
+"""Objective analysis of audio files: decodes with ffmpeg to float32 mono 44.1k."""
 import subprocess, sys, json
 import numpy as np
 
@@ -40,11 +40,11 @@ def stats(x, sr=SR):
     rms = float(np.sqrt(np.mean(x ** 2))) if n else 0
     dc = float(np.mean(x)) if n else 0
     clip = int(np.sum(np.abs(x) >= 0.999))
-    # RMS a finestre di 50 ms: dinamica
+    # RMS over 50 ms windows: dynamics
     w = int(0.05 * sr)
     m = n // w
     fr = np.sqrt(np.mean(x[: m * w].reshape(m, w) ** 2, axis=1)) if m else np.array([0.0])
-    # transienti: energia passa-alto (>2 kHz) a finestre 5 ms, picchi sopra mediana*6
+    # transients: high-pass energy (>2 kHz) over 5 ms windows, peaks above median*6
     X = np.fft.rfft(x)
     f = np.fft.rfftfreq(n, 1 / sr)
     spec = np.abs(X) ** 2
@@ -69,10 +69,10 @@ def stats(x, sr=SR):
 
 
 def seam(x, sr=SR):
-    """Salto al punto di loop: differenza fine->inizio rispetto al passo tipico."""
+    """Jump at the loop point: end->start difference compared to the typical step."""
     jump = abs(float(x[0]) - float(x[-1]))
     typ = float(np.median(np.abs(np.diff(x)))) + 1e-9
-    # RMS ultimi/primi 50 ms
+    # RMS of the last/first 50 ms
     w = int(0.05 * sr)
     r_end = db(float(np.sqrt(np.mean(x[-w:] ** 2))))
     r_beg = db(float(np.sqrt(np.mean(x[:w] ** 2))))

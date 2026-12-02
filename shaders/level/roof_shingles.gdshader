@@ -1,9 +1,9 @@
-// Scandole di legno del tetto della casetta: file sovrapposte di tavolette
-// spaccate a mano, legno di larice ingrigito, muschio verso la gronda (di più
-// sulla falda nord), qualche foglia d'autunno caduta dagli alberi.
-// La mesh (cabin_exterior.gd) dà UV in metri: x lungo il colmo, y dal colmo
-// verso la gronda. UV2.x: 0 falda nord, 1 falda sud.
-// Facoltativa: una foto di legno (photo_wood) per la grana delle tavolette.
+// Wooden shingles of the cabin roof: overlapping rows of hand-split
+// planks, grayed larch wood, moss toward the eave (more
+// on the north slope), a few autumn leaves fallen from the trees.
+// The mesh (cabin_exterior.gd) gives UV in meters: x along the ridge, y from the ridge
+// toward the eave. UV2.x: 0 north slope, 1 south slope.
+// Optional: a wood photo (photo_wood) for the grain of the planks.
 shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx;
 
@@ -13,13 +13,13 @@ uniform vec3 grey : source_color = vec3(0.47, 0.45, 0.42);
 uniform vec3 moss_color : source_color = vec3(0.24, 0.29, 0.13);
 uniform vec3 leaf_a : source_color = vec3(0.62, 0.31, 0.08);
 uniform vec3 leaf_b : source_color = vec3(0.47, 0.28, 0.12);
-uniform float exposure = 0.17;  // metri di scandola in vista per fila
-uniform float width = 0.19;     // larghezza media di una scandola
+uniform float exposure = 0.17;  // meters of shingle visible per row
+uniform float width = 0.19;     // average width of a shingle
 uniform float moss_amount = 1.0;
 uniform float leaves_amount = 1.0;
 uniform sampler2D photo_wood : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform float photo_mix = 0.0;
-uniform float photo_avg = 0.4;  // luminanza media della foto (per non scurire)
+uniform float photo_avg = 0.4;  // average luminance of the photo (so it does not darken)
 
 varying vec2 v_uv;
 varying float v_side;
@@ -75,8 +75,8 @@ void vertex() {
 
 void fragment() {
 	float row = floor(v_uv.y / exposure);
-	float fv = fract(v_uv.y / exposure); // 0 = sotto la fila di sopra, 1 = bordo in basso
-	// ogni fila sfalsata, scandole di larghezza diversa (cella irregolare)
+	float fv = fract(v_uv.y / exposure); // 0 = under the row above, 1 = bottom edge
+	// each row offset, shingles of different width (irregular cell)
 	float x = v_uv.x + hash11(row * 1.7) * 3.0;
 	float cell = floor(x / width);
 	float jitter = (hash11(cell * 3.1 + row * 7.7) - 0.5) * 0.45;
@@ -85,10 +85,10 @@ void fragment() {
 	float fu = fract(xs);
 	float r1 = hash12(vec2(cell, row));
 	float r2 = hash12(vec2(cell + 11.0, row * 3.0));
-	// fessure tra le scandole e ombra del bordo della fila di sopra
+	// gaps between the shingles and shadow of the edge of the row above
 	float gap = 1.0 - smoothstep(0.0, 0.035, min(fu, 1.0 - fu));
 	float shadow = 1.0 - smoothstep(0.0, 0.28, fv);
-	// legno: fibra lungo la falda, crepe da spacco
+	// wood: grain along the slope, split cracks
 	float grain = vnoise2(vec2(xs * 24.0 + r1 * 7.0, v_uv.y * 2.2));
 	float split = smoothstep(0.82, 0.97, vnoise2(vec2(xs * 9.0 + r2 * 13.0, v_uv.y * 0.9)));
 	vec3 col = mix(wood_a, wood_b, r1);
@@ -99,18 +99,18 @@ void fragment() {
 		float l = dot(ph, vec3(0.2126, 0.7152, 0.0722)) / max(photo_avg, 0.05);
 		col *= mix(1.0, clamp(l, 0.55, 1.5), photo_mix);
 	}
-	// il bordo in basso di ogni scandola è più scuro e un po' consumato
+	// the bottom edge of each shingle is darker and a bit worn
 	col *= 1.0 - 0.18 * smoothstep(0.75, 1.0, fv);
 	col *= 1.0 - 0.55 * shadow;
 	col = mix(col, col * 0.2, max(gap, split * 0.8));
-	// muschio: chiazze verso la gronda, di più a nord
+	// moss: patches toward the eave, more on the north
 	float eave = smoothstep(1.0, 4.0, v_uv.y);
 	float m = fbm(v_uv * 1.6 + vec2(v_side * 17.0, 0.0));
 	float moss = smoothstep(0.62 - 0.22 * eave * (1.0 - 0.6 * v_side), 0.78, m + 0.08 * fbm(v_uv * 14.0)) * moss_amount;
 	moss *= 1.0 - 0.6 * gap;
 	vec3 mc = moss_color * (0.7 + 0.6 * vnoise2(v_uv * 40.0));
 	col = mix(col, mc, moss * 0.85);
-	// foglie cadute: macchie ellittiche rade, arancio e marroni
+	// fallen leaves: sparse elliptical patches, orange and brown
 	float leaf = 0.0;
 	vec3 lc = leaf_a;
 	vec2 g = v_uv * 3.2;

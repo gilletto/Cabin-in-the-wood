@@ -1,47 +1,47 @@
 extends Node3D
-## Suoni del fuoco. Se in res://assets/audio/fire/ ci sono le registrazioni vere
-## (vedi LEGGIMI.md lì dentro) usa quelle, altrimenti li sintetizza in codice:
-## - due "letti" in loop (fuoco calmo e fuoco vivo) che si scambiano in
-##   dissolvenza secondo la potenza del fuoco;
-## - lo scoppiettio: crepitii brevi a tempo casuale (processo di Poisson) con
-##   frequenza che cresce col fuoco, più fitto con l'abete;
-## - gli schiocchi veri sugli eventi "pop" della combustione, lo sfrigolio del
-##   legno umido ("hiss"), il tonfo dei crolli, l'attizzatoio ("stir"), il
-##   "vuff" dell'accensione e il ticchettio delle braci che si raffreddano.
-## Ogni gruppo senza file ricade sul suono sintetizzato. Tutti
-## AudioStreamPlayer3D nel focolare. I file si caricano in background e la
-## sintesi gira su un thread del WorkerThreadPool (niente scatti all'avvio).
+## Fire sounds. If res://assets/audio/fire/ contains the real recordings
+## (see README.md in there) it uses those, otherwise it synthesizes them in code:
+## - two looping "beds" (calm fire and lively fire) that crossfade
+##   according to the fire's power;
+## - the crackle: short crackles at random times (Poisson process) with a
+##   rate that grows with the fire, denser with spruce;
+## - the real snaps on the combustion's "pop" events, the hissing of
+##   damp wood ("hiss"), the thud of collapses, the poker ("stir"), the
+##   "whoomp" of the ignition and the ticking of the cooling embers.
+## Every group without a file falls back to the synthesized sound. All of them
+## AudioStreamPlayer3D in the hearth. Files are loaded in the background and the
+## synthesis runs on a WorkerThreadPool thread (no hitches at startup).
 
 const RATE := 44100
 const BED_RATE := 22050
 const VOICES := 10
 const SPECIES_POP := {"beech": 1.0, "oak": 0.8, "birch": 1.1, "spruce": 2.2}
 const AUDIO_DIR := "res://assets/audio/fire"
-## Gruppi di file (prefisso del nome → gruppo). I prefissi più lunghi prima:
-## "fire_sizzle_loop_" non deve finire tra gli sfrigolii brevi.
+## File groups (name prefix → group). Longer prefixes first:
+## "fire_sizzle_loop_" must not end up among the short sizzles.
 const FILE_GROUPS := [
-	["fire_sizzle_loop_", "sfrigolio_loop"],
-	["fire_loop_calm_", "loop_calmo"],
-	["fire_loop_lively_", "loop_vivo"],
-	["fire_poker_", "attizzatoio"],
-	["fire_sizzle_", "sfrigolio"],
-	["fire_crackle_", "crepitio"],
-	["fire_pop_", "scoppio"],
-	["fire_collapse_", "crollo"],
-	["fire_embers_", "brace"],
-	["fire_puff_", "soffio"],
+	["fire_sizzle_loop_", "sizzle_loop"],
+	["fire_loop_calm_", "loop_calm"],
+	["fire_loop_lively_", "loop_lively"],
+	["fire_poker_", "poker"],
+	["fire_sizzle_", "sizzle"],
+	["fire_crackle_", "crackle"],
+	["fire_pop_", "pop"],
+	["fire_collapse_", "collapse"],
+	["fire_embers_", "embers"],
+	["fire_puff_", "puff"],
 ]
-## Suono sintetizzato da usare se un gruppo non ha file.
-const FALLBACK := {"crepitio": "crackle", "scoppio": "snap", "brace": "tick", "sfrigolio": "sizzle",
-		"crollo": "thud", "attizzatoio": "crunch", "soffio": "whoomp"}
+## Synthesized sound to use if a group has no files.
+const FALLBACK := {"crackle": "crackle", "pop": "snap", "embers": "tick", "sizzle": "sizzle",
+		"collapse": "thud", "poker": "crunch", "puff": "whoomp"}
 const AUDIO_EXT := ["ogg", "wav", "mp3"]
-## Livelli dei letti registrati a fuoco pieno (dB): i file sono normalizzati
-## a volume percepito simile (circa -34/-36 dB pesati A, picchi sotto -1 dBFS).
+## Levels of the recorded beds at full fire (dB): the files are normalized
+## to a similar perceived volume (about -34/-36 dB A-weighted, peaks below -1 dBFS).
 const BED_CALM_DB := -7.0
 const BED_LIVE_DB := -6.0
 const HISS_DB := -10.0
 
-## Volume generale (dB) da sommare a tutto.
+## Overall volume (dB) to add to everything.
 @export var volume_db := 0.0
 
 var _comb: Object
@@ -68,9 +68,9 @@ var _centroid := Vector3.ZERO
 var _rng := RandomNumberGenerator.new()
 var _cap := 0.0
 var _species_t := 0.0
-## Driver audio finto (--headless, test): tutta la logica gira ma non si
-## avvia nessuna riproduzione. Lì l'audio non avanza e le riproduzioni ancora
-## attive all'uscita restano appese ("resources still in use at exit").
+## Fake audio driver (--headless, tests): all the logic runs but no
+## playback is started. There the audio does not advance and the playbacks still
+## active at exit stay hanging ("resources still in use at exit").
 var _no_output := false
 
 
@@ -92,11 +92,11 @@ func _exit_tree() -> void:
 	if _task >= 0:
 		WorkerThreadPool.wait_for_task_completion(_task)
 		_task = -1
-	# richieste ancora aperte: vanno ritirate, se no restano appese
+	# requests still open: they must be collected, otherwise they stay hanging
 	_collect_files()
 
 
-## Collega la combustione (segnale "event" + hrr_kw/ember_glow/flame_centroid).
+## Connects the combustion ("event" signal + hrr_kw/ember_glow/flame_centroid).
 func setup(combustion: Object) -> void:
 	_comb = combustion
 	if _comb != null and _comb.has_signal("event"):
@@ -109,17 +109,17 @@ func is_ready() -> bool:
 	return _ready_streams
 
 
-## Suona un evento a mano (stessi nomi della combustione).
+## Plays an event by hand (same names as the combustion).
 func play_event(kind: String, pos: Vector3, strength := 0.5) -> void:
 	_on_event(kind, pos, strength)
 
 
-## Per i test: i suoni sintetizzati (nome → AudioStreamWAV, o Array di varianti).
+## For the tests: the synthesized sounds (name → AudioStreamWAV, or Array of variants).
 func bank() -> Dictionary:
 	return _bank
 
 
-## Per i test: le registrazioni caricate (gruppo → Array di AudioStream).
+## For the tests: the loaded recordings (group → Array of AudioStream).
 func files() -> Dictionary:
 	return _files
 
@@ -172,9 +172,9 @@ func _process(delta: float) -> void:
 		_pop_k = _species_pop()
 	_cap = minf(_cap + delta * 14.0, 6.0)
 
-	# letto sonoro: il volume segue la radice della potenza (come la fiamma)
+	# sound bed: the volume follows the square root of the power (like the flame)
 	var k := clampf(sqrt(_hrr / 18.0), 0.0, 1.4)
-	var beds := _has("loop_calmo") or _has("loop_vivo")
+	var beds := _has("loop_calm") or _has("loop_lively")
 	if beds:
 		_update_beds(k, delta)
 	else:
@@ -186,28 +186,28 @@ func _process(delta: float) -> void:
 	_hiss_env *= exp(-delta / 1.1)
 	_hiss.volume_db = volume_db + (linear_to_db(clampf(_hiss_env, 0.0, 1.0)) + HISS_DB if _hiss_env > 0.01 else -80.0)
 
-	# scoppiettio di fondo: crepitii piccoli, Poisson, più fitti con il fuoco
-	# vivo. Le registrazioni dei letti crepitano già: qui ne servono meno.
+	# background crackle: small crackles, Poisson, denser with the lively
+	# fire. The recorded beds already crackle: fewer are needed here.
 	var rate := 0.0
 	if _hrr > 0.1:
 		rate = ((0.08 + 1.3 * minf(k, 1.3)) if beds else (0.15 + 3.2 * minf(k, 1.3))) * _pop_k
 	if _rng.randf() < rate * delta:
 		var p := _centroid + Vector3(_rng.randf_range(-0.18, 0.18), _rng.randf_range(-0.1, 0.05), _rng.randf_range(-0.08, 0.08))
-		var cdb := (-16.0 + 7.0 * minf(k, 1.0)) if _has("crepitio") else (-14.0 + 8.0 * minf(k, 1.0))
-		_voice("crepitio", p, cdb + _rng.randf_range(-5.0, 2.0), 0.06 if _has("crepitio") else 0.15)
-	# braci che si raffreddano: ticchettii radi quando le fiamme calano
+		var cdb := (-16.0 + 7.0 * minf(k, 1.0)) if _has("crackle") else (-14.0 + 8.0 * minf(k, 1.0))
+		_voice("crackle", p, cdb + _rng.randf_range(-5.0, 2.0), 0.06 if _has("crackle") else 0.15)
+	# cooling embers: sparse ticks when the flames die down
 	var tick_rate := 0.9 * _glow * clampf(1.0 - k, 0.0, 1.0)
 	if _rng.randf() < tick_rate * delta:
 		var p2 := _centroid + Vector3(_rng.randf_range(-0.2, 0.2), -0.12, _rng.randf_range(-0.1, 0.1))
-		_voice("brace", p2, -20.0 + _rng.randf_range(-4.0, 2.0), 0.06 if _has("brace") else 0.2)
+		_voice("embers", p2, -20.0 + _rng.randf_range(-4.0, 2.0), 0.06 if _has("embers") else 0.2)
 
 
-# I due letti registrati: il calmo entra subito e cede un po' quando il fuoco
-# si fa vivo, il vivo cresce con la potenza. Guadagni lineari smorzati (niente
-# clic), a zero quando non c'è fiamma: le braci da sole fanno solo ticchettii.
+# The two recorded beds: the calm one comes in at once and yields a bit when the fire
+# gets lively, the lively one grows with the power. Smoothed linear gains (no
+# clicks), at zero when there is no flame: the embers alone only make ticks.
 func _update_beds(k: float, delta: float) -> void:
-	var live_ok := _has("loop_vivo")
-	var calm_ok := _has("loop_calmo")
+	var live_ok := _has("loop_lively")
+	var calm_ok := _has("loop_calm")
 	var on := 1.0 if _hrr > 0.05 else 0.0
 	var t_calm := 0.0
 	var t_live := 0.0
@@ -224,7 +224,7 @@ func _update_beds(k: float, delta: float) -> void:
 	_bed_live.global_position = _centroid + Vector3(0.0, 0.08, 0.0)
 	_bed_calm.volume_db = volume_db + BED_CALM_DB + linear_to_db(maxf(_g_calm, 1e-4))
 	_bed_live.volume_db = volume_db + BED_LIVE_DB + linear_to_db(maxf(_g_live, 1e-4))
-	# un filo più acuto quando tira forte (poco: è una registrazione)
+	# a touch higher in pitch when it draws hard (just a little: it is a recording)
 	_bed_live.pitch_scale = 0.97 + 0.05 * minf(k, 1.0)
 
 
@@ -234,33 +234,33 @@ func _on_event(kind: String, pos: Vector3, strength: float) -> void:
 	var s := clampf(strength, 0.0, 1.0)
 	match kind:
 		"pop":
-			var pdb := (-14.0 + 9.0 * s) if _has("scoppio") else (-9.0 + 8.0 * s)
-			_voice("scoppio", pos, pdb, 0.06 if _has("scoppio") else 0.12)
+			var pdb := (-14.0 + 9.0 * s) if _has("pop") else (-9.0 + 8.0 * s)
+			_voice("pop", pos, pdb, 0.06 if _has("pop") else 0.12)
 		"hiss":
 			_hiss_env = minf(_hiss_env + 0.35 + 0.5 * s, 1.0)
 			_hiss.global_position = pos
-			if _rng.randf() < (0.3 if _has("sfrigolio") else 0.5):
-				_voice("sfrigolio", pos, -16.0 + 6.0 * s, 0.06 if _has("sfrigolio") else 0.15)
+			if _rng.randf() < (0.3 if _has("sizzle") else 0.5):
+				_voice("sizzle", pos, -16.0 + 6.0 * s, 0.06 if _has("sizzle") else 0.15)
 		"collapse":
-			if _has("crollo"):
-				_voice("crollo", pos, -12.0 + 7.0 * s, 0.06, true)
-				_voice("scoppio", pos + Vector3(0.0, 0.05, 0.0), -16.0 + 6.0 * s, 0.06, true)
+			if _has("collapse"):
+				_voice("collapse", pos, -12.0 + 7.0 * s, 0.06, true)
+				_voice("pop", pos + Vector3(0.0, 0.05, 0.0), -16.0 + 6.0 * s, 0.06, true)
 			else:
-				_voice("crollo", pos, -6.0 + 6.0 * s, 0.1, true)
+				_voice("collapse", pos, -6.0 + 6.0 * s, 0.1, true)
 				_voice_synth("crunch", pos, -8.0 + 6.0 * s, 0.1, true)
 		"ignite":
-			_voice("soffio", pos, -10.0 + 6.0 * s, 0.06 if _has("soffio") else 0.1, true)
+			_voice("puff", pos, -10.0 + 6.0 * s, 0.06 if _has("puff") else 0.1, true)
 		"extinguish":
-			_voice("sfrigolio", pos, -20.0 if _has("sfrigolio") else -18.0, 0.1)
+			_voice("sizzle", pos, -20.0 if _has("sizzle") else -18.0, 0.1)
 		"stir":
-			_voice("attizzatoio", pos, -10.0 + 6.0 * s, 0.06 if _has("attizzatoio") else 0.15, true)
+			_voice("poker", pos, -10.0 + 6.0 * s, 0.06 if _has("poker") else 0.15, true)
 
 
-# Un suono del gruppo (registrato se c'è, altrimenti il sintetico di ripiego).
+# A sound of the group (recorded if there is one, otherwise the synthesized fallback).
 func _voice(group: String, pos: Vector3, db: float, pitch_var: float, force := false) -> void:
 	if _has(group):
 		var arr: Array = _files[group]
-		# mai lo stesso file due volte di fila
+		# never the same file twice in a row
 		var i := _rng.randi() % arr.size()
 		if arr.size() > 1 and i == int(_last.get(group, -1)):
 			i = (i + 1 + _rng.randi() % (arr.size() - 1)) % arr.size()
@@ -279,9 +279,9 @@ func _voice_synth(nm: String, pos: Vector3, db: float, pitch_var: float, force :
 	_play(stream, pos, db, pitch_var, force)
 
 
-# Una voce libera. force = ignora il tetto di eventi al secondo (a 30x di tempo
-# gli schiocchi arriverebbero a raffica) e, se sono tutte occupate, ruba la più
-# vecchia; senza force un suono in più si lascia perdere (rubare fa un clic).
+# A free voice. force = ignores the cap of events per second (at 30x time
+# the snaps would arrive in bursts) and, if all are busy, steals the
+# oldest; without force an extra sound is dropped (stealing makes a click).
 func _play(stream: AudioStream, pos: Vector3, db: float, pitch_var: float, force: bool) -> void:
 	if not force:
 		if _cap < 1.0:
@@ -310,16 +310,16 @@ func _play(stream: AudioStream, pos: Vector3, db: float, pitch_var: float, force
 func _start_loops() -> void:
 	_ready_streams = true
 	_hiss.stream = _bank["hiss"]
-	if _has("sfrigolio_loop"):
-		_hiss.stream = _pick_loop("sfrigolio_loop")
+	if _has("sizzle_loop"):
+		_hiss.stream = _pick_loop("sizzle_loop")
 	var loops: Array[AudioStreamPlayer3D] = [_hiss]
-	if _has("loop_calmo") or _has("loop_vivo"):
-		# letti registrati: il rombo e lo sbuffare sintetici non servono
-		if _has("loop_calmo"):
-			_bed_calm.stream = _pick_loop("loop_calmo")
+	if _has("loop_calm") or _has("loop_lively"):
+		# recorded beds: the synthesized roar and puffing are not needed
+		if _has("loop_calm"):
+			_bed_calm.stream = _pick_loop("loop_calm")
 			loops.append(_bed_calm)
-		if _has("loop_vivo"):
-			_bed_live.stream = _pick_loop("loop_vivo")
+		if _has("loop_lively"):
+			_bed_live.stream = _pick_loop("loop_lively")
 			loops.append(_bed_live)
 	else:
 		_roar.stream = _bank["roar"]
@@ -327,13 +327,13 @@ func _start_loops() -> void:
 		loops.append_array([_roar, _flutter])
 	for p in loops:
 		p.volume_db = -80.0
-		# partenza a caso nel file: due camini non suonano mai uguali
+		# random start in the file: two fireplaces never sound the same
 		var ln := p.stream.get_length()
 		if not _no_output:
 			p.play(_rng.randf() * maxf(ln - 0.5, 0.0) if ln > 1.0 else _rng.randf() * 1.5)
 
 
-# Un file a caso del gruppo, messo in loop.
+# A random file of the group, set to loop.
 func _pick_loop(group: String) -> AudioStream:
 	var arr: Array = _files[group]
 	var s: AudioStream = arr[_rng.randi() % arr.size()]
@@ -348,8 +348,8 @@ func _set_loop(s: AudioStream) -> void:
 		(s as AudioStreamMP3).loop = true
 	elif s is AudioStreamWAV:
 		var w := s as AudioStreamWAV
-		# di solito è già nel .import (edit/loop_mode); se no, tutto il file.
-		# Fotogrammi dalla durata: con la compressione QOA data non è in campioni.
+		# usually it is already in the .import (edit/loop_mode); otherwise, the whole file.
+		# Frames from the duration: with QOA compression the length is not in samples.
 		if w.loop_mode == AudioStreamWAV.LOOP_DISABLED:
 			w.loop_mode = AudioStreamWAV.LOOP_FORWARD
 			w.loop_begin = 0
@@ -374,11 +374,11 @@ func _species_pop() -> float:
 	return tot / w if w > 0.0 else 1.0
 
 
-# =================================================================== file
-# Le registrazioni si caricano con le richieste a thread del ResourceLoader
-# (load() dentro un task del WorkerThreadPool lascia oggetti appesi all'uscita).
+# =================================================================== files
+# The recordings are loaded with the ResourceLoader's threaded requests
+# (load() inside a WorkerThreadPool task leaves objects hanging at exit).
 
-# Elenca i file della cartella e ne chiede il caricamento in background.
+# Lists the files of the folder and requests their loading in the background.
 func _request_files() -> void:
 	if not DirAccess.dir_exists_absolute(AUDIO_DIR):
 		return
@@ -406,7 +406,7 @@ func _files_done() -> bool:
 	return true
 
 
-# Raccoglie i caricati (gruppo → Array di AudioStream, in ordine di nome).
+# Collects the loaded ones (group → Array of AudioStream, in name order).
 func _collect_files() -> void:
 	for it: Array in _pending:
 		var path := String(it[1])
@@ -422,9 +422,9 @@ func _collect_files() -> void:
 	_pending.clear()
 
 
-# =================================================================== sintesi
-# (gira su un thread: usa solo il suo RandomNumberGenerator e scrive _bank
-# una volta sola alla fine)
+# =================================================================== synthesis
+# (runs on a thread: it only uses its own RandomNumberGenerator and writes _bank
+# only once at the end)
 
 func _synth_all() -> void:
 	var r := RandomNumberGenerator.new()
@@ -455,14 +455,14 @@ func _synth_all() -> void:
 	_bank = b
 
 
-# Respiro basso delle fiamme: rumore quasi "marrone" (passa-basso ~60-250 Hz)
-# con un'onda lenta di volume. Chiuso ad anello con una dissolvenza.
+# Low breathing of the flames: almost "brown" noise (low-pass ~60-250 Hz)
+# with a slow volume wave. Closed into a loop with a crossfade.
 func _loop_roar(r: RandomNumberGenerator, dur: float) -> PackedFloat32Array:
 	var n := int(dur * BED_RATE)
 	var fade := int(0.5 * BED_RATE)
 	var out := PackedFloat32Array()
 	out.resize(n + fade)
-	# filtri a due poli (due passa-basso in cascata): il rombo deve restare cupo
+	# two-pole filters (two low-passes in cascade): the roar must stay dull
 	var a := 0.0
 	var a2 := 0.0
 	var b2 := 0.0
@@ -487,8 +487,8 @@ func _loop_roar(r: RandomNumberGenerator, dur: float) -> PackedFloat32Array:
 	return _close_loop(out, n, fade)
 
 
-# Lo sbuffare delle fiamme (puffing ~2-3 Hz): banda 150-700 Hz modulata da
-# colpi irregolari.
+# The puffing of the flames (puffing ~2-3 Hz): 150-700 Hz band modulated by
+# irregular beats.
 func _loop_flutter(r: RandomNumberGenerator, dur: float) -> PackedFloat32Array:
 	var n := int(dur * BED_RATE)
 	var fade := int(0.4 * BED_RATE)
@@ -505,7 +505,7 @@ func _loop_flutter(r: RandomNumberGenerator, dur: float) -> PackedFloat32Array:
 	var k_hi := _lp_k(700.0, BED_RATE)
 	for i in n + fade:
 		if i >= next:
-			# un "puff" ogni 0.3-0.5 s con forza diversa
+			# a "puff" every 0.3-0.5 s with different strength
 			next = i + int(r.randf_range(0.28, 0.5) * BED_RATE)
 			target = r.randf_range(0.25, 1.0)
 		env += (target - env) * 0.0009
@@ -519,7 +519,7 @@ func _loop_flutter(r: RandomNumberGenerator, dur: float) -> PackedFloat32Array:
 	return _close_loop(out, n, fade)
 
 
-# Sfrigolio del vapore: rumore acuto (passa-alto) con micro-crepitii.
+# Steam sizzle: high-pitched noise (high-pass) with micro-crackles.
 func _loop_hiss(r: RandomNumberGenerator, dur: float) -> PackedFloat32Array:
 	var n := int(dur * RATE)
 	var fade := int(0.3 * RATE)
@@ -543,8 +543,8 @@ func _loop_hiss(r: RandomNumberGenerator, dur: float) -> PackedFloat32Array:
 	return _close_loop(out, n, fade)
 
 
-# Crepitio: 1-3 micro-scatti ravvicinati, ognuno un lampo di rumore filtrato da
-# un risonatore (2-6 kHz) che si spegne in pochi millisecondi.
+# Crackle: 1-3 close micro-bursts, each a flash of noise filtered by
+# a resonator (2-6 kHz) that dies out in a few milliseconds.
 func _crackle(r: RandomNumberGenerator, clicks: int, amp: float) -> PackedFloat32Array:
 	var dur := 0.09
 	var n := int(dur * RATE)
@@ -562,8 +562,8 @@ func _crackle(r: RandomNumberGenerator, clicks: int, amp: float) -> PackedFloat3
 	return _normalize(out, 0.85)
 
 
-# Schiocco (sacca di resina o vapore che scoppia): colpo secco con un po' di
-# corpo basso, seguito da una pioggia di scintille che crepitano.
+# Snap (pocket of resin or steam that bursts): a sharp hit with a bit of
+# low body, followed by a shower of sparks that crackle.
 func _snap(r: RandomNumberGenerator) -> PackedFloat32Array:
 	var n := int(0.35 * RATE)
 	var out := PackedFloat32Array()
@@ -583,7 +583,7 @@ func _snap(r: RandomNumberGenerator) -> PackedFloat32Array:
 	return _normalize(out, 0.95)
 
 
-# Ticchettio delle braci: pochi ping acuti e corti, quasi vetrosi.
+# Ticking of the embers: a few short, high pings, almost glassy.
 func _tick(r: RandomNumberGenerator) -> PackedFloat32Array:
 	var n := int(0.05 * RATE)
 	var out := PackedFloat32Array()
@@ -594,7 +594,7 @@ func _tick(r: RandomNumberGenerator) -> PackedFloat32Array:
 	return _normalize(out, 0.6)
 
 
-# Sfrigolio breve (legna umida, braci che si spengono).
+# Short sizzle (damp wood, embers going out).
 func _sizzle(r: RandomNumberGenerator, dur: float) -> PackedFloat32Array:
 	var n := int(dur * RATE)
 	var out := PackedFloat32Array()
@@ -615,7 +615,7 @@ func _sizzle(r: RandomNumberGenerator, dur: float) -> PackedFloat32Array:
 	return _normalize(out, 0.7)
 
 
-# Tonfo di un ciocco che crolla: colpo sordo con la nota che scende.
+# Thud of a collapsing log: a dull hit with the note falling.
 func _thud(r: RandomNumberGenerator, f0: float) -> PackedFloat32Array:
 	var n := int(0.45 * RATE)
 	var out := PackedFloat32Array()
@@ -632,8 +632,8 @@ func _thud(r: RandomNumberGenerator, f0: float) -> PackedFloat32Array:
 	return _normalize(out, 0.95)
 
 
-# Scricchiolio dopo il crollo: brace che si assesta, tanti clic che si diradano,
-# più un fruscio di cenere.
+# Creak after the collapse: embers settling, many clicks that thin out,
+# plus a rustle of ash.
 func _crunch(r: RandomNumberGenerator, dur: float) -> PackedFloat32Array:
 	var n := int(dur * RATE)
 	var out := PackedFloat32Array()
@@ -654,7 +654,7 @@ func _crunch(r: RandomNumberGenerator, dur: float) -> PackedFloat32Array:
 	return _normalize(out, 0.85)
 
 
-# "Vuff" dell'accensione: rumore basso che si gonfia e si posa.
+# "Whoomp" of the ignition: low noise that swells and settles.
 func _whoomp(r: RandomNumberGenerator) -> PackedFloat32Array:
 	var n := int(0.9 * RATE)
 	var out := PackedFloat32Array()
@@ -677,7 +677,7 @@ func _whoomp(r: RandomNumberGenerator) -> PackedFloat32Array:
 	return _normalize(out, 0.9)
 
 
-# Un clic: lampo di rumore che eccita un risonatore passa-banda (biquad).
+# A click: a flash of noise that excites a band-pass resonator (biquad).
 func _add_click(out: PackedFloat32Array, at: int, f: float, q: float, tau: float, amp: float,
 		r: RandomNumberGenerator) -> void:
 	var w0 := TAU * f / RATE
@@ -706,7 +706,7 @@ func _lp_k(fc: float, rate: int) -> float:
 	return 1.0 - exp(-TAU * fc / float(rate))
 
 
-# Chiude l'anello: la coda (fade campioni oltre n) si dissolve nella testa.
+# Closes the loop: the tail (fade samples beyond n) dissolves into the head.
 func _close_loop(buf: PackedFloat32Array, n: int, fade: int) -> PackedFloat32Array:
 	for i in fade:
 		var k := float(i) / fade

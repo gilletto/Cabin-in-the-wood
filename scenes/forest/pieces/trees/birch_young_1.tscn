@@ -7,4 +7,4 @@
 script = ExtResource("1_trmvk")
 model = "birch/birch_young_1.glb"
 
-[node name="Modello" type="Node3D" parent="." unique_id=1292999228 instance=ExtResource("2_vyumj")]
+[node name="Model" type="Node3D" parent="." unique_id=1292999228 instance=ExtResource("2_vyumj")]

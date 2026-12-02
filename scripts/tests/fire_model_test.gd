@@ -1,19 +1,19 @@
 extends Node3D
-## Banco di prova del modello di combustione (senza GPU).
+## Test bench for the combustion model (no GPU).
 ##
-##   godot --headless --path . res://scenes/tests/fire_model_test.tscn --fixed-fps 60 -- --scenario=<nome>
+##   godot --headless --path . res://scenes/tests/fire_model_test.tscn --fixed-fps 60 -- --scenario=<name>
 ##
-## Scenari: lone_log, three_logs, kindling_teepee ("castello" di legnetti),
-## wet_log, embers_relight, collapse, perf (12 ciocchi), gallery (un pezzo per
-## tipo e specie, da guardare con --shots).
-## Opzioni: --tscale=N (velocità del tempo del fuoco, default 1), --minutes=M
-## (minuti di gioco a 1x), --shots=<dir> (in finestra: foto ogni tanto),
-## --probe=<nome> (bilancio di calore delle toppe del tratto centrale di quel
-## ciocco), --no-adapt (turni fissi: misura il costo vero), --quiet.
-## Stampa una cronologia compatta (ogni 10 s di gioco a 1x) e alla fine le
-## verifiche dei comportamenti attesi (OK / FALLITO).
-## Con --fixed-fps 60 il gioco avanza di 1/60 s per fotogramma senza aspettare
-## l'orologio: 15 minuti di fuoco girano in poche decine di secondi.
+## Scenarios: lone_log, three_logs, kindling_teepee (a "castle" of kindling),
+## wet_log, embers_relight, collapse, perf (12 logs), gallery (one piece per
+## kind and species, to look at with --shots).
+## Options: --tscale=N (fire time speed, default 1), --minutes=M
+## (game minutes at 1x), --shots=<dir> (in a window: a photo now and then),
+## --probe=<name> (heat balance of the patches of the central stretch of that
+## log), --no-adapt (fixed turns: measures the real cost), --quiet.
+## Prints a compact timeline (every 10 s of game time at 1x) and at the end the
+## checks of the expected behaviors (OK / FAILED).
+## With --fixed-fps 60 the game advances 1/60 s per frame without waiting for
+## the clock: 15 minutes of fire run in a few tens of seconds.
 
 const LogFactory := preload("res://scripts/fire/log_factory.gd")
 const Combustion := preload("res://scripts/fire/combustion.gd")
@@ -32,8 +32,8 @@ var no_adapt := false
 var comb: Node
 var bed: Node3D
 var rng := RandomNumberGenerator.new()
-var tracked: Dictionary = {}      # nome → ciocco
-var first: Dictionary = {}        # evento/condizione → t (s a 1x)
+var tracked: Dictionary = {}      # name → log
+var first: Dictionary = {}        # event/condition → t (s at 1x)
 var counts: Dictionary = {}
 var _next_print := 0.0
 var _next_logs := 0.0
@@ -73,7 +73,7 @@ func _ready() -> void:
 	rng.seed = 1234
 	_build_world()
 	_setup_scenario()
-	print("=== scenario %s  (tempo x%.0f, durata %.0f s a 1x) ===" % [scenario, tscale, _end_t])
+	print("=== scenario %s  (time x%.0f, duration %.0f s at 1x) ===" % [scenario, tscale, _end_t])
 
 
 func _build_world() -> void:
@@ -83,7 +83,7 @@ func _build_world() -> void:
 	fs.shape = WorldBoundaryShape3D.new()
 	floor_body.add_child(fs)
 	add_child(floor_body)
-	# griglia: sbarre lungo z (i ciocchi ci stanno di traverso, lungo x)
+	# grate: bars along z (the logs lie across them, along x)
 	for i in 6:
 		var bar := StaticBody3D.new()
 		bar.collision_layer = 1
@@ -157,7 +157,7 @@ func _build_view() -> void:
 		add_child(bar)
 
 
-# ------------------------------------------------------------------ scenari
+# ------------------------------------------------------------------ scenarios
 
 func _spawn(tag: String, kind: String, species: String, moisture: float, length: float, diameter: float,
 		pos: Vector3, yaw_deg: float, pitch_deg := 0.0, roll_deg := 0.0) -> RigidBody3D:
@@ -175,55 +175,55 @@ func _setup_scenario() -> void:
 		"lone_log":
 			_end_t = 720.0
 			var r := 0.05
-			_spawn("ciocco", "tondo", "beech", 0.15, 0.30, 0.10, Vector3(0, GRATE_TOP + r + 0.006, 0), 0.0)
+			_spawn("log", "round", "beech", 0.15, 0.30, 0.10, Vector3(0, GRATE_TOP + r + 0.006, 0), 0.0)
 			_pilot_later(Vector3(0.0, 0.045, 0.0))
 		"three_logs":
 			_end_t = 900.0
-			_spawn("basso_A", "tondo", "beech", 0.15, 0.30, 0.09, Vector3(0, GRATE_TOP + 0.045 + 0.006, -0.065), 0.0)
-			_spawn("basso_B", "tondo", "beech", 0.15, 0.30, 0.09, Vector3(0, GRATE_TOP + 0.045 + 0.006, 0.065), 0.0)
-			_spawn("sopra", "tondo", "beech", 0.15, 0.30, 0.09, Vector3(0, GRATE_TOP + 0.09 + 0.045 + 0.01, 0.0), 90.0)
-			_spawn("legnetto_1", "legnetto", "spruce", 0.12, 0.25, 0.028, Vector3(0.0, GRATE_TOP + 0.015, -0.012), 0.0)
-			_spawn("legnetto_2", "legnetto", "spruce", 0.12, 0.25, 0.028, Vector3(0.0, GRATE_TOP + 0.015, 0.018), 0.0)
+			_spawn("low_A", "round", "beech", 0.15, 0.30, 0.09, Vector3(0, GRATE_TOP + 0.045 + 0.006, -0.065), 0.0)
+			_spawn("low_B", "round", "beech", 0.15, 0.30, 0.09, Vector3(0, GRATE_TOP + 0.045 + 0.006, 0.065), 0.0)
+			_spawn("top", "round", "beech", 0.15, 0.30, 0.09, Vector3(0, GRATE_TOP + 0.09 + 0.045 + 0.01, 0.0), 90.0)
+			_spawn("kindling_1", "kindling", "spruce", 0.12, 0.25, 0.028, Vector3(0.0, GRATE_TOP + 0.015, -0.012), 0.0)
+			_spawn("kindling_2", "kindling", "spruce", 0.12, 0.25, 0.028, Vector3(0.0, GRATE_TOP + 0.015, 0.018), 0.0)
 			_pilot_later(Vector3(0.0, 0.045, 0.0))
 		"wet_log":
 			_end_t = 900.0
-			_spawn("umido_A", "tondo", "beech", 0.42, 0.30, 0.09, Vector3(0, GRATE_TOP + 0.045 + 0.006, -0.065), 0.0)
-			_spawn("umido_B", "tondo", "beech", 0.42, 0.30, 0.09, Vector3(0, GRATE_TOP + 0.045 + 0.006, 0.065), 0.0)
-			_spawn("umido_sopra", "tondo", "beech", 0.42, 0.30, 0.09, Vector3(0, GRATE_TOP + 0.09 + 0.045 + 0.01, 0.0), 90.0)
-			_spawn("legnetto_1", "legnetto", "spruce", 0.12, 0.25, 0.028, Vector3(0.0, GRATE_TOP + 0.015, -0.012), 0.0)
-			_spawn("legnetto_2", "legnetto", "spruce", 0.12, 0.25, 0.028, Vector3(0.0, GRATE_TOP + 0.015, 0.018), 0.0)
+			_spawn("wet_A", "round", "beech", 0.42, 0.30, 0.09, Vector3(0, GRATE_TOP + 0.045 + 0.006, -0.065), 0.0)
+			_spawn("wet_B", "round", "beech", 0.42, 0.30, 0.09, Vector3(0, GRATE_TOP + 0.045 + 0.006, 0.065), 0.0)
+			_spawn("wet_top", "round", "beech", 0.42, 0.30, 0.09, Vector3(0, GRATE_TOP + 0.09 + 0.045 + 0.01, 0.0), 90.0)
+			_spawn("kindling_1", "kindling", "spruce", 0.12, 0.25, 0.028, Vector3(0.0, GRATE_TOP + 0.015, -0.012), 0.0)
+			_spawn("kindling_2", "kindling", "spruce", 0.12, 0.25, 0.028, Vector3(0.0, GRATE_TOP + 0.015, 0.018), 0.0)
 			_pilot_later(Vector3(0.0, 0.045, 0.0))
 		"kindling_teepee":
-			# "castello" di legnetti (due strati incrociati) sopra l'accendifuoco
+			# "castle" of kindling (two crossed layers) above the firelighter
 			_end_t = 300.0
 			for i in 3:
-				_spawn("legnetto_%d" % i, "legnetto", "spruce", 0.12, 0.24, 0.026,
+				_spawn("kindling_%d" % i, "kindling", "spruce", 0.12, 0.24, 0.026,
 						Vector3(0.0, GRATE_TOP + 0.013, -0.05 + i * 0.05), 0.0)
 			for i in 3:
-				_spawn("legnetto_%d" % (i + 3), "legnetto", ["spruce", "birch", "beech"][i], 0.12, 0.22, 0.026,
+				_spawn("kindling_%d" % (i + 3), "kindling", ["spruce", "birch", "beech"][i], 0.12, 0.22, 0.026,
 						Vector3(-0.06 + i * 0.06, GRATE_TOP + 0.04, 0.0), 90.0)
 			_pilot_later(Vector3(0.0, 0.045, 0.0))
 		"embers_relight":
 			_end_t = 480.0
-			# un letto di braci vive, come dopo un'ora di fuoco
+			# a bed of live embers, as after an hour of fire
 			for cz in 6:
 				for cx in 10:
 					bed.add_coals(Vector3(-0.16 + cx * 0.035, 0.0, -0.08 + cz * 0.032), 10.0e-6, 820.0)
-			_spawn("nuovo", "mezzo", "oak", 0.16, 0.28, 0.12, Vector3(0, GRATE_TOP + 0.05, 0), 0.0, 0.0, 180.0)
+			_spawn("new", "half", "oak", 0.16, 0.28, 0.12, Vector3(0, GRATE_TOP + 0.05, 0), 0.0, 0.0, 180.0)
 		"collapse":
 			_end_t = 1500.0
-			_spawn("appoggio_A", "tondo", "beech", 0.15, 0.32, 0.10, Vector3(0, GRATE_TOP + 0.05 + 0.006, -0.075), 0.0)
-			_spawn("appoggio_B", "tondo", "beech", 0.15, 0.32, 0.10, Vector3(0, GRATE_TOP + 0.05 + 0.006, 0.075), 0.0)
-			_spawn("traverso", "tondo", "birch", 0.15, 0.32, 0.075, Vector3(0, GRATE_TOP + 0.10 + 0.0375 + 0.01, 0.0), 90.0)
-			tracked.traverso.split.connect(_on_main_split)
-			_spawn("legnetto_1", "legnetto", "spruce", 0.12, 0.25, 0.028, Vector3(0.0, GRATE_TOP + 0.015, -0.015), 0.0)
-			_spawn("legnetto_2", "legnetto", "spruce", 0.12, 0.25, 0.028, Vector3(0.0, GRATE_TOP + 0.015, 0.015), 0.0)
-			_spawn("legnetto_3", "legnetto", "birch", 0.12, 0.25, 0.026, Vector3(0.0, GRATE_TOP + 0.045, 0.0), 0.0)
+			_spawn("support_A", "round", "beech", 0.15, 0.32, 0.10, Vector3(0, GRATE_TOP + 0.05 + 0.006, -0.075), 0.0)
+			_spawn("support_B", "round", "beech", 0.15, 0.32, 0.10, Vector3(0, GRATE_TOP + 0.05 + 0.006, 0.075), 0.0)
+			_spawn("crossbar", "round", "birch", 0.15, 0.32, 0.075, Vector3(0, GRATE_TOP + 0.10 + 0.0375 + 0.01, 0.0), 90.0)
+			tracked.crossbar.split.connect(_on_main_split)
+			_spawn("kindling_1", "kindling", "spruce", 0.12, 0.25, 0.028, Vector3(0.0, GRATE_TOP + 0.015, -0.015), 0.0)
+			_spawn("kindling_2", "kindling", "spruce", 0.12, 0.25, 0.028, Vector3(0.0, GRATE_TOP + 0.015, 0.015), 0.0)
+			_spawn("kindling_3", "kindling", "birch", 0.12, 0.25, 0.026, Vector3(0.0, GRATE_TOP + 0.045, 0.0), 0.0)
 			_pilot_later(Vector3(0.0, 0.045, 0.0))
 		"gallery":
-			# un pezzo per tipo e specie, fermi, per guardarli (con --shots)
+			# one piece per kind and species, still, to look at them (with --shots)
 			_end_t = 2.0
-			var kinds := ["tondo", "mezzo", "quarto", "nodoso", "legnetto"]
+			var kinds := ["round", "half", "quarter", "knotty", "kindling"]
 			var sps := ["beech", "oak", "birch", "spruce"]
 			for i in kinds.size():
 				for j in sps.size():
@@ -234,18 +234,18 @@ func _setup_scenario() -> void:
 			_end_t = 240.0
 			var zs := [-0.14, -0.047, 0.047, 0.14]
 			for i in 4:
-				_spawn("p%d" % i, "tondo", ["beech", "oak", "birch", "spruce"][i], 0.15, 0.30, 0.085,
+				_spawn("p%d" % i, "round", ["beech", "oak", "birch", "spruce"][i], 0.15, 0.30, 0.085,
 						Vector3(0, GRATE_TOP + 0.043 + 0.006, zs[i]), 0.0)
 			for i in 4:
-				_spawn("q%d" % i, "mezzo" if i % 2 == 0 else "quarto", "beech", 0.15, 0.26, 0.12,
+				_spawn("q%d" % i, "half" if i % 2 == 0 else "quarter", "beech", 0.15, 0.26, 0.12,
 						Vector3(-0.15 + i * 0.1, GRATE_TOP + 0.085 + 0.06, 0.0), 90.0)
 			for i in 4:
-				_spawn("r%d" % i, "tondo", "spruce", 0.15, 0.30, 0.08,
+				_spawn("r%d" % i, "round", "spruce", 0.15, 0.30, 0.08,
 						Vector3(0, GRATE_TOP + 0.21 + 0.04, zs[i]), 0.0)
 			_pilot_later(Vector3(-0.1, 0.045, 0.0))
 			_pilot_later(Vector3(0.1, 0.045, 0.0))
 		_:
-			push_error("scenario sconosciuto: " + scenario)
+			push_error("unknown scenario: " + scenario)
 			get_tree().quit(1)
 	if minutes > 0.0:
 		_end_t = minutes * 60.0
@@ -258,10 +258,10 @@ func _pilot_later(p: Vector3) -> void:
 	_pilot_pos.append(p)
 
 
-# ------------------------------------------------------------------ ciclo
+# ------------------------------------------------------------------ loop
 
 func _process(delta: float) -> void:
-	# prima si lasciano posare i ciocchi (1 s), poi si accende
+	# first let the logs settle (1 s), then light
 	if not _started:
 		_settle += delta
 		if _settle < 1.0:
@@ -302,7 +302,7 @@ func _process(delta: float) -> void:
 
 
 func _print_header() -> void:
-	print("   t(s)    HRR kW  fiamme  braci  emett  bed                                         ms/tick(avg/max)")
+	print("   t(s)    HRR kW  flames  embers emit   bed                                         ms/tick(avg/max)")
 
 
 var _ms_win_max := 0.0
@@ -333,12 +333,12 @@ func _checks(t: float) -> void:
 		var lg = tracked[tag]
 		if not is_instance_valid(lg):
 			continue
-		if lg.flaming_count > 0 and not first.has("fiamma:" + tag):
-			first["fiamma:" + tag] = t
-		if lg.flaming_count == 0 and first.has("fiamma:" + tag) and not first.has("spenta:" + tag):
-			first["spenta:" + tag] = t
-		if lg.glow_area > 1e-4 and not first.has("brace:" + tag):
-			first["brace:" + tag] = t
+		if lg.flaming_count > 0 and not first.has("flame:" + tag):
+			first["flame:" + tag] = t
+		if lg.flaming_count == 0 and first.has("flame:" + tag) and not first.has("out:" + tag):
+			first["out:" + tag] = t
+		if lg.glow_area > 1e-4 and not first.has("ember:" + tag):
+			first["ember:" + tag] = t
 	if not _pieces.is_empty():
 		for p in _pieces:
 			if is_instance_valid(p):
@@ -355,16 +355,16 @@ func _on_event(kind: String, pos: Vector3, strength: float) -> void:
 	if not first.has(kind):
 		first[kind] = t
 	if kind == "collapse" and strength >= 1.0:
-		print("  >>> %.0f s: rottura in (%.2f, %.2f, %.2f)" % [t, pos.x, pos.y, pos.z])
+		print("  >>> %.0f s: break at (%.2f, %.2f, %.2f)" % [t, pos.x, pos.y, pos.z])
 
 
-# Il ciocco di traverso si spezza: si seguono i suoi pezzi (cadono?).
+# The crossbar log breaks: follow its pieces (do they fall?).
 func _on_main_split(pieces: Array) -> void:
 	if _split_t >= 0.0:
 		return
 	_split_t = comb.sim_time / Combustion.PACE
 	_pieces = pieces.duplicate()
-	var line := "  >>> %.0f s: IL CIOCCO DI TRAVERSO SI SPEZZA in %d pezzi:" % [_split_t, pieces.size()]
+	var line := "  >>> %.0f s: THE CROSSBAR LOG BREAKS into %d pieces:" % [_split_t, pieces.size()]
 	for p in pieces:
 		line += " (y %.3f, %.0f cm³)" % [(p as Node3D).global_position.y, p.volume() * 1e6]
 	print(line)
@@ -381,10 +381,10 @@ func _finish(t: float) -> void:
 	set_process(false)
 	_print_line(t)
 	print(comb.log_lines())
-	print("--- eventi: %s" % str(counts))
+	print("--- events: %s" % str(counts))
 	var keys := first.keys()
 	keys.sort_custom(func(a, b) -> bool: return float(first[a]) < float(first[b]))
-	var line := "--- tempi (s a 1x):"
+	var line := "--- times (s at 1x):"
 	for k in keys:
 		line += "  %s=%.0f" % [k, first[k]]
 	print(line)
@@ -396,14 +396,14 @@ func _finish(t: float) -> void:
 		mx = maxf(mx, _ms_samples[i])
 		n += 1
 	avg /= maxf(n, 1)
-	print("--- ms/tick: media %.3f  max %.3f  (%d tick)  HRR max %.1f kW  fiamme per %.0f s  turno %d (+%d adattivo)" % [avg, mx, n, _hrr_max, _flame_secs, comb._stride, comb._stride_bias])
-	print("--- costi cumulati (ms): " + comb.prof_text())
+	print("--- ms/tick: avg %.3f  max %.3f  (%d ticks)  HRR max %.1f kW  flames for %.0f s  turn %d (+%d adaptive)" % [avg, mx, n, _hrr_max, _flame_secs, comb._stride, comb._stride_bias])
+	print("--- cumulative costs (ms): " + comb.prof_text())
 	_verify(avg)
 	get_tree().quit()
 
 
 func _ok(cond: bool, what: String) -> void:
-	print(("  OK       " if cond else "  FALLITO  ") + what)
+	print(("  OK       " if cond else "  FAILED   ") + what)
 
 
 func _t(k: String) -> float:
@@ -411,44 +411,44 @@ func _t(k: String) -> float:
 
 
 func _verify(avg_ms: float) -> void:
-	print("--- verifiche:")
+	print("--- checks:")
 	match scenario:
 		"lone_log":
-			var ign := _t("fiamma:ciocco")
-			var out := _t("spenta:ciocco")
-			_ok(ign >= 0.0 and ign < 90.0, "il ciocco prende fuoco con l'accendifuoco (%.0f s)" % ign)
-			_ok(out > 0.0 and out < 420.0, "da solo le fiamme si spengono (%.0f s)" % out)
-			var lg = tracked.get("ciocco")
-			_ok(is_instance_valid(lg) and lg.flaming_count == 0, "alla fine niente fiamme")
-			_ok(first.has("brace:ciocco"), "resta brace/carbone che cova")
+			var ign := _t("flame:log")
+			var out := _t("out:log")
+			_ok(ign >= 0.0 and ign < 90.0, "the log catches fire with the firelighter (%.0f s)" % ign)
+			_ok(out > 0.0 and out < 420.0, "on its own the flames die out (%.0f s)" % out)
+			var lg = tracked.get("log")
+			_ok(is_instance_valid(lg) and lg.flaming_count == 0, "no flames at the end")
+			_ok(first.has("ember:log"), "smoldering ember/charcoal remains")
 		"three_logs", "wet_log":
-			var a := _t("fiamma:basso_A") if scenario == "three_logs" else _t("fiamma:umido_A")
-			var top := _t("fiamma:sopra") if scenario == "three_logs" else _t("fiamma:umido_sopra")
-			_ok(a >= 0.0, "i ciocchi prendono fuoco (%.0f s, sopra %.0f s)" % [a, top])
+			var a := _t("flame:low_A") if scenario == "three_logs" else _t("flame:wet_A")
+			var top := _t("flame:top") if scenario == "three_logs" else _t("flame:wet_top")
+			_ok(a >= 0.0, "the logs catch fire (%.0f s, top %.0f s)" % [a, top])
 			if scenario == "three_logs":
-				_ok(_flame_secs > 300.0, "fiamme per minuti (%.0f s)" % _flame_secs)
+				_ok(_flame_secs > 300.0, "flames for minutes (%.0f s)" % _flame_secs)
 			else:
-				_ok(a > 20.0, "la legna umida prende più tardi di quella secca (~15 s): %.0f s" % a)
+				_ok(a > 20.0, "wet wood catches later than dry (~15 s): %.0f s" % a)
 			if scenario == "wet_log":
-				_ok(int(counts.get("hiss", 0)) >= 5, "la legna umida sfrigola (%d)" % int(counts.get("hiss", 0)))
+				_ok(int(counts.get("hiss", 0)) >= 5, "wet wood hisses (%d)" % int(counts.get("hiss", 0)))
 		"kindling_teepee":
 			var k0 := 1e9
 			for i in 6:
-				var tt := _t("fiamma:legnetto_%d" % i)
+				var tt := _t("flame:kindling_%d" % i)
 				if tt >= 0.0:
 					k0 = minf(k0, tt)
-			_ok(k0 >= 8.0 and k0 <= 30.0, "i legnetti prendono in 10-30 s (%.0f s)" % k0)
+			_ok(k0 >= 8.0 and k0 <= 30.0, "the kindling catches in 10-30 s (%.0f s)" % k0)
 		"embers_relight":
-			var r := _t("fiamma:nuovo")
-			_ok(r >= 0.0 and r < 180.0, "ciocco nuovo sulle braci si riaccende (%.0f s)" % r)
+			var r := _t("flame:new")
+			_ok(r >= 0.0 and r < 180.0, "a new log on the embers relights (%.0f s)" % r)
 		"collapse":
-			_ok(_split_t > 0.0, "il ciocco di traverso si rompe (%.0f s)" % _split_t)
+			_ok(_split_t > 0.0, "the crossbar log breaks (%.0f s)" % _split_t)
 			var dropped := 0.0
 			for id in _y_after_split:
 				dropped = maxf(dropped, float(_y_after_split[id][0]) - float(_y_after_split[id][1]))
-			_ok(dropped > 0.03, "un pezzo perde l'appoggio e cade (%.1f cm)" % (dropped * 100.0))
+			_ok(dropped > 0.03, "a piece loses its support and falls (%.1f cm)" % (dropped * 100.0))
 		"perf":
-			_ok(avg_ms <= 1.5, "costo medio per tick con 12 ciocchi ≤ 1.5 ms (%.2f)" % avg_ms)
+			_ok(avg_ms <= 1.5, "average cost per tick with 12 logs ≤ 1.5 ms (%.2f)" % avg_ms)
 
 
 func _valid_logs() -> Array:
@@ -459,13 +459,13 @@ func _valid_logs() -> Array:
 	return out
 
 
-# Sonda: il bilancio delle toppe del tratto centrale di un ciocco (W/m²).
+# Probe: the balance of the patches of the central stretch of a log (W/m²).
 var probe_tag := ""
 
 
 func _probe() -> void:
 	if probe_tag == "all":
-		# tutti i ciocchi in gioco (anche i pezzi nati dalle rotture)
+		# all the logs in play (including the pieces born from breaks)
 		for lg in _valid_logs():
 			lg.debug_patch = lg.ns / 2
 			print("    -- %s V%.0fcc fl%d" % [String(lg.params.get("kind", "")), lg.volume() * 1e6, lg.flaming_count])

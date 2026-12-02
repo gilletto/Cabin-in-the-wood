@@ -1,7 +1,7 @@
-// Piante basse del bosco (felci, erba, cespugli, ortiche: modelli Poly Haven).
-// Prende le texture del materiale originale del modello; trasparenza "a ritaglio"
-// (più leggera della trasparenza vera sulla scheda integrata), un filo di vento,
-// tinta d'autunno per pianta (INSTANCE_CUSTOM.x) e luce in controluce.
+// Low plants of the forest (ferns, grass, shrubs, nettles: Poly Haven models).
+// Takes the textures of the model's original material; "cutout" transparency
+// (lighter than true transparency on the integrated card), a touch of wind,
+// autumn tint per plant (INSTANCE_CUSTOM.x) and backlight.
 shader_type spatial;
 render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
 
@@ -14,7 +14,7 @@ uniform vec4 albedo_color : source_color = vec4(1.0);
 uniform float alpha_cut = 0.4;
 uniform float roughness = 0.85;
 uniform vec3 autumn : source_color = vec3(0.72, 0.45, 0.16);
-uniform float autumn_amount = 0.5;   // media; ogni pianta varia attorno a questo
+uniform float autumn_amount = 0.5;   // average; each plant varies around this
 uniform float plant_height = 0.5;
 uniform float bend = 0.08;
 uniform vec3 look_tint : source_color = vec3(1.0);

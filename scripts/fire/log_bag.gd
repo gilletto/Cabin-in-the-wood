@@ -1,10 +1,10 @@
 extends Node3D
-## Sacca di juta con la legna, accanto al focolare. La mesh è un tornito
-## deformato (pancia, collo un po' stretto, bordo risvoltato, pieghe), con lo
-## shader della tela. Dalla bocca spuntano alcuni ciocchi (solo decorazione).
-## La scorta è infinita: chi la usa chiede un ciocco nuovo al camino.
-## Bersaglio del clic: un'Area3D sul layer 32 (gruppo "interact_fireplace",
-## così dalla modalità a piedi anche la sacca porta al camino).
+## Burlap sack of firewood, next to the hearth. The mesh is a deformed lathe
+## (belly, slightly narrow neck, folded-over rim, creases), with the cloth
+## shader. A few logs stick out of the mouth (decoration only).
+## The supply is endless: whoever uses it asks the fireplace for a new log.
+## Click target: an Area3D on layer 32 (group "interact_fireplace", so that in
+## walking mode the sack also leads to the fireplace).
 
 const CLOTH_SHADER := preload("res://shaders/fire/cloth.gdshader")
 
@@ -52,7 +52,7 @@ func _ready() -> void:
 	area.monitoring = false
 	area.monitorable = true
 	area.add_to_group("interact_fireplace")
-	area.set_meta("prompt", "E — Camino")
+	area.set_meta("prompt", tr("E — Fireplace"))
 	area.set_meta("fire_bag", true)
 	var acs := CollisionShape3D.new()
 	var acyl := CylinderShape3D.new()
@@ -64,8 +64,8 @@ func _ready() -> void:
 	add_child(area)
 
 
-## Riempie la bocca con alcuni ciocchi decorativi. maker(params, index) deve
-## restituire un Node3D (solo visivo) con l'asse lungo su X locale.
+## Fills the mouth with a few decorative logs. maker(params, index) must
+## return a Node3D (visual only) with its long axis along local X.
 func fill(maker: Callable, count := 5) -> void:
 	for d in _deco:
 		d.queue_free()
@@ -77,24 +77,24 @@ func fill(maker: Callable, count := 5) -> void:
 		if node == null:
 			continue
 		add_child(node)
-		# solo decorazione: fuori dal registro della legna
+		# decoration only: out of the firewood registry
 		if node.is_in_group("firewood"):
 			node.remove_from_group("firewood")
-		# in piedi, un po' inclinati verso l'esterno, a corona dentro la bocca
+		# standing, leaning a bit outward, in a crown inside the mouth
 		var a := TAU * float(i) / count + rng.randf_range(-0.3, 0.3)
 		var rr := RADIUS * rng.randf_range(0.25, 0.55)
 		var lean := rng.randf_range(0.12, 0.32)
 		var half_len := _half_length(node)
 		var axis := Vector3(cos(a) * sin(lean), cos(lean), sin(a) * sin(lean)).normalized()
 		var b := _basis_x_along(axis, rng.randf() * TAU)
-		# l'estremità alta spunta di qualche cm sopra il bordo
+		# the upper end sticks out a few cm above the rim
 		var top_y := HEIGHT + rng.randf_range(0.04, 0.12)
 		var centre := Vector3(cos(a) * rr, top_y - axis.y * half_len, sin(a) * rr)
 		node.transform = Transform3D(b, centre)
 		_deco.append(node)
 
 
-## Centro della bocca (mondo).
+## Centre of the mouth (world).
 func mouth_position() -> Vector3:
 	return to_global(Vector3(0, HEIGHT, 0))
 
@@ -108,7 +108,7 @@ func set_hover(on: bool) -> void:
 	_hover_target = 1.0 if on else 0.0
 
 
-## Piccolo sobbalzo della tela quando si prende o si rimette un ciocco.
+## Small jolt of the cloth when a log is taken or put back.
 func rustle() -> void:
 	_wobble = 1.0
 
@@ -150,7 +150,7 @@ static func _rel_xform(root: Node3D, n: Node3D) -> Transform3D:
 	return xf
 
 
-## Base con l'asse X lungo "axis" e una rotazione attorno a esso.
+## Basis with the X axis along "axis" and a rotation around it.
 static func _basis_x_along(axis: Vector3, roll: float) -> Basis:
 	var x := axis.normalized()
 	var helper := Vector3.FORWARD if absf(x.dot(Vector3.FORWARD)) < 0.9 else Vector3.RIGHT
@@ -159,24 +159,24 @@ static func _basis_x_along(axis: Vector3, roll: float) -> Basis:
 	return Basis(x, y, z) * Basis(Vector3.RIGHT, roll)
 
 
-# --- mesh della sacca --------------------------------------------------------
+# --- sack mesh ---------------------------------------------------------------
 
-## Profilo (raggio, quota) per t in 0..1 lungo la superficie: dal centro del
-## fondo, su per la pancia, fino al bordo, poi il risvolto che scende fuori.
+## Profile (radius, height) for t in 0..1 along the surface: from the centre of
+## the bottom, up the belly, to the rim, then the fold that drops outside.
 func _profile(t: float) -> Vector2:
 	if t < 0.12:
-		# fondo: disco appena incavato, appoggiato a terra
+		# bottom: slightly hollowed disc, resting on the ground
 		var k := t / 0.12
 		return Vector2(RADIUS * 0.82 * k, 0.004 + 0.006 * sin(k * PI))
 	if t < 0.84:
 		var k := (t - 0.12) / 0.72
 		var y := HEIGHT * k
-		# pancia bassa (la legna pesa), collo più stretto in alto
+		# low belly (the wood is heavy), narrower neck at the top
 		var r := RADIUS * (0.82 + 0.26 * sin(minf(k * 1.9, 1.0) * PI * 0.5) - 0.12 * smoothstep(0.55, 1.0, k))
 		if k < 0.08:
 			r = lerpf(RADIUS * 0.82, r, k / 0.08)
 		return Vector2(r, y)
-	# risvolto: il bordo si arrotola verso l'esterno e ricade di qualche cm
+	# fold: the rim rolls outward and drops a few cm
 	var k := (t - 0.84) / 0.16
 	var r_top := RADIUS * (0.82 + 0.26 - 0.12)
 	var ang := k * PI * 1.05
@@ -186,7 +186,7 @@ func _profile(t: float) -> Vector2:
 func _surface(theta: float, t: float) -> Vector3:
 	var pr := _profile(t)
 	var k := clampf(t / 0.84, 0.0, 1.0)
-	# pieghe verticali più marcate verso il collo e la base, irregolari
+	# vertical creases stronger toward the neck and the base, irregular
 	var folds := 0.035 * sin(theta * 6.0 + 1.3 * sin(theta * 2.0) + k * 2.5) * smoothstep(0.35, 1.0, k)
 	folds += 0.02 * sin(theta * 11.0 + 4.0 * k) * smoothstep(0.55, 1.0, k)
 	folds += 0.025 * sin(theta * 3.0 + 0.7) * (1.0 - smoothstep(0.0, 0.3, k)) * (1.0 if t >= 0.12 else 0.0)
@@ -194,7 +194,7 @@ func _surface(theta: float, t: float) -> Vector3:
 	var r := pr.x * (1.0 + folds + bulge)
 	if t >= 0.84:
 		r += 0.008 * sin(theta * 9.0)
-	# la sacca pende un po' da un lato
+	# the sack hangs a bit to one side
 	var lean := Vector3(0.025, 0, -0.012) * k * k
 	return Vector3(cos(theta) * r, pr.y, sin(theta) * r) + lean
 
@@ -205,8 +205,8 @@ func _fold_ao(theta: float, t: float) -> float:
 	f += -0.6 * sin(theta * 11.0 + 4.0 * k) * smoothstep(0.55, 1.0, k)
 	var ao := clampf(f * 0.5, 0.0, 1.0) * 0.8
 	if t >= 0.84:
-		ao = maxf(ao, 0.5 * (1.0 - (t - 0.84) / 0.16)) # sotto il risvolto
-	ao = maxf(ao, 0.6 * (1.0 - smoothstep(0.0, 0.03, _profile(t).y)) * (1.0 if t >= 0.12 else 0.0)) # contatto col suolo
+		ao = maxf(ao, 0.5 * (1.0 - (t - 0.84) / 0.16)) # under the fold
+	ao = maxf(ao, 0.6 * (1.0 - smoothstep(0.0, 0.03, _profile(t).y)) * (1.0 if t >= 0.12 else 0.0)) # ground contact
 	return ao
 
 
@@ -248,7 +248,7 @@ func _build_mesh() -> ArrayMesh:
 			var b := a + 1
 			var c := a + w
 			var d := c + 1
-			# orario visto da fuori (la normale punta fuori)
+			# clockwise seen from outside (the normal points outward)
 			var pa := verts[a]
 			var cr := (verts[b] - pa).cross(verts[d] - pa)
 			if cr.dot(norms[a] + norms[d]) > 0.0:

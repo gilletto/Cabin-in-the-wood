@@ -1,11 +1,11 @@
-"""Costruisce i colpi del banco da intaglio (accetta, scalpello col mazzuolo, tocchi di legno)
-dalle registrazioni CC0 scaricate da Freesound in ../originali/.
-uso: python -I build_banco_colpi.py <cartella originali> <cartella di uscita>
-Serve numpy e ffmpeg (nel PATH oppure in C:\\ffmpeg\\bin). Scrive anche manifest_banco_colpi.json
-accanto a questo script, con sorgente, tratto, modifiche e misure di ogni file.
+"""Builds the carving-bench hits (hatchet, chisel with mallet, wood taps)
+from the CC0 recordings downloaded from Freesound into ../originals/.
+usage: python -I build_bench_hits.py <originals folder> <output folder>
+Needs numpy and ffmpeg (on the PATH or in C:\\ffmpeg\\bin). Also writes manifest_bench_hits.json
+next to this script, with source, section, edits and measurements of each file.
 
-Crea solo i file con prefisso banco_ascia_, banco_scalpello_, banco_tocco_ (gli altri file della
-cartella non li tocca)."""
+Only creates the files with prefix bench_axe_, bench_chisel_, bench_tap_ (it does not touch the
+other files in the folder)."""
 import sys, os, glob, json, re, shutil, subprocess
 import numpy as np
 
@@ -18,14 +18,14 @@ manifest = []
 _cache = {}
 
 
-# ------------------------------------------------------------------ strumenti
+# ------------------------------------------------------------------ tools
 def db(v):
     return 20 * np.log10(max(float(v), 1e-12))
 
 
 def src(fid, ch="mix"):
-    """Originale: originali/freesound_<id>_<autore>.ogg, decodificato in float32 a 44,1 kHz, mono.
-    ch = "mix" (media dei due canali), "L" o "R" (un canale solo, per le prese stereo poco correlate)."""
+    """Original: originals/freesound_<id>_<author>.ogg, decoded to float32 at 44.1 kHz, mono.
+    ch = "mix" (average of the two channels), "L" or "R" (a single channel, for weakly correlated stereo recordings)."""
     key = (fid, ch)
     if key not in _cache:
         path = glob.glob(os.path.join(SRC, f"freesound_{fid}_*.ogg"))[0]
@@ -48,7 +48,7 @@ def sec(fid, a, b, ch="mix"):
 
 
 def fft_filter(x, hp=None, lp=None):
-    """Filtro a fase zero con bordi morbidi nel dominio della frequenza."""
+    """Zero-phase filter with soft edges in the frequency domain."""
     n = len(x)
     X = np.fft.rfft(x)
     f = np.fft.rfftfreq(n, 1 / SR)
@@ -91,9 +91,9 @@ def export(x, path):
 
 
 def lufs(x):
-    """Volume EBU R128 (LUFS) misurato da ffmpeg. Le clip sono più corte del blocco di misura
-    (400 ms), quindi si misura la clip seguita da silenzio fino a 1 s: è il volume di un
-    colpo isolato, confrontabile tra le clip di questo gruppo."""
+    """EBU R128 loudness (LUFS) measured by ffmpeg. The clips are shorter than the measurement
+    block (400 ms), so the clip is measured followed by silence up to 1 s: it is the loudness of an
+    isolated hit, comparable across the clips of this group."""
     y = np.zeros(max(len(x), SR), dtype=np.float32)
     y[: len(x)] = x
     r = subprocess.run([FF, "-hide_banner", "-nostats", "-f", "f32le", "-ar", str(SR), "-ac", "1", "-i", "-",
@@ -104,8 +104,8 @@ def lufs(x):
 
 
 def onset(fid, t_guess, ch="mix", search_s=0.06):
-    """Inizio vero del colpo vicino a t_guess: primo campione (passa-alto 300 Hz) sopra metà
-    del picco locale, poi indietro fino a dove l'inviluppo scende sotto il 6 % del picco."""
+    """True start of the hit near t_guess: first sample (300 Hz high-pass) above half
+    of the local peak, then back to where the envelope drops below 6 % of the peak."""
     x = fft_filter(sec(fid, t_guess - search_s - 0.2, t_guess + search_s + 0.2, ch), hp=300)
     x = x[int(0.2 * SR): -int(0.2 * SR)]
     a0 = t_guess - search_s
@@ -127,15 +127,15 @@ def save(name, x, fid, rng, what, edits):
     manifest.append({"file": name, "src": fid, "range_s": [round(rng[0], 3), round(rng[1], 3)], "use": what,
                      "edits": edits, "dur": round(len(x) / SR, 3), "channels": 1,
                      "peak_dbfs": round(db(np.max(np.abs(x))), 1), "lufs": round(lu, 1)})
-    print(f"{name:24s} {len(x)/SR:5.2f}s  picco {db(np.max(np.abs(x))):5.1f} dBFS  {lu:6.1f} LUFS  "
+    print(f"{name:24s} {len(x)/SR:5.2f}s  peak {db(np.max(np.abs(x))):5.1f} dBFS  {lu:6.1f} LUFS  "
           f"({fid} {rng[0]:.3f}-{rng[1]:.3f})")
 
 
-# ------------------------------------------------------------------ un colpo
+# ------------------------------------------------------------------ a single hit
 def hit(name, fid, t, win, hp, hold, tau, peak, what, ch="mix", lp=None, fo=None):
-    """Taglia un colpo: parte 5 ms prima dell'attacco, finestra 'win' con la coda naturale,
-    passa-alto (e passa-basso), discesa esponenziale dopo 'hold' per chiudere la coda pulita,
-    dissolvenze 2 ms / fo, picco normalizzato. Ritorna la clip: la salva group()."""
+    """Cuts a hit: starts 5 ms before the attack, 'win' window with the natural tail,
+    high-pass (and low-pass), exponential fall after 'hold' to close the tail cleanly,
+    fades 2 ms / fo, normalized peak. Returns the clip: group() saves it."""
     t0 = onset(fid, t, ch)
     a, b = t0 - 0.005, t0 - 0.005 + win
     pad = int(0.5 * SR)
@@ -144,66 +144,66 @@ def hit(name, fid, t, win, hp, hold, tau, peak, what, ch="mix", lp=None, fo=None
     x = x * decay_env(len(x), hold, tau)
     fo = fo if fo is not None else min(0.08, win * 0.3)
     x = fades(x, 0.002, fo)
-    chs = {"mix": "mono (media dei canali)", "L": "solo canale sinistro", "R": "solo canale destro"}[ch]
-    edits = (f"{chs}, attacco a {t0:.3f} s, inizio 5 ms prima, finestra {win * 1000:.0f} ms, passa-alto {hp} Hz"
-             + (f", passa-basso {lp / 1000:g} kHz" if lp else "")
-             + f", discesa dopo {hold * 1000:.0f} ms (tau {tau * 1000:.0f} ms), dissolvenze 2/{fo * 1000:.0f} ms")
+    chs = {"mix": "mono (channel average)", "L": "left channel only", "R": "right channel only"}[ch]
+    edits = (f"{chs}, attack at {t0:.3f} s, start 5 ms before, {win * 1000:.0f} ms window, high-pass {hp} Hz"
+             + (f", low-pass {lp / 1000:g} kHz" if lp else "")
+             + f", fall after {hold * 1000:.0f} ms (tau {tau * 1000:.0f} ms), fades 2/{fo * 1000:.0f} ms")
     return dict(name=name, x=normalize_peak(x, peak), fid=fid, rng=(a, b), what=what, edits=edits, peak=peak)
 
 
 def group(clips, spread_lu=1.5):
-    """Pareggia il volume delle varianti di un prefisso: tutte al picco nominale, poi quelle
-    più forti della mediana di oltre spread_lu vengono abbassate fino a mediana + spread_lu
-    (alzare non si può senza superare il picco). Poi salva."""
+    """Evens out the loudness of the variants of a prefix: all at the nominal peak, then those
+    louder than the median by more than spread_lu are lowered down to median + spread_lu
+    (raising is not possible without exceeding the peak). Then saves."""
     lu = [lufs(c["x"]) for c in clips]
     med = float(np.median(lu))
     for c, l in zip(clips, lu):
         g = min(0.0, med + spread_lu - l)
         x = c["x"] * 10 ** (g / 20)
         pk = c["peak"] + g
-        extra = (f", picco {c['peak']:g} dBFS" if g > -0.05 else
-                 f", picco {pk:.1f} dBFS (abbassato di {-g:.1f} dB per pareggiare il volume con le altre varianti)")
+        extra = (f", peak {c['peak']:g} dBFS" if g > -0.05 else
+                 f", peak {pk:.1f} dBFS (lowered by {-g:.1f} dB to even out the loudness with the other variants)")
         save(c["name"], x.astype(np.float32), c["fid"], c["rng"], c["what"], c["edits"] + extra)
 
 
-# ------------------------------------------------------------------ accetta sul ceppo/banco
-AX = "colpo d'accetta che entra in un pezzo di legno sul ceppo/banco"
-HV = "767325"   # Hano_van_Dalen: accetta piccola su un ceppetto appoggiato su una spugna
+# ------------------------------------------------------------------ hatchet on the block/bench
+AX = "hatchet hit sinking into a piece of wood on the block/bench"
+HV = "767325"   # Hano_van_Dalen: small hatchet on a little block resting on a sponge
 group([
     hit("bench_axe_01.wav", HV, 9.403, 0.40, 100, 0.08, 0.10, -3, AX),
     hit("bench_axe_02.wav", HV, 13.625, 0.40, 100, 0.08, 0.10, -3, AX),
-    # mael46: accetta su un ritaglio sul banco di lavoro (il banco risuona: coda più lunga)
-    hit("bench_axe_03.wav", "640450", 0.680, 0.55, 80, 0.20, 0.12, -3, AX + " (il banco risuona)"),
-    # ElSchorscho: colpi leggeri d'ascia su faggio (secchi, coda cortissima)
-    hit("bench_axe_04.wav", "847817", 2.530, 0.30, 100, 0.06, 0.08, -3, AX + " (colpo leggero, secco)"),
-    hit("bench_axe_05.wav", "847817", 3.455, 0.30, 100, 0.06, 0.08, -3, AX + " (colpo leggero, secco)"),
-    # ElSchorscho: colpo medio su faggio
-    hit("bench_axe_06.wav", "847818", 2.340, 0.40, 120, 0.08, 0.10, -3, AX + " (colpo medio, faggio)"),
-    # DDT197: ascia su legna da ardere, tonfo leggero
-    hit("bench_axe_07.wav", "445782", 0.927, 0.40, 120, 0.08, 0.10, -3, AX + " (legna da ardere, tonfo)"),
-    hit("bench_axe_08.wav", "445782", 16.957, 0.40, 120, 0.08, 0.10, -3, AX + " (legna da ardere, tonfo)"),
+    # mael46: hatchet on an offcut on the workbench (the bench resonates: longer tail)
+    hit("bench_axe_03.wav", "640450", 0.680, 0.55, 80, 0.20, 0.12, -3, AX + " (the bench resonates)"),
+    # ElSchorscho: light axe hits on beech (dry, very short tail)
+    hit("bench_axe_04.wav", "847817", 2.530, 0.30, 100, 0.06, 0.08, -3, AX + " (light hit, dry)"),
+    hit("bench_axe_05.wav", "847817", 3.455, 0.30, 100, 0.06, 0.08, -3, AX + " (light hit, dry)"),
+    # ElSchorscho: medium hit on beech
+    hit("bench_axe_06.wav", "847818", 2.340, 0.40, 120, 0.08, 0.10, -3, AX + " (medium hit, beech)"),
+    # DDT197: axe on firewood, light thud
+    hit("bench_axe_07.wav", "445782", 0.927, 0.40, 120, 0.08, 0.10, -3, AX + " (firewood, thud)"),
+    hit("bench_axe_08.wav", "445782", 16.957, 0.40, 120, 0.08, 0.10, -3, AX + " (firewood, thud)"),
 ])
 
 
-# ------------------------------------------------------------------ scalpello battuto col mazzuolo
-CH = "colpo di mazzuolo di legno sul manico dello scalpello che entra nel legno"
-CS = "675978"   # craigsmith: "Chiseling; Striking chisel with wooden hammer" (libreria d'epoca, banda ~10 kHz)
-# Verifica: i colpi a 4.172 s (due transitori a 15 ms, un "flam") e 13.391 s (crepitio di 35 ms e
-# rimbalzo a 50 ms) sono stati sostituiti da 9.383 s e 17.558 s, colpi singoli senza risalite nella coda.
+# ------------------------------------------------------------------ chisel struck with the mallet
+CH = "wooden mallet hit on the chisel handle, the chisel sinking into the wood"
+CS = "675978"   # craigsmith: "Chiseling; Striking chisel with wooden hammer" (vintage library, ~10 kHz bandwidth)
+# Check: the hits at 4.172 s (two transients 15 ms apart, a "flam") and 13.391 s (35 ms crackle and
+# 50 ms rebound) were replaced by 9.383 s and 17.558 s, single hits with no bumps in the tail.
 group([hit(f"bench_chisel_{n:02d}.wav", CS, t, 0.32, 80, 0.10, 0.07, -3, CH)
        for n, t in enumerate([3.109, 9.383, 10.377, 12.904, 17.558, 18.086, 20.622, 22.206], start=1)])
 
 
-# ------------------------------------------------------------------ tocchi leggeri legno su legno
-TK = "tocco leggero legno su legno (colpo a vuoto, attrezzo appoggiato)"
+# ------------------------------------------------------------------ light wood-on-wood taps
+TK = "light wood-on-wood tap (empty blow, tool set down)"
 group([
-    hit("bench_tap_01.wav", "319213", 4.111, 0.20, 100, 0.06, 0.05, -6, TK + ": bastone su legno"),
-    hit("bench_tap_02.wav", "319213", 14.916, 0.20, 100, 0.06, 0.05, -6, TK + ": bastone su legno"),
-    hit("bench_tap_03.wav", "535629", 2.320, 0.20, 100, 0.06, 0.05, -6, TK + ": mazzuolo su un'asse", ch="L"),
-    hit("bench_tap_04.wav", "535629", 8.931, 0.20, 100, 0.06, 0.05, -6, TK + ": mazzuolo su un'asse", ch="L"),
-    hit("bench_tap_05.wav", "704935", 0.843, 0.15, 100, 0.05, 0.04, -6, TK + ": nocca/oggetto sul tavolo"),
-    hit("bench_tap_06.wav", "676730", 26.151, 0.18, 100, 0.05, 0.05, -6, TK + ": mazzuolo su una trave"),
+    hit("bench_tap_01.wav", "319213", 4.111, 0.20, 100, 0.06, 0.05, -6, TK + ": stick on wood"),
+    hit("bench_tap_02.wav", "319213", 14.916, 0.20, 100, 0.06, 0.05, -6, TK + ": stick on wood"),
+    hit("bench_tap_03.wav", "535629", 2.320, 0.20, 100, 0.06, 0.05, -6, TK + ": mallet on a board", ch="L"),
+    hit("bench_tap_04.wav", "535629", 8.931, 0.20, 100, 0.06, 0.05, -6, TK + ": mallet on a board", ch="L"),
+    hit("bench_tap_05.wav", "704935", 0.843, 0.15, 100, 0.05, 0.04, -6, TK + ": knuckle/object on the table"),
+    hit("bench_tap_06.wav", "676730", 26.151, 0.18, 100, 0.05, 0.05, -6, TK + ": mallet on a beam"),
 ])
 
-with open(os.path.join(HERE, "manifest_banco_colpi.json"), "w", encoding="utf8") as f:
+with open(os.path.join(HERE, "manifest_bench_hits.json"), "w", encoding="utf8") as f:
     json.dump(manifest, f, indent=1, ensure_ascii=False)

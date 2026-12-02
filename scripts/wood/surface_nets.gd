@@ -1,24 +1,23 @@
 extends RefCounted
-## Surface Nets: trasforma la griglia SDF del legno in triangoli.
+## Surface Nets: turns the wood's SDF grid into triangles.
 ##
-## Ogni cella attraversata dalla superficie riceve un vertice: la media dei
-## punti in cui la superficie taglia i suoi spigoli. Ogni spigolo della griglia
-## in cui il segno cambia diventa un quadrilatero che unisce le quattro celle
-## attorno.
+## Every cell crossed by the surface gets one vertex: the average of the
+## points where the surface cuts its edges. Every grid edge where the sign
+## changes becomes a quad joining the four cells around it.
 ##
-## Due uscite:
-## - mesh indicizzata [vertici, normali, indici] per il disegno: ogni vertice è
-##   condiviso dai triangoli vicini (circa 6 volte meno vertici da elaborare);
-## - triangoli "sciolti" [posizioni] per le collisioni.
-## Con `stride` = 2 legge una cella su due: superficie più grezza, usata per le
-## collisioni dei trucioli (circa un quarto dei triangoli).
+## Two outputs:
+## - indexed mesh [vertices, normals, indices] for rendering: each vertex is
+##   shared by neighbouring triangles (about 6 times fewer vertices to process);
+## - "loose" triangles [positions] for collisions.
+## With `stride` = 2 it reads every other cell: a coarser surface, used for the
+## shavings' collisions (about a quarter of the triangles).
 ##
-## Non tocca nulla fuori da sé, quindi si può chiamare in parallelo da più
-## thread. È la parte da portare in C++ se un giorno servirà più velocità.
+## It touches nothing outside itself, so it can be called in parallel from
+## several threads. It is the part to port to C++ if more speed is ever needed.
 
 
-## Costruisce il blocchetto con angolo (cx, cy, cz) e lato cs, in celle della
-## griglia letta con passo `stride`. Restituisce [] se lì non c'è superficie.
+## Builds the chunk with corner (cx, cy, cz) and side cs, in cells of the
+## grid read with step `stride`. Returns [] if there is no surface there.
 @warning_ignore("integer_division")
 static func build_chunk(sdf: PackedFloat32Array, nx: int, ny: int, nz: int,
 		cx: int, cy: int, cz: int, cs: int, voxel: float, origin: Vector3,
@@ -31,8 +30,8 @@ static func build_chunk(sdf: PackedFloat32Array, nx: int, ny: int, nz: int,
 	var ez := mini(cz + cs, mz - 1)
 	if cx >= ex or cy >= ey or cz >= ez:
 		return []
-	# Servono anche i vertici delle celle subito prima del blocchetto:
-	# i quadrilateri sul bordo inferiore li usano.
+	# The vertices of the cells just before the chunk are needed too:
+	# the quads on the lower border use them.
 	var bx := maxi(cx - 1, 0)
 	var by := maxi(cy - 1, 0)
 	var bz := maxi(cz - 1, 0)
@@ -48,7 +47,7 @@ static func build_chunk(sdf: PackedFloat32Array, nx: int, ny: int, nz: int,
 	var sz := nx * ny * stride
 	var step := voxel * stride
 
-	# Passo 1: un vertice per ogni cella attraversata dalla superficie.
+	# Step 1: one vertex per cell crossed by the surface.
 	for z in range(bz, ez):
 		for y in range(by, ey):
 			var row := sy * y + sz * z
@@ -78,7 +77,7 @@ static func build_chunk(sdf: PackedFloat32Array, nx: int, ny: int, nz: int,
 				var py := 0.0
 				var pz := 0.0
 				var cnt := 0
-				# spigoli lungo X
+				# edges along X
 				if s0 != s1:
 					px += v0 / (v0 - v1)
 					cnt += 1
@@ -95,7 +94,7 @@ static func build_chunk(sdf: PackedFloat32Array, nx: int, ny: int, nz: int,
 					py += 1.0
 					pz += 1.0
 					cnt += 1
-				# spigoli lungo Y
+				# edges along Y
 				if s0 != s2:
 					py += v0 / (v0 - v2)
 					cnt += 1
@@ -112,7 +111,7 @@ static func build_chunk(sdf: PackedFloat32Array, nx: int, ny: int, nz: int,
 					py += v5 / (v5 - v7)
 					pz += 1.0
 					cnt += 1
-				# spigoli lungo Z
+				# edges along Z
 				if s0 != s4:
 					pz += v0 / (v0 - v4)
 					cnt += 1
@@ -133,7 +132,7 @@ static func build_chunk(sdf: PackedFloat32Array, nx: int, ny: int, nz: int,
 				vmap[lrow + x] = cell_pos.size()
 				cell_pos.append(origin + Vector3(x + px * inv, y + py * inv, z + pz * inv) * step)
 				if not soup:
-					# normale = direzione in cui la distanza cresce (verso l'esterno)
+					# normal = direction in which the distance grows (outwards)
 					cell_nrm.append(Vector3(
 							(v1 - v0) + (v3 - v2) + (v5 - v4) + (v7 - v6),
 							(v2 - v0) + (v3 - v1) + (v6 - v4) + (v7 - v5),
@@ -141,7 +140,7 @@ static func build_chunk(sdf: PackedFloat32Array, nx: int, ny: int, nz: int,
 	if cell_pos.is_empty():
 		return []
 
-	# Passo 2: un quadrilatero per ogni spigolo con cambio di segno.
+	# Step 2: one quad per edge with a sign change.
 	var idx := PackedInt32Array()
 	for z in range(cz, ez):
 		for y in range(cy, ey):
@@ -151,22 +150,22 @@ static func build_chunk(sdf: PackedFloat32Array, nx: int, ny: int, nz: int,
 				var i := row + x * sx
 				var inside := sdf[i] < 0.0
 				var l := lrow + x
-				# spigolo lungo X: celle (x,y,z) (x,y-1,z) (x,y-1,z-1) (x,y,z-1)
+				# edge along X: cells (x,y,z) (x,y-1,z) (x,y-1,z-1) (x,y,z-1)
 				if y > by and z > bz and inside != (sdf[i + sx] < 0.0):
 					_quad(idx, vmap[l], vmap[l - w], vmap[l - w - wh], vmap[l - wh], inside)
-				# spigolo lungo Y: celle (x,y,z) (x,y,z-1) (x-1,y,z-1) (x-1,y,z)
+				# edge along Y: cells (x,y,z) (x,y,z-1) (x-1,y,z-1) (x-1,y,z)
 				if x > bx and z > bz and inside != (sdf[i + sy] < 0.0):
 					_quad(idx, vmap[l], vmap[l - wh], vmap[l - 1 - wh], vmap[l - 1], inside)
-				# spigolo lungo Z: celle (x,y,z) (x-1,y,z) (x-1,y-1,z) (x,y-1,z)
+				# edge along Z: cells (x,y,z) (x-1,y,z) (x-1,y-1,z) (x,y-1,z)
 				if x > bx and y > by and inside != (sdf[i + sz] < 0.0):
 					_quad(idx, vmap[l], vmap[l - 1], vmap[l - 1 - w], vmap[l - w], inside)
 	if idx.is_empty():
 		return []
 	if soup:
-		# per le collisioni: scarto i triangoli schiacciati (area quasi zero),
-		# che la fisica Jolt rifiuta
+		# for collisions: discard squashed triangles (almost zero area),
+		# which the Jolt physics rejects
 		var faces := PackedVector3Array()
-		var min_area2 := pow(0.2 * step * step, 2.0) # area minima: 10% di una faccia di cella
+		var min_area2 := pow(0.2 * step * step, 2.0) # minimum area: 10% of a cell face
 		for k in range(0, idx.size(), 3):
 			var a := cell_pos[idx[k]]
 			var b := cell_pos[idx[k + 1]]
@@ -175,17 +174,17 @@ static func build_chunk(sdf: PackedFloat32Array, nx: int, ny: int, nz: int,
 				faces.append(a)
 				faces.append(b)
 				faces.append(c)
-		# pochi triangoli (briciole, lamine): non vale una forma di collisione, e
-		# Jolt rifiuterebbe le forme fatte solo di triangoli minuscoli
+		# few triangles (crumbs, thin sheets): not worth a collision shape, and
+		# Jolt would reject shapes made only of tiny triangles
 		if faces.size() < 24:
 			return []
 		return [faces]
 	return [cell_pos, cell_nrm, idx]
 
 
-# Aggiunge due triangoli. Godot considera "davanti" le facce con i vertici in
-# senso orario visti da fuori: se il legno sta dal lato del vertice di partenza
-# dello spigolo, l'ordine va invertito.
+# Adds two triangles. Godot treats as "front" the faces whose vertices are
+# clockwise seen from outside: if the wood is on the side of the edge's start
+# vertex, the order must be flipped.
 static func _quad(idx: PackedInt32Array, a: int, b: int, c: int, d: int, flip: bool) -> void:
 	if flip:
 		var t := b

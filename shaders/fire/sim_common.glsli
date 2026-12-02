@@ -1,31 +1,31 @@
-// Parti comuni dei kernel del fuoco (incluso da ogni sim_*.glsl).
-// Tutto è in unità di griglia: celle cubiche, secondi. La conversione da metri
-// la fa fire_sim.gd una volta sola.
+// Common parts of the fire kernels (included by every sim_*.glsl).
+// Everything is in grid units: cubic cells, seconds. The conversion from metres
+// is done by fire_sim.gd only once.
 
 layout(local_size_x = 4, local_size_y = 4, local_size_z = 4) in;
 
-// 128 byte, identico in ogni kernel (Godot verifica la dimensione esatta).
+// 128 bytes, identical in every kernel (Godot checks the exact size).
 layout(push_constant, std430) uniform Params {
-	ivec4 size; // xyz griglia, w = numero emettitori
-	ivec4 info; // x = numero ostacoli, y = passo, z = flag, w = -
-	vec4 p0;    // dt, tempo, galleggiamento (celle/s² per unità T), vorticità (eps)
-	vec4 p1;    // velocità di combustione, calore rilasciato, raffreddamento T^4, fuliggine prodotta
-	vec4 p2;    // dissipazione velocità, fumo, peso del fumo (celle/s²), dissipazione combustibile
-	vec4 p3;    // T di accensione, rimescolamento prodotti, tiraggio (celle/s), turbolenza (celle/s²)
-	vec4 p4;    // frequenza turbolenza (1/celle), velocità massima (celle/s), ossigeno consumato, spinta emettitori (celle/s)
-	vec4 p5;    // combustibile emesso (/s), fumo emesso (/s), T emettitori, raffreddamento per mescolamento (1/s)
+	ivec4 size; // xyz grid, w = number of emitters
+	ivec4 info; // x = number of obstacles, y = step, z = flag, w = -
+	vec4 p0;    // dt, time, buoyancy (cells/s² per unit T), vorticity (eps)
+	vec4 p1;    // combustion speed, heat released, T^4 cooling, soot produced
+	vec4 p2;    // velocity dissipation, smoke, smoke weight (cells/s²), fuel dissipation
+	vec4 p3;    // ignition T, products remixing, draft (cells/s), turbulence (cells/s²)
+	vec4 p4;    // turbulence frequency (1/cells), maximum velocity (cells/s), oxygen consumed, emitter push (cells/s)
+	vec4 p5;    // fuel emitted (/s), smoke emitted (/s), emitter T, cooling by mixing (1/s)
 } pc;
-// info.z e info.w portano due float (bit a bit): non c'è più posto nei 128 byte.
-// info.z = frequenza della seconda ottava di turbolenza (1/celle), info.w = aria laterale della stanza (celle/s).
+// info.z and info.w carry two floats (bit by bit): there is no more room in the 128 bytes.
+// info.z = frequency of the second turbulence octave (1/cells), info.w = lateral room air (cells/s).
 
-// Flag dell'ostacolo (canale g della maschera): bit 0..5 vicini solidi -x +x -y +y -z +z, bit 6 cella solida.
+// Obstacle flags (g channel of the mask): bits 0..5 solid neighbours -x +x -y +y -z +z, bit 6 solid cell.
 const uint F_SOLID = 64u;
 
 bool outside(ivec3 p) {
 	return any(lessThan(p, ivec3(0))) || any(greaterThanEqual(p, pc.size.xyz));
 }
 
-// Bordi aperti: sopra (canna fumaria) e davanti (bocca del camino, +z). Gli altri sono pareti.
+// Open edges: top (flue) and front (fireplace mouth, +z). The others are walls.
 bool open_boundary(ivec3 p) {
 	return p.y >= pc.size.y || p.z >= pc.size.z;
 }
@@ -46,9 +46,9 @@ float vnoise(vec3 x) {
 					mix(hash13(i + vec3(0, 1, 1)), hash13(i + vec3(1, 1, 1)), f.x), f.y), f.z);
 }
 
-// Hash intero dei vertici del reticolo (mescolatore di "lowbias32"): uniforme e senza
-// periodi corti, a differenza di hash13 sui reticoli grandi. Un solo uint per vertice,
-// spezzato in tre componenti: le moltiplicazioni intere costano sulle iGPU.
+// Integer hash of the lattice vertices ("lowbias32" mixer): uniform and without
+// short periods, unlike hash13 on large lattices. A single uint per vertex,
+// split into three components: integer multiplications are costly on iGPUs.
 vec3 grad3(ivec3 p) {
 	uvec3 q = uvec3(p);
 	uint h = q.x * 0x8da6b343u + q.y * 0xd8163841u + q.z * 0xcb1ab31fu;
@@ -61,9 +61,9 @@ vec3 grad3(ivec3 p) {
 			* vec3(2.0 / 2047.0, 2.0 / 2047.0, 2.0 / 1023.0) - 1.0;
 }
 
-// Rumore a gradiente con derivate analitiche (Quilez): x = valore, yzw = gradiente.
-// shift sposta il reticolo di un numero intero di celle: un campo nuovo e indipendente
-// senza perdere precisione (i float grandi tremerebbero).
+// Gradient noise with analytic derivatives (Quilez): x = value, yzw = gradient.
+// shift moves the lattice by an integer number of cells: a new independent field
+// without losing precision (large floats would jitter).
 vec4 gnoised(vec3 x, ivec3 shift) {
 	vec3 fl = floor(x);
 	ivec3 i = ivec3(fl) + shift;
@@ -97,9 +97,9 @@ vec4 gnoised(vec3 x, ivec3 shift) {
 	return vec4(val, der);
 }
 
-// Il tempo come quarta dimensione: due campi indipendenti (reticoli spostati con l'indice
-// dell'intervallo) sfumati con pesi cos/sin, quindi varianza costante: le forme nascono e
-// muoiono invece di scorrere su un nastro. tau = tempo * velocità di evoluzione.
+// Time as a fourth dimension: two independent fields (lattices shifted with the interval
+// index) cross-faded with cos/sin weights, hence constant variance: the shapes are born and
+// die instead of scrolling on a belt. tau = time * evolution speed.
 vec4 gnoised_t(vec3 x, float tau, int chan) {
 	float k = floor(tau);
 	float f = tau - k;
@@ -111,9 +111,9 @@ vec4 gnoised_t(vec3 x, float tau, int chan) {
 	return a * cos(f * 1.5707963) + b * sin(f * 1.5707963);
 }
 
-// Campo a divergenza nulla e media zero da due soli rumori: grad(a) x grad(b) =
-// rot(a grad b) (il trucco di Bridson con 2 canali invece di 3). Gradienti nello spazio
-// del rumore (adimensionali).
+// Divergence-free, zero-mean field from just two noises: grad(a) x grad(b) =
+// rot(a grad b) (Bridson's trick with 2 channels instead of 3). Gradients in the noise
+// space (dimensionless).
 vec3 curl_noise_t(vec3 x, float tau, int oct) {
 	vec3 ga = gnoised_t(x, tau, oct * 2).yzw;
 	vec3 gb = gnoised_t(x + vec3(31.4, 0.0, 17.9), tau + 0.43, oct * 2 + 1).yzw;

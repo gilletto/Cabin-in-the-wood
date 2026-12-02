@@ -1,19 +1,19 @@
 extends Node3D
-## Attrezzi: selezione, movimento sul pezzo e azione sul legno.
+## Tools: selection, movement over the piece and action on the wood.
 ##
-## Come in Trash Goblin l'attrezzo segue il cursore e si appoggia alla
-## superficie del pezzo; poi ogni attrezzo ha il suo gesto:
-##   Ascia ........... tieni premuto per caricare, rilascia per colpire
-##   Scalpello ....... clic = colpo di mazzuolo
-##   Coltello ........ trascina: toglie fettine a fondo piatto (faccette)
-##   Sgorbia ......... trascina: scava un canale a U
-##   Sega ............ clicca dove tagliare, poi muovi il mouse su e giù
-##   Carta vetrata ... tieni premuto e strofina
+## As in Trash Goblin the tool follows the cursor and rests on the
+## surface of the piece; then each tool has its own gesture:
+##   Axe ............ hold to charge, release to strike
+##   Chisel ......... click = mallet blow
+##   Knife .......... drag: removes thin slices with a flat bottom (facets)
+##   Gouge .......... drag: digs a U-shaped channel
+##   Saw ............ click where to cut, then move the mouse up and down
+##   Sandpaper ...... hold and rub
 ##
-## Coltello e sgorbia mantengono la quota per tutta la passata: il filo scorre
-## su un piano fissato all'inizio del gesto, attraversa un solco vuoto senza
-## ricadervi e riprende a tagliare sulla cresta successiva. A mouse fermo non
-## approfondisce. Mentre taglia, sulla lama cresce un solo ricciolo.
+## Knife and gouge keep their height for the whole pass: the edge slides
+## on a plane fixed at the start of the gesture, crosses an empty groove without
+## falling into it and resumes cutting on the next ridge. With the mouse still it does
+## not dig deeper. While cutting, a single curl grows on the blade.
 
 signal tool_changed(index: int)
 
@@ -26,26 +26,26 @@ const BenchCamera := preload("res://scripts/bench_camera.gd")
 enum { AXE, CHISEL, KNIFE, GOUGE, SAW, SAND, DRAWKNIFE, SCRAPER }
 
 const INFO := [
-	{"name": "Ascia", "hint": "Tieni premuto per caricare il colpo, rilascia per colpire"},
-	{"name": "Scalpello", "hint": "Clicca per dare un colpo di mazzuolo"},
-	{"name": "Coltello", "hint": "Trascina in linea retta. In ortogonale sul bordo taglia fino al cursore (max 5 mm): la linea mostra il nuovo contorno. Maiusc: passata sottile"},
-	{"name": "Sgorbia", "hint": "Trascina: scava la conca seguendo la superficie. Maiusc: passata sottile. Rosso = andresti oltre la forma"},
-	{"name": "Sega", "hint": "Clicca sulla linea e muovi il mouse. Tasto destro o Alt: gira il pezzo mentre seghi. Clic sul solco: riprendi. V: verticale/orizzontale"},
-	{"name": "Carta vetrata", "hint": "Strofina per levigare. T cambia grana: grossa (spiana) / fine (liscia)"},
-	{"name": "Due manici", "hint": "Coltello a due manici: tira in linea retta, toglie fette larghe e lunghe. Maiusc: passata sottile"},
-	{"name": "Raschietto", "hint": "Strofina: toglie un velo di 0,4 mm seguendo la curva, per rifinire. Maiusc: 0,15 mm. Rosso = qui consumi la forma"},
+	{"name": "Axe", "hint": "Hold to charge the blow, release to strike"},
+	{"name": "Chisel", "hint": "Click to give a mallet blow"},
+	{"name": "Knife", "hint": "Drag in a straight line. In orthographic on the edge it cuts up to the cursor (max 5 mm): the line shows the new outline. Shift: thin pass"},
+	{"name": "Gouge", "hint": "Drag: digs the hollow following the surface. Shift: thin pass. Red = you would go past the shape"},
+	{"name": "Saw", "hint": "Click on the line and move the mouse. Right button or Alt: turn the piece while sawing. Click on the kerf: resume. V: vertical/horizontal"},
+	{"name": "Sandpaper", "hint": "Rub to smooth. T changes grit: coarse (flattens) / fine (smooths)"},
+	{"name": "Drawknife", "hint": "Two-handled knife: pull in a straight line, removes wide, long slices. Shift: thin pass"},
+	{"name": "Scraper", "hint": "Rub: removes a 0.4 mm veil following the curve, to finish. Shift: 0.15 mm. Red = here you wear down the shape"},
 ]
 
-## Carta vetrata: [raggio m, forza dello smusso, legno consumato per passata (voxel),
-## spianatura massima per passata (voxel), sporgenza minima che si tocca (voxel)].
-## La grossa spiana creste e gradini seguendo la curva del pezzo; la fine
-## rifinisce le ondine rimaste. Nessuna delle due aggiunge legno.
+## Sandpaper: [radius m, bevel strength, wood consumed per pass (voxels),
+## maximum flattening per pass (voxels), minimum protrusion that gets touched (voxels)].
+## Coarse flattens ridges and steps following the piece's curve; fine
+## finishes the remaining ripples. Neither adds wood.
 const GRITS := [[0.011, 0.35, 0.0, 0.3, 0.15], [0.009, 0.5, 0.0, 0.1, 0.05]]
-const GRIT_NAMES := ["grossa (spiana)", "fine (liscia)"]
+const GRIT_NAMES := ["coarse (flattens)", "fine (smooths)"]
 
-const SAW_RATE := 0.00009 ## metri di taglio per pixel di movimento
-const CUT_STEP := 0.0018 ## ogni quanto coltello e sgorbia tolgono legno (m)
-const CURL_MAX := 0.07 ## oltre questa lunghezza il ricciolo si stacca da solo
+const SAW_RATE := 0.00009 ## metres of cut per pixel of movement
+const CUT_STEP := 0.0018 ## how often knife and gouge remove wood (m)
+const CURL_MAX := 0.07 ## beyond this length the curl detaches by itself
 
 var piece: WoodPiece
 var camera: BenchCamera
@@ -67,82 +67,82 @@ var _kick := 0.0
 var _scrub_phase := 0.0
 var _sound_accum := 0.0
 
-# passata di coltello/sgorbia (piano fisso, in coordinate del pezzo)
+# knife/gouge pass (fixed plane, in piece coordinates)
 var _plane_p := Vector3.ZERO
 var _plane_n := Vector3.UP
 var _last_pos := Vector3.ZERO
 var _blade := Vector3.ZERO
 var _stroke_dir := Vector3.ZERO
 
-# ricciolo che cresce sulla lama
+# curl growing on the blade
 var _curl_node: MeshInstance3D
 var _curl_len := 0.0
 var _curl_built := 0.0
 var _curl_air := 0.0
 var _curl_color := Color(0.86, 0.72, 0.54)
 
-# anteprima del taglio: impronta della lama + freccia nella direzione del taglio
+# cut preview: blade footprint + arrow in the cut direction
 var _preview: MeshInstance3D
 var _preview_mat: StandardMaterial3D
 var _preview_meshes := {}
-var _hover_dir := Vector3.ZERO # direzione prevista prima di cliccare (mondo)
+var _hover_dir := Vector3.ZERO # direction expected before clicking (world)
 var _prev_hover := Vector3.ZERO
 var _prev_hover_ok := false
 var _cutting_now := false
-# il coltello taglia in linea retta: direzione bloccata dopo i primi millimetri
-var _line_origin := Vector3.ZERO # coordinate del pezzo
+# the knife cuts in a straight line: direction locked after the first millimetres
+var _line_origin := Vector3.ZERO # piece coordinates
 var _line_dir := Vector3.ZERO
 var _line_t := 0.0
-# piano medio della superficie sotto il cursore (ignora piccoli colpi e solchi)
+# mean plane of the surface under the cursor (ignores small dents and grooves)
 var _hover_fit_n := Vector3.ZERO
 var _fit_pointer := Vector2(-999.0, -999.0)
-# coltelli in vista ortogonale: vicino al contorno la lama si appoggia sul
-# profilo che vedi e lo rifila per tutto lo spessore ("bordo"); in mezzo alla
-# faccia si appoggia piatta sulla faccia rivolta verso di te
+# knives in orthographic view: near the outline the blade rests on the
+# profile you see and trims it through the whole thickness ("edge"); in the middle
+# of the face it rests flat on the face turned towards you
 var _edge_mode := false
 var _hover_edge := {}
 var _edge_pointer := Vector2(-999.0, -999.0)
 var _edge_frame := -1
-const EDGE_DEPTH := 0.0022 ## passata standard sul profilo (cliccando fuori dal legno)
-const EDGE_MAX := 0.005 ## sul profilo il coltello taglia fino al cursore, al massimo così
+const EDGE_DEPTH := 0.0022 ## standard pass on the profile (clicking outside the wood)
+const EDGE_MAX := 0.005 ## on the profile the knife cuts up to the cursor, at most this much
 var _edge_depth := EDGE_DEPTH
 var _edge_depth_hover := EDGE_DEPTH
-## Maiusc tenuto premuto: passata sottile (coltelli e sgorbia), per gli ultimi
-## millimetri. La scena lo aggiorna; si blocca all'inizio della passata.
+## Shift held: thin pass (knives and gouge), for the last
+## millimetres. The scene updates it; it locks at the start of the pass.
 var fine := false
 var _fine := false
-const ABOVE := 0.008 ## la fetta del coltello porta via anche quanto sta sopra la lama, fino a qui
-## Raschietto: abbassa la superficie di un velo uniforme sotto la lama (rifinitura)
+const ABOVE := 0.008 ## the knife slice also removes what is above the blade, up to here
+## Scraper: lowers the surface by a uniform thin layer under the blade (finishing)
 const SCRAPE_RADIUS := 0.006
 const SCRAPE_DEPTH := 0.0004
 const SCRAPE_DEPTH_FINE := 0.00015
 var _scrape_last := Vector3.ZERO
 
-# sgorbia: segue la superficie con una normale smussata; entra piano e poi affonda
+# gouge: follows the surface with a smoothed normal; enters gently then sinks
 var _gouge_n := Vector3.UP
 var _stroke_len := 0.0
-var grit := 0 ## carta vetrata: 0 grossa, 1 fine
+var grit := 0 ## sandpaper: 0 coarse, 1 fine
 
 var _saw := {}
-var _saw_guide: MeshInstance3D # linea di taglio della sega
+var _saw_guide: MeshInstance3D # saw cut line
 var _saw_guide_mat: StandardMaterial3D
-const SAW_GUIDE_ALPHA := 0.28 ## linea leggera prima del clic
-const SAW_GUIDE_ALPHA_CUT := 0.16 ## mentre si sega: solo il tratto ancora da tagliare
-var saw_horizontal := false ## sega: taglio orizzontale sullo schermo (tasto V)
-var _kerf := {} ## ultimo taglio di sega, per riprenderlo nello stesso solco
-const KERF_SNAP := 0.003 ## entro quanti metri dal solco il clic riprende il taglio
+const SAW_GUIDE_ALPHA := 0.28 ## faint line before the click
+const SAW_GUIDE_ALPHA_CUT := 0.16 ## while sawing: only the part still to be cut
+var saw_horizontal := false ## saw: horizontal cut on the screen (V key)
+var _kerf := {} ## last saw cut, to resume it in the same kerf
+const KERF_SNAP := 0.003 ## within how many metres of the kerf a click resumes the cut
 var _sand_timer := 0.0
 var _sand_moved := false
 var _sand_sound := 0.0
 
-const PREVIEW_READY := Color(0.6, 0.9, 1.0) ## celeste: pronto a tagliare
-const PREVIEW_CUTTING := Color(1.0, 0.82, 0.35) ## giallo: sta togliendo legno
-const PREVIEW_AIR := Color(0.75, 0.75, 0.75, 0.6) ## grigio: la lama passa nel vuoto
-const PREVIEW_LAST := Color(1.0, 0.6, 0.2) ## arancio: ultima passata, poi c'è la forma
-const PREVIEW_OVER := Color(1.0, 0.25, 0.2) ## rosso: questa passata va oltre la forma
+const PREVIEW_READY := Color(0.6, 0.9, 1.0) ## light blue: ready to cut
+const PREVIEW_CUTTING := Color(1.0, 0.82, 0.35) ## yellow: removing wood
+const PREVIEW_AIR := Color(0.75, 0.75, 0.75, 0.6) ## grey: the blade passes through empty space
+const PREVIEW_LAST := Color(1.0, 0.6, 0.2) ## orange: last pass, then the shape is reached
+const PREVIEW_OVER := Color(1.0, 0.25, 0.2) ## red: this pass goes beyond the shape
 
-## Con la sagoma accesa: quanto legno resterebbe sopra la forma dopo questa
-## passata (m, negativo = la passata va oltre la forma). NAN se non si sa.
+## With the guide on: how much wood would remain above the shape after this
+## pass (m, negative = the pass goes beyond the shape). NAN if unknown.
 var pass_left := NAN
 
 
@@ -165,7 +165,7 @@ func setup(p_piece: WoodPiece, p_camera: BenchCamera, p_chips: ChipSystem, p_sfx
 	_preview_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_preview_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_preview_mat.vertex_color_use_as_albedo = true
-	_preview_mat.no_depth_test = true # sempre visibile, anche sotto la lama
+	_preview_mat.no_depth_test = true # always visible, even under the blade
 	_preview_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	_preview_mat.render_priority = 10
 	_preview_meshes[KNIFE] = _make_preview(0.009, false)
@@ -178,7 +178,7 @@ func setup(p_piece: WoodPiece, p_camera: BenchCamera, p_chips: ChipSystem, p_sfx
 	_preview.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_preview.visible = false
 	add_child(_preview)
-	# sega: lastra sottile larga quanto il taglio vero, sul piano dove scenderà la lama
+	# saw: thin slab as wide as the real cut, on the plane where the blade will go down
 	var guide_mat := StandardMaterial3D.new()
 	guide_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	guide_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -220,27 +220,27 @@ func _is_blade() -> bool:
 	return current == KNIFE or current == GOUGE or current == DRAWKNIFE
 
 
-# Coltello e coltello a due manici tagliano in linea retta a quota fissa.
+# Knife and drawknife cut in a straight line at a fixed height.
 func _is_straight() -> bool:
 	return current == KNIFE or current == DRAWKNIFE
 
 
-# Normale del taglio in corso: piano fisso per i coltelli, superficie per la sgorbia.
+# Normal of the cut in progress: fixed plane for the knives, surface for the gouge.
 func _cut_normal() -> Vector3:
 	return _gouge_n if current == GOUGE else _plane_normal()
 
 
-## Punto del legno sotto il cursore (mondo), oppure INF se il cursore è fuori dal pezzo.
+## Point of the wood under the cursor (world), or INF if the cursor is off the piece.
 func hover_point() -> Vector3:
 	return _hit_pos if _hit else Vector3(INF, INF, INF)
 
 
-## Per il test automatico: carica attuale dell'ascia (0-1).
+## For the automatic test: current axe charge (0-1).
 func axe_charge() -> float:
 	return _charge
 
 
-## Per il test automatico: fronte del taglio di sega e sua direzione (coordinate del pezzo).
+## For the automatic test: front of the saw cut and its direction (piece coordinates).
 func saw_front_local() -> Vector3:
 	if _saw.is_empty():
 		return Vector3(INF, INF, INF)
@@ -251,22 +251,22 @@ func saw_dir_local() -> Vector3:
 	return Vector3.ZERO if _saw.is_empty() else _saw["f"]
 
 
-## Per il test automatico: true quando la sega ha attraversato tutto il pezzo.
+## For the automatic test: true when the saw has gone all the way through the piece.
 func saw_through() -> bool:
 	return not _saw.is_empty() and bool(_saw["checked"])
 
 
-## Solo per il test automatico: stato del gesto in corso.
+## Only for the automatic test: state of the gesture in progress.
 func debug_state() -> String:
 	var n := _cut_normal() if _stroke_active else _hit_normal
-	return "attivo=%s hit=%s normale=%s linea=%s gesto=%s previsto=%s taglio=%s modello_x=%s" % [
+	return "active=%s hit=%s normal=%s line=%s stroke=%s expected=%s cut=%s model_x=%s" % [
 		_stroke_active, _hit, n.snapped(Vector3.ONE * 0.01), _line_dir.snapped(Vector3.ONE * 0.01),
 		_stroke_dir.snapped(Vector3.ONE * 0.01), _hover_dir.snapped(Vector3.ONE * 0.01),
 		_current_cut_dir(n).snapped(Vector3.ONE * 0.01),
 		_models[current].global_transform.basis.x.snapped(Vector3.ONE * 0.01)]
 
 
-# --- Input (chiamati dalla scena, oppure dal test automatico) -----------------
+# --- Input (called by the scene, or by the automatic test) -----------------
 
 func pointer_moved(pos: Vector2, relative: Vector2) -> void:
 	_pointer = pos
@@ -299,7 +299,7 @@ func press(pos: Vector2) -> void:
 			if _hit:
 				_strike(0.0)
 		KNIFE, GOUGE, DRAWKNIFE:
-			# in ortogonale si può partire anche appena fuori dal contorno
+			# in orthographic you can also start just outside the outline
 			if _hit or _ortho_straight():
 				_begin_cut()
 		SAND:
@@ -336,7 +336,7 @@ func release(pos: Vector2) -> void:
 	_edge_mode = false
 	_stroke_dir = Vector3.ZERO
 	chips.dust_at(Vector3.ZERO, false)
-	# lamine sottili e pezzi rimasti isolati si staccano a fine gesto
+	# thin sheets and isolated pieces detach at the end of the gesture
 	piece.end_stroke()
 
 
@@ -350,8 +350,8 @@ func _process(delta: float) -> void:
 	_kick = move_toward(_kick, 0.0, delta * 6.0)
 	if _pressing and current == SAND:
 		_sand_step(delta)
-	# carta vetrata e raschietto: con la sagoma accesa dicono se qui si andrebbe
-	# dentro la forma oltre la tolleranza
+	# sandpaper and scraper: with the guide on they say whether here you would
+	# go inside the shape beyond the tolerance
 	if current == SAND and Engine.get_process_frames() % 4 == 0:
 		var over := sand_left_at(_pointer)
 		pass_left = over if not is_nan(over) and over < -WoodPiece.TOL_OVER else NAN
@@ -364,10 +364,10 @@ func _process(delta: float) -> void:
 	_place_saw_guide()
 
 
-# --- Dove punta il cursore -----------------------------------------------------
+# --- Where the cursor points -----------------------------------------------------
 
-# Il raggio va direttamente contro la griglia del legno (non contro le
-# collisioni), così è preciso anche a metà di un gesto.
+# The ray goes straight against the wood grid (not against the
+# collisions), so it is precise even halfway through a gesture.
 func _update_hover() -> void:
 	var frame := Engine.get_process_frames()
 	if frame == _hover_frame and _hover_pointer == _pointer:
@@ -381,17 +381,17 @@ func _update_hover() -> void:
 		_hit_normal = res["normal"]
 
 
-# --- Ascia e scalpello: colpi -------------------------------------------------
+# --- Axe and chisel: blows -------------------------------------------------
 
 func _strike(charge: float) -> void:
 	var axe := current == AXE
 	var cb := camera.global_transform.basis
 	var dir := _strike_dir()
-	# asse del filo: per l'ascia è lungo la testa, per lo scalpello è la larghezza della lama
+	# edge axis: for the axe it is along the head, for the chisel it is the blade width
 	var across := _perp(cb.x, -dir).cross(-dir).normalized() if axe else _perp(cb.z, -dir)
 	var third := dir.cross(across).normalized()
 	var k := lerpf(0.45, 1.25, charge) if axe else 1.0
-	# semiassi: lungo il filo, in profondità, di spessore
+	# semi-axes: along the edge, in depth, in thickness
 	var radii := Vector3(0.011, 0.0065, 0.008) * k if axe else Vector3(0.0048, 0.0034, 0.0026)
 	var center := _hit_pos + dir * radii.y * 0.45
 	var inv := piece.global_transform.affine_inverse()
@@ -410,15 +410,15 @@ func _strike(charge: float) -> void:
 	sfx.play("chop" if axe else "knock", -2.0 if axe else -4.0)
 
 
-# Direzione del colpo: dentro la superficie, con il manico inclinato verso
-# destra e un po' verso di te, così l'attrezzo non copre il punto di lavoro.
+# Direction of the blow: into the surface, with the handle tilted to the
+# right and a bit towards you, so the tool does not cover the working point.
 func _strike_dir() -> Vector3:
 	var cb := camera.global_transform.basis
 	var handle := _hit_normal * 0.6 + cb.x * 0.35 + cb.z * 0.35 if current == AXE else _hit_normal * 0.75 + cb.x * 0.45 + cb.z * 0.15
 	return -handle.normalized()
 
 
-# --- Coltello e sgorbia: passata a quota fissa ----------------------------------
+# --- Knife and gouge: pass at fixed height ----------------------------------
 
 func _begin_cut() -> void:
 	var inv := piece.global_transform.affine_inverse()
@@ -426,8 +426,8 @@ func _begin_cut() -> void:
 	_edge_mode = false
 	_fine = fine
 	if _ortho_straight():
-		# ortogonale: sul contorno la lama si appoggia sul profilo (normale nel
-		# piano dello schermo), altrimenti piatta sulla faccia rivolta verso di te
+		# orthographic: on the outline the blade rests on the profile (normal in
+		# the screen plane), otherwise flat on the face turned towards you
 		var e := _ortho_edge(_pointer)
 		if not e.is_empty():
 			_edge_mode = true
@@ -438,8 +438,8 @@ func _begin_cut() -> void:
 		else:
 			return
 	elif _hit:
-		# il piano della passata è quello medio della superficie attorno al cursore,
-		# non quello del singolo punto (che può stare sulla parete di una buca)
+		# the pass plane is the mean one of the surface around the cursor,
+		# not that of the single point (which may lie on the wall of a hole)
 		fit = _fit_surface(_hit_pos, _hit_normal)
 	else:
 		return
@@ -465,13 +465,13 @@ func _begin_cut() -> void:
 	_reset_curl()
 
 
-# Sgorbia: di quanto la superficie attorno alla lama (com'era a inizio passata)
-# sta sopra (+) o sotto (-) il punto sotto il cursore, lungo la normale.
+# Gouge: how much the surface around the blade (as it was at the start of the pass)
+# lies above (+) or below (-) the point under the cursor, along the normal.
 func _gouge_level(target: Vector3, n: Vector3) -> float:
 	var cs := camera.unproject_position(target)
 	var r := maxf(cs.distance_to(camera.unproject_position(target + camera.global_transform.basis.x * 0.005)), 4.0)
 	var sum := 0.0
-	var cnt := 1 # il punto sotto il cursore conta zero
+	var cnt := 1 # the point under the cursor counts zero
 	for k in 8:
 		var a := TAU * k / 8.0
 		var sp := cs + Vector2(cos(a), sin(a)) * r
@@ -480,7 +480,7 @@ func _gouge_level(target: Vector3, n: Vector3) -> float:
 			continue
 		var off: Vector3 = (res["position"] as Vector3) - target
 		var h := off.dot(n)
-		# oltre il bordo della coppa o su un'altra faccia: non conta
+		# beyond the bowl rim or on another face: does not count
 		if absf(h) > 0.004 or off.length() > 0.012:
 			continue
 		sum += h
@@ -490,15 +490,15 @@ func _gouge_level(target: Vector3, n: Vector3) -> float:
 	return clampf(sum / cnt, -0.002, 0.002)
 
 
-# Fine della passata di sgorbia: la lama esce risalendo per qualche millimetro,
-# come quando si fa leva per staccare il truciolo, invece di lasciare un gradino.
+# End of the gouge pass: the blade exits rising for a few millimetres,
+# like when levering to detach the shaving, instead of leaving a step.
 func _gouge_exit() -> void:
 	var n := _gouge_n
 	var inv := piece.global_transform.affine_inverse()
 	var r := 0.0052
 	var depth := _below(false) * clampf(_stroke_len / 0.005, 0.35, 1.0)
 	var a := _last_pos + n * (r - depth)
-	# breve: l'uscita deve stare vicino a dove si lascia il mouse, non 7 mm più in là
+	# short: the exit must stay close to where the mouse is released, not 7 mm further
 	var b := _last_pos + _stroke_dir * 0.0035 + n * (r + 0.0003)
 	piece.carve_capsule(inv * a, inv * b, r)
 
@@ -507,12 +507,12 @@ func _plane_normal() -> Vector3:
 	return (piece.global_transform.basis * _plane_n).normalized()
 
 
-# Dove il raggio del cursore incontra il piano della passata.
+# Where the cursor ray meets the pass plane.
 func _blade_on_plane() -> Vector3:
 	var p := piece.to_global(_plane_p)
 	var n := _plane_normal()
 	if _edge_mode:
-		# il piano contiene la visuale: la lama sta dove il cursore "tocca" il profilo
+		# the plane contains the view: the blade is where the cursor "touches" the profile
 		var q := _ray_at_piece_depth(_pointer)
 		return q - n * (q - p).dot(n)
 	var o := camera.project_ray_origin(_pointer)
@@ -528,24 +528,24 @@ func _blade_on_plane() -> Vector3:
 
 func _drag_cut() -> void:
 	if not _stroke_active:
-		# la passata può cominciare anche entrando sul pezzo durante il trascinamento
+		# the pass can also start by entering the piece while dragging
 		_update_hover()
 		if _hit or _ortho_straight():
 			_begin_cut()
 		return
 	var target: Vector3
 	if current == GOUGE:
-		# la sgorbia segue la superficie com'era all'inizio della passata (non il
-		# solco che sta scavando, altrimenti sprofonderebbe a ogni passo) e scava
-		# sempre nella direzione decisa all'inizio (come tenere la sgorbia allo
-		# stesso angolo): passando sopra una parete non la mangia di lato
+		# the gouge follows the surface as it was at the start of the pass (not the
+		# groove it is digging, otherwise it would sink at every step) and always digs
+		# in the direction decided at the start (like holding the gouge at the
+		# same angle): passing over a wall it does not eat it sideways
 		var res := piece.raycast(camera.project_ray_origin(_pointer), camera.project_ray_normal(_pointer), 3.0, true)
 		if res.is_empty():
 			return
 		target = res["position"]
-		# e prende la quota media attorno alla lama, non quella del punto sotto il
-		# cursore: sulle creste lasciate dalle passate prima affonda un po' di più,
-		# nelle valli un po' di meno, così il fondo della coppa si fa liscio
+		# and takes the mean height around the blade, not that of the point under the
+		# cursor: on the ridges left by the previous passes it sinks a bit more,
+		# in the valleys a bit less, so the bottom of the bowl gets smooth
 		target += _gouge_n * _gouge_level(target, _gouge_n)
 	else:
 		target = _blade_on_plane()
@@ -557,7 +557,7 @@ func _drag_cut() -> void:
 	var dist := target.distance_to(_last_pos)
 	if dist < CUT_STEP or dist > 0.12:
 		return
-	# i tratti lunghi (mouse veloce) si dividono in passi da 1 cm
+	# long stretches (fast mouse) are split into 1 cm steps
 	var steps := ceili(dist / 0.01)
 	var start := _last_pos
 	for k in steps:
@@ -577,22 +577,22 @@ func _cut_segment(a: Vector3, b: Vector3) -> void:
 	var inv := piece.global_transform.affine_inverse()
 	var vol := 0.0
 	if current == GOUGE:
-		# canale a U sotto la superficie: entra piano nei primi 5 mm e poi
-		# affonda di 3,2 mm, così ogni passata è una "cucchiaiata" liscia
+		# U-shaped channel under the surface: enters gently in the first 5 mm and then
+		# sinks by 3.2 mm, so each pass is a smooth "spoonful"
 		_stroke_len += dist
 		var depth := _below(false) * clampf(_stroke_len / 0.005, 0.35, 1.0)
 		var r := 0.0052
 		var off := n * (r - depth)
 		vol = piece.carve_capsule(inv * (a + off), inv * (b + off), r)
 	else:
-		# fettina a fondo piatto: toglie tutto ciò che sta sopra il filo per la
-		# larghezza della lama. Coltello: 9 mm, 1,8 mm sotto il piano;
-		# due manici: 32 mm, 2,5 mm sotto il piano. Lascia faccette nette.
+		# flat-bottomed slice: removes everything above the edge for the
+		# blade width. Knife: 9 mm, 1.8 mm below the plane;
+		# drawknife: 32 mm, 2.5 mm below the plane. Leaves clean facets.
 		var half_w := 0.018 if current == DRAWKNIFE else 0.0045
 		var below := _below(_edge_mode)
 		if _edge_mode:
-			# sul profilo in ortogonale: la fetta attraversa tutto lo spessore, così
-			# il contorno che vedi è quello che tagli
+			# on the profile in orthographic: the slice crosses the whole thickness, so
+			# the outline you see is the one you cut
 			half_w = 0.4
 		var above := ABOVE
 		var half_n := (above + below) * 0.5
@@ -612,15 +612,15 @@ func _cut_segment(a: Vector3, b: Vector3) -> void:
 		if _curl_len >= CURL_MAX:
 			_detach_curl()
 	else:
-		# il filo attraversa il vuoto: niente suono, e il ricciolo si stacca
+		# the edge crosses empty space: no sound, and the curl detaches
 		_curl_air += dist
 		if _curl_air > 0.004 and _curl_len > 0.0:
 			_detach_curl()
 
 
-# Il coltello taglia in linea retta: dopo 3 mm la direzione si blocca e la lama
-# può solo avanzare lungo la linea (niente tremolii, faccette dritte).
-# Per cambiare direzione si rilascia e si riparte, come nell'intaglio vero.
+# The knife cuts in a straight line: after 3 mm the direction locks and the blade
+# can only advance along the line (no wobbling, straight facets).
+# To change direction you release and start again, as in real carving.
 func _knife_line(target: Vector3) -> Vector3:
 	var lt := piece.global_transform.affine_inverse() * target
 	var off := lt - _line_origin
@@ -631,15 +631,15 @@ func _knife_line(target: Vector3) -> Vector3:
 		_line_dir = off.normalized()
 	var t := off.dot(_line_dir)
 	if t <= _line_t:
-		return Vector3(INF, INF, INF) # indietro o fermo: la lama non torna
+		return Vector3(INF, INF, INF) # backwards or still: the blade does not go back
 	_line_t = t
 	return piece.to_global(_line_origin + _line_dir * t)
 
 
-# --- Coltelli in vista ortogonale -------------------------------------------------
+# --- Knives in orthographic view -------------------------------------------------
 
-# In ortogonale coltello e due manici lavorano "come li vedi": la direzione non
-# dipende più dalle piccole irregolarità della superficie ma dalla vista.
+# In orthographic, knife and drawknife work "as you see them": the direction no
+# longer depends on small irregularities of the surface but on the view.
 func _ortho_straight() -> bool:
 	return camera.ortho and _is_straight()
 
@@ -648,17 +648,17 @@ func _screen_hit(sp: Vector2) -> bool:
 	return not piece.raycast(camera.project_ray_origin(sp), camera.project_ray_normal(sp)).is_empty()
 
 
-# Punto del raggio del cursore alla profondità del centro del pezzo: in
-# ortogonale la profondità non si vede, il taglio sul profilo la attraversa tutta.
+# Point of the cursor ray at the depth of the piece centre: in
+# orthographic the depth is not visible, the cut on the profile crosses all of it.
 func _ray_at_piece_depth(sp: Vector2) -> Vector3:
 	var o := camera.project_ray_origin(sp)
 	var d := camera.project_ray_normal(sp)
 	return o + d * (piece.global_position - o).dot(d)
 
 
-# Contorno del pezzo vicino al cursore (sullo schermo, entro ~6 mm): normale verso
-# il vuoto (nel piano dello schermo) e punto sul bordo. Vuoto se il cursore è in
-# mezzo a una faccia (o lontano dal pezzo).
+# Outline of the piece near the cursor (on the screen, within ~6 mm): normal towards
+# the void (in the screen plane) and point on the edge. Empty if the cursor is in
+# the middle of a face (or far from the piece).
 func _ortho_edge(sp: Vector2) -> Dictionary:
 	var vh := get_viewport().get_visible_rect().size.y if get_viewport() != null else 900.0
 	var px_per_m := vh / maxf(camera.size, 1e-4)
@@ -676,7 +676,7 @@ func _ortho_edge(sp: Vector2) -> Dictionary:
 	if hits == 0 or hits == 16 or acc.length() < 1.0:
 		return {}
 	var n2 := acc.normalized()
-	# un punto nel legno e uno nel vuoto lungo la normale, poi si stringe sul bordo
+	# one point in the wood and one in the void along the normal, then it narrows onto the edge
 	var a_in := 0.0
 	var b_out := 0.0
 	if _screen_hit(sp):
@@ -708,7 +708,7 @@ func _ortho_edge(sp: Vector2) -> Dictionary:
 	return {"n": n, "p": _ray_at_piece_depth(sp + n2 * a_in)}
 
 
-# Il bordo sotto il cursore prima di cliccare (ricalcolato quando il cursore o il pezzo si muovono).
+# The edge under the cursor before clicking (recomputed when the cursor or the piece move).
 func _update_hover_edge() -> void:
 	if not _ortho_straight():
 		_hover_edge = {}
@@ -721,11 +721,11 @@ func _update_hover_edge() -> void:
 	_hover_edge = _ortho_edge(_pointer)
 
 
-# --- Anteprima del taglio ---------------------------------------------------------
+# --- Cut preview ---------------------------------------------------------
 
-# Piano medio della superficie "come la vedi": alcuni raggi in cerchio attorno
-# al cursore (circa 6 mm) e il piano che passa meglio per i punti colpiti.
-# Restituisce [normale, punto sul piano sotto il cursore].
+# Mean plane of the surface "as you see it": some rays in a circle around
+# the cursor (about 6 mm) and the plane that best fits the hit points.
+# Returns [normal, point on the plane under the cursor].
 func _fit_surface(center: Vector3, fallback_n: Vector3) -> Array:
 	var cb := camera.global_transform.basis
 	var cs := camera.unproject_position(center)
@@ -735,8 +735,8 @@ func _fit_surface(center: Vector3, fallback_n: Vector3) -> Array:
 		var a := TAU * k / 6.0
 		var sp := cs + Vector2(cos(a), sin(a)) * r
 		var res := piece.raycast(camera.project_ray_origin(sp), camera.project_ray_normal(sp))
-		# vicino a un bordo il raggio scavalca la superficie e colpisce il legno
-		# dietro (o un'altra faccia lontana): quei punti storcerebbero il piano
+		# near an edge the ray jumps over the surface and hits the wood
+		# behind (or another far face): those points would skew the plane
 		if not res.is_empty() and (res["position"] as Vector3).distance_to(center) < 0.015 \
 				and (res["normal"] as Vector3).dot(fallback_n) > 0.0:
 			pts.append(res["position"])
@@ -753,12 +753,12 @@ func _fit_surface(center: Vector3, fallback_n: Vector3) -> Array:
 		return [fallback_n, center]
 	n = n.normalized()
 	if n.dot(cb.z) < 0.0:
-		n = -n # verso chi guarda
-	# un piano quasi di taglio rispetto alla visuale non si può lavorare (la lama
-	# andrebbe "dietro"): meglio la normale del punto sotto il cursore
+		n = -n # towards the viewer
+	# a plane almost edge-on to the view cannot be worked (the blade
+	# would go "behind"): better the normal of the point under the cursor
 	if n.dot(cb.z) < 0.2 or n.dot(fallback_n) < 0.3:
 		return [fallback_n, center]
-	# il punto sul piano medio proprio sotto il cursore
+	# the point on the mean plane right under the cursor
 	var o := camera.project_ray_origin(cs)
 	var d := camera.project_ray_normal(cs)
 	var den := d.dot(n)
@@ -768,7 +768,7 @@ func _fit_surface(center: Vector3, fallback_n: Vector3) -> Array:
 	return [n, p0]
 
 
-# Direzione prevista prima di cliccare: segue il movimento del mouse sul pezzo.
+# Direction expected before clicking: follows the mouse movement over the piece.
 func _track_hover_dir() -> void:
 	_update_hover()
 	if not _hit:
@@ -779,7 +779,7 @@ func _track_hover_dir() -> void:
 		_hover_fit_n = _fit_surface(_hit_pos, _hit_normal)[0]
 	var n := _hover_fit_n if _hover_fit_n != Vector3.ZERO else _hit_normal
 	if _ortho_straight():
-		n = camera.global_transform.basis.z # il gesto conta per come lo vedi sullo schermo
+		n = camera.global_transform.basis.z # the gesture counts as you see it on the screen
 	if not _prev_hover_ok:
 		_prev_hover = _hit_pos
 		_prev_hover_ok = true
@@ -796,8 +796,8 @@ func _track_hover_dir() -> void:
 
 func _place_preview() -> void:
 	if current == SCRAPER:
-		# impronta del raschietto sulla superficie: celeste, gialla mentre toglie,
-		# rossa se lì consumeresti la forma
+		# scraper footprint on the surface: light blue, yellow while it removes,
+		# red if you would wear down the shape there
 		if not _hit:
 			_preview.visible = false
 			return
@@ -836,7 +836,7 @@ func _place_preview() -> void:
 		n = camera.global_transform.basis.z
 	elif _hit:
 		pos = _hit_pos
-		# il piano medio si aggiorna anche quando il pezzo ruota sotto il cursore fermo
+		# the mean plane updates even when the piece rotates under the still cursor
 		if Engine.get_process_frames() % 6 == 0:
 			_hover_fit_n = _fit_surface(_hit_pos, _hit_normal)[0]
 		n = _hover_fit_n if _hover_fit_n != Vector3.ZERO else _hit_normal
@@ -845,19 +845,19 @@ func _place_preview() -> void:
 		pass_left = NAN
 		return
 	var dir := _current_cut_dir(n)
-	# sul profilo il calcolo attraversa tutto lo spessore: basta ogni 3 frame
+	# on the profile the computation crosses the whole thickness: every 3 frames is enough
 	if not edge or Engine.get_process_frames() % 3 == 0 or is_nan(pass_left):
 		pass_left = _predict_left(pos, n, edge)
 	if not is_nan(pass_left) and (not _stroke_active or _cutting_now):
-		# rosso solo oltre la tolleranza; arancio = dopo questa passata sei sulla forma
+		# red only beyond the tolerance; orange = after this pass you are on the shape
 		if pass_left < -WoodPiece.TOL_OVER:
 			col = PREVIEW_OVER
 		elif pass_left < WoodPiece.TOL_ON and not _stroke_active:
 			col = PREVIEW_LAST
 	_preview_mat.albedo_color = col
 	if edge:
-		# sul profilo: linea del nuovo contorno, fascia che verrà tolta e freccia,
-		# disegnate nel piano dello schermo (X = verso il vuoto, Z = direzione)
+		# on the profile: new outline line, band that will be removed and arrow,
+		# drawn in the screen plane (X = towards the void, Z = direction)
 		var v := camera.global_transform.basis.z
 		var depth := _below(true)
 		_preview.mesh = _preview_meshes["edge"]
@@ -865,13 +865,13 @@ func _place_preview() -> void:
 		_preview.visible = true
 		return
 	_preview.mesh = _preview_meshes[current]
-	# X = larghezza della lama, Y = normale, Z = direzione del taglio
+	# X = blade width, Y = normal, Z = cut direction
 	_preview.global_transform = Transform3D(Basis(n.cross(dir).normalized(), n, dir), pos)
 	_preview.visible = true
 
 
-## Carta vetrata: quanto andrebbe dentro la forma strofinando qui (m, negativo
-## = consuma la forma). NAN se la sagoma è spenta o il cursore è fuori dal pezzo.
+## Sandpaper: how far it would go inside the shape rubbing here (m, negative
+## = wears down the shape). NAN if the guide is off or the cursor is off the piece.
 func sand_left_at(sp: Vector2) -> float:
 	if piece.guide_mode == WoodPiece.GUIDE_OFF or not piece.guide_ready:
 		return NAN
@@ -883,9 +883,9 @@ func sand_left_at(sp: Vector2) -> float:
 	return -over
 
 
-## Come l'anteprima, ma per un punto dello schermo qualsiasi durante una passata:
-## quanto resterebbe sopra la forma se la lama arrivasse lì (m). È quello che
-## vede un giocatore attento guardando dove sta andando la lama.
+## Like the preview, but for any screen point during a pass:
+## how much would remain above the shape if the blade got there (m). It is what
+## an attentive player sees by looking where the blade is going.
 func pass_left_at(sp: Vector2) -> float:
 	if not _stroke_active or not _is_blade():
 		return NAN
@@ -899,8 +899,8 @@ func pass_left_at(sp: Vector2) -> float:
 			target += _gouge_n * _gouge_level(target, _gouge_n)
 	else:
 		target = _blade_on_plane()
-		# il coltello scorre sulla sua linea dritta (bloccata dopo 3 mm), non
-		# sotto il cursore: la previsione guarda dove andrà davvero la lama
+		# the knife slides on its straight line (locked after 3 mm), not
+		# under the cursor: the prediction looks at where the blade will really go
 		if target.is_finite() and _is_straight() and _line_dir != Vector3.ZERO:
 			var lt := piece.to_local(target) - _line_origin
 			target = piece.to_global(_line_origin + _line_dir * maxf(lt.dot(_line_dir), _line_t))
@@ -910,7 +910,7 @@ func pass_left_at(sp: Vector2) -> float:
 	return _predict_left(target, _cut_normal(), _edge_mode)
 
 
-# Quanto scende la lama sotto la superficie (o sotto il profilo).
+# How far the blade goes below the surface (or below the profile).
 func _below(edge: bool) -> float:
 	var f := _fine if _stroke_active else fine
 	match current:
@@ -929,9 +929,9 @@ func _below(edge: bool) -> float:
 	return 0.0022
 
 
-# Sul profilo in ortogonale il coltello taglia fino al cursore: il nuovo
-# contorno passa dove clicchi (da 0,4 a 5 mm sotto il bordo; 6 mm il due
-# manici). Cliccando fuori dal legno, o proprio sul bordo, la passata standard.
+# On the profile in orthographic the knife cuts up to the cursor: the new
+# outline passes where you click (from 0.4 to 5 mm below the edge; 6 mm the
+# drawknife). Clicking outside the wood, or right on the edge, the standard pass.
 func _edge_depth_at(edge_p: Vector3, edge_n: Vector3) -> float:
 	var std := EDGE_DEPTH * (1.4 if current == DRAWKNIFE else 1.0)
 	var q := _ray_at_piece_depth(_pointer)
@@ -941,18 +941,18 @@ func _edge_depth_at(edge_p: Vector3, edge_n: Vector3) -> float:
 	return minf(d_in, EDGE_MAX * (1.2 if current == DRAWKNIFE else 1.0))
 
 
-# Quanto resterebbe sopra la forma nel punto più profondo della passata.
-# Sul profilo in ortogonale il taglio attraversa tutto lo spessore: conta il
-# punto della forma più vicino lungo la visuale.
+# How much would remain above the shape at the deepest point of the pass.
+# On the profile in orthographic the cut crosses the whole thickness: the
+# closest point of the shape along the view counts.
 func _predict_left(pos: Vector3, n: Vector3, edge: bool) -> float:
 	if piece.guide_mode == WoodPiece.GUIDE_OFF or not piece.guide_ready:
 		return NAN
 	var below := _below(edge)
 	var bottom := pos - n * below
-	# il punto più profondo conta con la distanza vera dalla forma (quanto resta)...
+	# the deepest point counts with the true distance from the shape (what remains)...
 	var left := piece.guide_distance_at(piece.to_local(bottom))
-	# ...ma la lama porta via anche il legno sopra di sé e ai lati: se lì c'è la
-	# forma (un'orecchia che sporge, il bordo di una coppa) la passata la taglia
+	# ...but the blade also removes the wood above it and at the sides: if the
+	# shape is there (a protruding ear, the rim of a bowl) the pass cuts it
 	var dir := _current_cut_dir(n)
 	var across := n.cross(dir).normalized()
 	var hw := 0.0
@@ -966,9 +966,9 @@ func _predict_left(pos: Vector3, n: Vector3, edge: bool) -> float:
 		KNIFE:
 			hw = 0.0045
 	if edge:
-		# sul profilo la fetta attraversa tutto lo spessore: si guarda la forma
-		# lungo la visuale, al fondo e sopra la lama, sotto la lama e 1 mm più
-		# avanti (la fetta sporge oltre la lama)
+		# on the profile the slice crosses the whole thickness: the shape is looked at
+		# along the view, at the bottom and above the blade, below the blade and 1 mm
+		# further ahead (the slice protrudes beyond the blade)
 		var v := camera.global_transform.basis.z
 		var lv := (piece.global_transform.basis.inverse() * v).normalized()
 		var he := piece.half_extents()
@@ -989,7 +989,7 @@ func _predict_left(pos: Vector3, n: Vector3, edge: bool) -> float:
 				if h == 0.0 and w == 0.0 and ahead == 0.0:
 					continue
 				var q := bottom + n * h + across * hw * w + dir * ahead
-				# i lati della sgorbia sono più alti del fondo (canale a U)
+				# the sides of the gouge are higher than the bottom (U-shaped channel)
 				if current == GOUGE:
 					q += n * (hw * w) * (hw * w) / 0.0104
 				var g := piece.guide_sample(piece.to_local(q))
@@ -998,9 +998,9 @@ func _predict_left(pos: Vector3, n: Vector3, edge: bool) -> float:
 	return left
 
 
-# Linea di taglio della sega: prima di cliccare il piano che userà la lama
-# (verticale, di fronte a te), durante il taglio quello bloccato al clic. In
-# vista ortogonale si vede come una striscia dritta larga quanto il taglio.
+# Saw cut line: before clicking the plane the blade will use
+# (vertical, in front of you), during the cut the one locked at the click. In
+# orthographic view it looks like a straight strip as wide as the cut.
 func _place_saw_guide() -> void:
 	if current != SAW or (_saw.is_empty() and not _hit):
 		_saw_guide.visible = false
@@ -1008,14 +1008,14 @@ func _place_saw_guide() -> void:
 	var r: Vector3
 	var u: Vector3
 	var p: Vector3
-	var front := -INF # mentre si sega la linea copre solo il tratto ancora da tagliare
+	var front := -INF # while sawing the line covers only the part still to be cut
 	_saw_guide_mat.albedo_color = Color(PREVIEW_READY, SAW_GUIDE_ALPHA if _saw.is_empty() else SAW_GUIDE_ALPHA_CUT)
 	if _saw.is_empty():
 		var axes := _saw_axes(_hit_pos)
 		r = axes[0]
 		u = axes[1]
 		p = _hit_pos
-		# vicino al solco di prima la striscia ci si aggancia: il clic riprende quel taglio
+		# near the previous kerf the strip snaps to it: the click resumes that cut
 		if _kerf_continues(_saw_plane_local(_hit_pos)):
 			r = (piece.global_transform.basis * _kerf["r"]).normalized()
 			u = (piece.global_transform.basis * _kerf["f"]).normalized()
@@ -1027,14 +1027,14 @@ func _place_saw_guide() -> void:
 		p = piece.to_global(_saw["p0"])
 		front = float(_saw["depth"])
 	var w := r.cross(u).normalized()
-	# la striscia è una riga solo se il piano è visto di taglio: girando il pezzo
-	# diventerebbe una fascia larga che copre il legno, quindi sfuma e sparisce
+	# the strip is a line only if the plane is seen edge-on: turning the piece it
+	# would become a wide band covering the wood, so it fades and disappears
 	var edge_on := clampf(1.0 - absf(r.dot(camera.global_transform.basis.z)) * 4.0, 0.0, 1.0)
 	if edge_on <= 0.0:
 		_saw_guide.visible = false
 		return
 	_saw_guide_mat.albedo_color.a *= edge_on
-	# la striscia copre solo l'ingombro del pezzo, non tutto il banco
+	# the strip covers only the piece's extent, not the whole bench
 	var c := piece.global_position
 	var ext := piece.half_extents()
 	var lo := Vector2(INF, INF)
@@ -1058,9 +1058,9 @@ func _place_saw_guide() -> void:
 	_saw_guide.visible = true
 
 
-# Direzione del taglio: durante la passata quella vera (per il coltello la linea
-# bloccata), prima di cliccare quella prevista dal movimento del mouse; senza
-# movimento recente il taglio va lontano da te.
+# Cut direction: during the pass the real one (for the knife the locked line),
+# before clicking the one expected from the mouse movement; with no recent
+# movement the cut goes away from you.
 func _current_cut_dir(n: Vector3) -> Vector3:
 	var d := Vector3.ZERO
 	if _stroke_active:
@@ -1070,8 +1070,8 @@ func _current_cut_dir(n: Vector3) -> Vector3:
 	if d == Vector3.ZERO:
 		d = _hover_dir if _hover_dir != Vector3.ZERO else -camera.global_transform.basis.z
 	if camera.ortho and _is_straight():
-		# in ortogonale il taglio va sempre lungo lo schermo (mai "dentro" la visuale):
-		# sul profilo segue il contorno, sulla faccia segue il mouse
+		# in orthographic the cut always runs along the screen (never "into" the view):
+		# on the profile it follows the outline, on the face it follows the mouse
 		var v := camera.global_transform.basis.z
 		d -= v * d.dot(v)
 		if d.length_squared() < 1e-8:
@@ -1079,8 +1079,8 @@ func _current_cut_dir(n: Vector3) -> Vector3:
 	return _perp(d, n)
 
 
-# Impronta della lama (dove toglie legno) e freccia (dove va il taglio),
-# disegnate sul piano XZ: X = larghezza, Z = direzione del taglio.
+# Blade footprint (where it removes wood) and arrow (where the cut goes),
+# drawn on the XZ plane: X = width, Z = cut direction.
 func _make_preview(width: float, rounded: bool) -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -1088,7 +1088,7 @@ func _make_preview(width: float, rounded: bool) -> ArrayMesh:
 	var y := 0.0003
 	var fill := Color(1.0, 1.0, 1.0, 0.35)
 	var line := Color(1.0, 1.0, 1.0, 0.95)
-	# impronta della lama, in scala vera, con il bordo ben visibile
+	# blade footprint, at true scale, with a clearly visible border
 	var b := 0.0008
 	_tri(st, Vector3(-hw, y, -0.006), Vector3(hw, y, -0.006), Vector3(hw, y, 0.003), fill)
 	_tri(st, Vector3(-hw, y, -0.006), Vector3(hw, y, 0.003), Vector3(-hw, y, 0.003), fill)
@@ -1098,7 +1098,7 @@ func _make_preview(width: float, rounded: bool) -> ArrayMesh:
 		_tri(st, Vector3(x0, y, -0.006), Vector3(x1, y, -0.006), Vector3(x1, y, 0.003), line)
 		_tri(st, Vector3(x0, y, -0.006), Vector3(x1, y, 0.003), Vector3(x0, y, 0.003), line)
 	if rounded:
-		# sgorbia: filo a U
+		# gouge: U-shaped edge
 		var seg := 12
 		for i in seg:
 			var a0 := PI * float(i) / seg
@@ -1111,18 +1111,18 @@ func _make_preview(width: float, rounded: bool) -> ArrayMesh:
 			_tri(st, i0, o0, o1, line)
 			_tri(st, i0, o1, i1, line)
 	else:
-		# coltello: filo dritto
+		# knife: straight edge
 		_tri(st, Vector3(-hw, y, 0.003), Vector3(hw, y, 0.003), Vector3(hw, y, 0.0045), line)
 		_tri(st, Vector3(-hw, y, 0.003), Vector3(hw, y, 0.0045), Vector3(-hw, y, 0.0045), line)
-	# freccia grande davanti alla lama: dove andrà il taglio
+	# big arrow in front of the blade: where the cut will go
 	_tri(st, Vector3(-0.0022, y, 0.009), Vector3(0.0022, y, 0.009), Vector3(0.0022, y, 0.03), line)
 	_tri(st, Vector3(-0.0022, y, 0.009), Vector3(0.0022, y, 0.03), Vector3(-0.0022, y, 0.03), line)
 	_tri(st, Vector3(-0.009, y, 0.03), Vector3(0.009, y, 0.03), Vector3(0.0, y, 0.045), line)
 	return st.commit()
 
 
-# Anteprima sul profilo (coltelli in ortogonale): X = verso il vuoto, Z = direzione.
-# x = 0 è il nuovo contorno dopo la passata, la fascia fino a EDGE_DEPTH è il legno tolto.
+# Preview on the profile (knives in orthographic): X = towards the void, Z = direction.
+# x = 0 is the new outline after the pass, the band up to EDGE_DEPTH is the wood removed.
 func _make_edge_preview() -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -1130,8 +1130,8 @@ func _make_edge_preview() -> ArrayMesh:
 	var line := Color(1.0, 1.0, 1.0, 0.95)
 	var d := EDGE_DEPTH
 	_quad_xz(st, 0.0, d, -0.008, 0.004, fill)
-	_quad_xz(st, -0.0005, 0.0, -0.012, 0.03, line) # linea del nuovo contorno, anche davanti
-	# freccia nella direzione del taglio, appena fuori dal legno
+	_quad_xz(st, -0.0005, 0.0, -0.012, 0.03, line) # line of the new outline, also in front
+	# arrow in the cut direction, just outside the wood
 	var ax := d + 0.004
 	_quad_xz(st, ax - 0.0011, ax + 0.0011, 0.008, 0.024, line)
 	_tri(st, Vector3(ax - 0.0045, 0.0, 0.024), Vector3(ax + 0.0045, 0.0, 0.024), Vector3(ax, 0.0, 0.033), line)
@@ -1152,7 +1152,7 @@ func _tri(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, col: Color) -> vo
 	st.add_vertex(c)
 
 
-# --- Ricciolo sulla lama ----------------------------------------------------------
+# --- Curl on the blade ----------------------------------------------------------
 
 func _reset_curl() -> void:
 	_curl_len = 0.0
@@ -1164,7 +1164,7 @@ func _reset_curl() -> void:
 func _curl_frame() -> Transform3D:
 	var n := _cut_normal()
 	var dir := _stroke_dir if _stroke_dir != Vector3.ZERO else _perp(-camera.global_transform.basis.z, n)
-	# X = larghezza, Y = normale, Z = indietro rispetto al gesto
+	# X = width, Y = normal, Z = backwards relative to the gesture
 	return Transform3D(Basis(dir.cross(n).normalized(), n, -dir), _blade + n * 0.0002)
 
 
@@ -1195,56 +1195,56 @@ func _curl_kind() -> String:
 	return "d" if current == DRAWKNIFE else "k"
 
 
-# --- Sega -----------------------------------------------------------------------
+# --- Saw -----------------------------------------------------------------------
 
-## Sega: true = taglio orizzontale sullo schermo, false = verticale (tasto V).
+## Saw: true = horizontal cut on the screen, false = vertical (V key).
 func toggle_saw_dir() -> void:
 	if _saw.is_empty():
 		saw_horizontal = not saw_horizontal
 
 
-# Assi del taglio di sega nel mondo: [normale del piano, direzione in cui avanza la lama].
-# Verticale: riga verticale sullo schermo, la lama scende dall'alto dello schermo.
-# Orizzontale: riga orizzontale sullo schermo, la lama entra dal lato del pezzo
-# più vicino al cursore e va verso l'altro.
-# In entrambi i casi la lama avanza lungo la riga sullo schermo e il fronte del
-# taglio è parallelo alla visuale: il pezzo viene tagliato per tutto lo spessore
-# man mano, e il solco che si vede è dritto fino in fondo (prima scendeva verso
-# il pavimento, cioè di sbieco nello spessore, e la fine del solco era storta).
+# Axes of the saw cut in the world: [plane normal, direction in which the blade advances].
+# Vertical: vertical line on the screen, the blade comes down from the top of the screen.
+# Horizontal: horizontal line on the screen, the blade enters from the side of the piece
+# closest to the cursor and goes towards the other.
+# In both cases the blade advances along the line on the screen and the front of the
+# cut is parallel to the view: the piece is cut through its whole thickness
+# as it goes, and the kerf you see is straight to the bottom (before it went down towards
+# the floor, i.e. slanted through the thickness, and the end of the kerf was crooked).
 func _saw_axes(at: Vector3) -> Array:
 	var cb := camera.global_transform.basis
 	if saw_horizontal:
 		var side := cb.x.dot(at - piece.global_position)
 		return [cb.y.normalized(), -cb.x.normalized() if side >= 0.0 else cb.x.normalized()]
 	var r := Vector3(cb.x.x, 0.0, cb.x.z).normalized()
-	# in prospettiva (pezzo visto inclinato sul banco) la lama scende a piombo, come
-	# una sega vera; in ortogonale lungo la riga dello schermo
+	# in perspective (piece seen tilted on the bench) the blade goes down plumb, like
+	# a real saw; in orthographic along the line on the screen
 	return [r, _perp(-cb.y if camera.ortho else Vector3.DOWN, r)]
 
 
-# Piano di taglio nel pezzo per il punto `at` (mondo): [p0, normale, avanzamento,
-# colpi] in coordinate locali. Le direzioni sono riferite alla posa che il pezzo
-# sta raggiungendo: se si clicca mentre il pezzo finisce di girare (dopo una
-# vista o una freccia) il taglio resta comunque dritto sullo schermo.
+# Cut plane in the piece for the point `at` (world): [p0, normal, advance,
+# strokes] in local coordinates. The directions refer to the pose the piece
+# is reaching: if you click while the piece is finishing turning (after a
+# view or an arrow) the cut still stays straight on the screen.
 func _saw_plane_local(at: Vector3) -> Array:
 	var axes := _saw_axes(at)
-	var r: Vector3 = axes[0] # normale del piano di taglio
-	var f: Vector3 = axes[1] # dove avanza il taglio
-	var u := r.cross(f).normalized() # direzione dei colpi di sega
+	var r: Vector3 = axes[0] # normal of the cut plane
+	var f: Vector3 = axes[1] # where the cut advances
+	var u := r.cross(f).normalized() # direction of the saw strokes
 	var gt: Transform3D = piece.goal_transform()
 	var gi: Basis = gt.basis.orthonormalized().transposed()
 	return [piece.global_transform.affine_inverse() * at,
 			(gi * r).normalized(), (gi * f).normalized(), (gi * u).normalized()]
 
 
-# L'ultimo taglio di sega si può riprendere se il pezzo non è stato girato, la
-# storia non è tornata indietro e si clicca vicino al solco: la lama rientra nel
-# suo taglio invece di aprirne uno nuovo accanto (come una sega vera).
+# The last saw cut can be resumed if the piece has not been turned, the
+# history has not gone back and you click near the kerf: the blade re-enters its
+# cut instead of opening a new one next to it (like a real saw).
 func _kerf_continues(plane: Array) -> bool:
 	if _kerf.is_empty() or int(_kerf["serial"]) != piece.history_serial():
 		return false
-	# un taglio che ha già attraversato il pezzo è finito: cliccare sulla faccia
-	# segata vuol dire cominciarne un altro
+	# a cut that has already gone through the piece is finished: clicking on the
+	# sawn face means starting another one
 	if bool(_kerf["checked"]):
 		return false
 	var kr: Vector3 = _kerf["r"]
@@ -1252,14 +1252,14 @@ func _kerf_continues(plane: Array) -> bool:
 	var off := (plane[0] as Vector3) - (_kerf["p0"] as Vector3)
 	if absf(off.dot(kr)) >= KERF_SNAP:
 		return false
-	# stessa vista (piano parallelo) oppure, dopo aver girato il pezzo, un clic
-	# dentro il solco già fatto: la lama rientra nel taglio com'era
+	# same view (parallel plane) or, after turning the piece, a click
+	# inside the kerf already made: the blade re-enters the cut as it was
 	var same_view := absf(kr.dot(plane[1])) > 0.9995 and kf.dot(plane[2]) > 0.99
 	return same_view or off.dot(kf) <= float(_kerf["depth"]) + 0.004
 
 
-## true mentre si sega: si può girare il pezzo per guardare il taglio (il piano
-## resta attaccato al pezzo), ma non riavvolgere.
+## true while sawing: the piece can be turned to look at the cut (the plane
+## stays attached to the piece), but not rewound.
 func is_sawing() -> bool:
 	return _pressing and current == SAW
 
@@ -1271,14 +1271,14 @@ func _start_saw() -> void:
 	var depth := 0.0
 	var cut := 0.0
 	if _kerf_continues(plane):
-		# stesso piano, stessa profondità: si riprende da dove ci si era fermati
+		# same plane, same depth: resume from where it stopped
 		plane = [_kerf["p0"], _kerf["r"], _kerf["f"], _kerf["u"]]
 		p0 = plane[0]
 		lf = plane[2]
 		depth = _kerf["depth"]
 		cut = _kerf["cut"]
 	else:
-		# il taglio parte dal punto più alto del pezzo, così lo attraversa tutto
+		# the cut starts from the highest point of the piece, so it goes through all of it
 		var ext := piece.half_extents()
 		var start := INF
 		for sx in [-1.0, 1.0]:
@@ -1306,16 +1306,16 @@ func _start_saw() -> void:
 func _drag_saw(relative: Vector2) -> void:
 	if _saw.is_empty():
 		return
-	# si sega muovendo il mouse lungo la linea di taglio
-	# conta ogni movimento: dopo aver girato il pezzo la linea sullo schermo può
-	# essere orientata in qualunque modo
+	# you saw by moving the mouse along the cut line
+	# every movement counts: after turning the piece the line on the screen can be
+	# oriented any way
 	var along := relative.x if bool(_saw["h"]) else relative.y
 	var amount := relative.length()
 	if amount <= 0.0:
 		return
 	_saw["travel"] += along
 	var d0: float = _saw["depth"]
-	# finché la lama è ancora in aria scende più in fretta
+	# while the blade is still in the air it goes down faster
 	var cut: float = _saw["cut"]
 	var d1 := d0 + amount * SAW_RATE * (6.0 if cut <= 0.0 else 1.0)
 	var p0: Vector3 = _saw["p0"]
@@ -1332,7 +1332,7 @@ func _drag_saw(relative: Vector2) -> void:
 	if vol > 0.0:
 		_saw["idle"] = 0.0
 	elif cut > 0.0:
-		# la lama non trova più legno: il taglio ha attraversato il pezzo
+		# the blade no longer finds wood: the cut has gone through the piece
 		_saw["idle"] += amount
 		if _saw["idle"] > 90.0 and not _saw["checked"]:
 			_saw["checked"] = true
@@ -1340,13 +1340,13 @@ func _drag_saw(relative: Vector2) -> void:
 
 
 func _end_saw() -> void:
-	# il controllo delle parti staccate lo fa piece.end_stroke() al rilascio
+	# the check for detached parts is done by piece.end_stroke() on release
 	if _saw.is_empty():
 		return
 	_kerf = _saw.duplicate()
 	_kerf["serial"] = piece.history_serial()
-	# il cursore torna sul solco: segando si sposta un po' di lato, così il
-	# prossimo clic riprende lo stesso taglio
+	# the cursor returns onto the kerf: while sawing it drifts a bit to the side, so the
+	# next click resumes the same cut
 	var a := camera.unproject_position(piece.to_global(_saw["p0"]))
 	var gb := piece.global_transform.basis
 	var dir := Vector2.ZERO
@@ -1363,10 +1363,10 @@ func _end_saw() -> void:
 			get_viewport().warp_mouse(to)
 
 
-# --- Raschietto -------------------------------------------------------------------
+# --- Scraper -------------------------------------------------------------------
 
-# Ogni 2,5 mm di strofinata il raschietto abbassa la superficie sotto di sé di
-# un velo uniforme: segue le curve (concave e convesse), serve per gli ultimi decimi.
+# Every 2.5 mm of rubbing the scraper lowers the surface under it by
+# a uniform thin layer: it follows the curves (concave and convex), used for the last tenths.
 func _scrape_step() -> void:
 	if not _stroke_active or not _hit:
 		return
@@ -1384,8 +1384,8 @@ func _scrape_step() -> void:
 			sfx.play("bench_scraper", -14.0)
 
 
-## Raschietto: quanto andrebbe dentro la forma passando qui (m, negativo =
-## consuma la forma). NAN se la sagoma è spenta o il cursore è fuori dal pezzo.
+## Scraper: how far it would go inside the shape passing here (m, negative =
+## wears down the shape). NAN if the guide is off or the cursor is off the piece.
 func scrape_left_at(sp: Vector2) -> float:
 	if piece.guide_mode == WoodPiece.GUIDE_OFF or not piece.guide_ready:
 		return NAN
@@ -1396,7 +1396,7 @@ func scrape_left_at(sp: Vector2) -> float:
 	return -piece.scrape(piece.to_local(res["position"]), SCRAPE_RADIUS, SCRAPE_DEPTH_FINE if f else SCRAPE_DEPTH, true)
 
 
-# Anello piatto (impronta del raschietto) sul piano XZ.
+# Flat ring (scraper footprint) on the XZ plane.
 func _make_disk(r: float) -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -1414,7 +1414,7 @@ func _make_disk(r: float) -> ArrayMesh:
 	return st.commit()
 
 
-# --- Carta vetrata --------------------------------------------------------------
+# --- Sandpaper --------------------------------------------------------------
 
 func _sand_step(delta: float) -> void:
 	_sand_timer += delta
@@ -1438,7 +1438,7 @@ func _sand_step(delta: float) -> void:
 		sfx.play("sand", -14.0)
 
 
-# --- Modello 3D dell'attrezzo --------------------------------------------------
+# --- 3D model of the tool --------------------------------------------------
 
 func _place_model(delta: float) -> void:
 	var m := _models[current]
@@ -1451,7 +1451,7 @@ func _place_model(delta: float) -> void:
 		var u: Vector3 = (gb * _saw["u"]).normalized()
 		var p0 := piece.to_global(_saw["p0"])
 		var depth := maxf(float(_saw["depth"]), 0.0)
-		# manico verso di te, denti verso il basso, lama nel piano di taglio
+		# handle towards you, teeth downward, blade in the cut plane
 		target.basis = Basis(-u, -f, -r)
 		target.origin = p0 + f * depth + u * sin(float(_saw["travel"]) * 0.025) * 0.04
 	elif _stroke_active and (_is_blade()):
@@ -1466,7 +1466,7 @@ func _place_model(delta: float) -> void:
 			hn = _hover_fit_n
 		target = _pose_on_surface(cb, _hit_pos, hn)
 	else:
-		# attrezzo "in mano", sotto il cursore
+		# tool "in hand", under the cursor
 		var from := camera.project_ray_origin(_pointer)
 		var dir := camera.project_ray_normal(_pointer)
 		target.origin = from + dir * 0.3
@@ -1481,26 +1481,26 @@ func _pose_on_surface(cb: Basis, pos: Vector3, n: Vector3) -> Transform3D:
 		AXE, CHISEL:
 			var d := _strike_dir()
 			var y := -d
-			# ascia: manico verso destra; scalpello: lama vista di piatto
+			# axe: handle to the right; chisel: blade seen flat
 			var x := _perp(cb.x, y) if current == AXE else _perp(cb.z, y)
 			t.basis = Basis(x, y, x.cross(y).normalized())
 			var lift := 0.06 * _charge if current == AXE else 0.0
 			t.origin = pos - d * (0.012 * _kick + lift + 0.0005)
 		KNIFE:
-			# come nell'intaglio vero: filo di traverso al taglio, lama quasi
-			# coricata sulla superficie (dorso un po' sollevato, dietro al filo),
-			# manico di lato verso destra. Il punto di taglio è vicino alla punta.
+			# as in real carving: edge across the cut, blade almost lying
+			# on the surface (back a bit raised, behind the edge),
+			# handle to the side towards the right. The cutting point is near the tip.
 			var s := _current_cut_dir(n)
 			var across := n.cross(s).normalized()
-			# manico verso destra o verso di te (mai verso il fondo, dove sembra in piedi)
+			# handle towards the right or towards you (never towards the back, where it looks upright)
 			if across.dot(cb.x) + across.dot(cb.z) * 0.8 < 0.0:
 				across = -across
 			if camera.ortho and absf(n.dot(cb.z)) < 0.5:
-				# sul profilo il filo attraversa lo spessore (verso di te): il manico
-				# si inclina indietro e fuori dal legno, così si vede di tre quarti
+				# on the profile the edge crosses the thickness (towards you): the handle
+				# tilts back and out of the wood, so it is seen three-quarters
 				across = (cb.z * 0.75 + n * 0.45 - s * 0.45).normalized()
-			var x := (across + n * 0.22).normalized() # dalla punta verso il manico
-			var y := _perp(-s + n * 0.3, x) # dal filo verso il dorso
+			var x := (across + n * 0.22).normalized() # from the tip towards the handle
+			var y := _perp(-s + n * 0.3, x) # from the edge towards the back
 			t.basis = Basis(x, y, x.cross(y).normalized())
 			t.origin = pos - x * 0.012
 		GOUGE:
@@ -1510,7 +1510,7 @@ func _pose_on_surface(cb: Basis, pos: Vector3, n: Vector3) -> Transform3D:
 			t.basis = Basis(x, y, x.cross(y).normalized())
 			t.origin = pos
 		DRAWKNIFE:
-			# lama di traverso rispetto al gesto, manici che vengono verso chi tira
+			# blade across the gesture, handles coming towards the puller
 			var s := _current_cut_dir(n)
 			var x := _perp(n.cross(s), n)
 			if x.dot(cb.x) < 0.0:
@@ -1529,7 +1529,7 @@ func _pose_on_surface(cb: Basis, pos: Vector3, n: Vector3) -> Transform3D:
 			t.basis = Basis(x, n, x.cross(n).normalized())
 			t.origin = pos + n * 0.0006 + x * sin(_scrub_phase) * 0.004
 		SCRAPER:
-			# lama di acciaio inclinata in avanti, il filo appoggiato alla superficie
+			# steel blade tilted forward, the edge resting on the surface
 			var x := _perp(cb.x, n)
 			var y := (n * 0.6 + cb.z * 0.5 - x.cross(n).normalized() * 0.2).normalized()
 			y = _perp(y, x)
@@ -1538,7 +1538,7 @@ func _pose_on_surface(cb: Basis, pos: Vector3, n: Vector3) -> Transform3D:
 	return t
 
 
-# Componente di v perpendicolare a n (normalizzata), con un ripiego sicuro.
+# Component of v perpendicular to n (normalized), with a safe fallback.
 func _perp(v: Vector3, n: Vector3) -> Vector3:
 	var p := v - n * v.dot(n)
 	if p.length_squared() < 1e-10:

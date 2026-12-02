@@ -1,17 +1,17 @@
 extends Node3D
-## Banco di prova del fuoco GPU (FireSim): un focolare di pietra scura delle misure del
-## camino, 3 ciocchi cilindrici come ostacoli con emettitori sulle superfici, viste
-## "camino", "da vicino" e "dalla sedia"; misura i ms GPU per qualità e salva schermate.
-## Uso (finestra, serve la GPU):
-##   godot --path . res://scenes/tests/fire_sim_test.tscn -- --shots=<cartella>
-## Opzioni: --quality=<0|1|2> (una sola qualità), --quick, --fallback (particelle),
-##   --look (solo schermate della qualità scelta, più tempi), --stress (64 emettitori + prove),
-##   --set=nome=valore,nome=valore (prova dei parametri di FireSim senza toccare il codice).
+## Test bench for the GPU fire (FireSim): a dark stone hearth with the size of the
+## fireplace, 3 cylindrical logs as obstacles with emitters on the surfaces, views
+## "fireplace", "closeup" and "chair"; measures GPU ms per quality and saves screenshots.
+## Usage (window, needs the GPU):
+##   godot --path . res://scenes/tests/fire_sim_test.tscn -- --shots=<folder>
+## Options: --quality=<0|1|2> (a single quality), --quick, --fallback (particles),
+##   --look (only screenshots of the chosen quality, plus timings), --stress (64 emitters + tests),
+##   --set=name=value,name=value (try FireSim parameters without touching the code).
 
 const FireSim := preload("res://scripts/fire/fire_sim.gd")
 
-const HEARTH_Y := 0.18 ## piano del focolare rialzato
-const FIRE_Z := -0.25 ## centro del volume (il fondo del focolare è a z = -0.5, la bocca a z = 0)
+const HEARTH_Y := 0.18 ## raised hearth floor
+const FIRE_Z := -0.25 ## center of the volume (the back of the hearth is at z = -0.5, the mouth at z = 0)
 const GRATE_TOP := 0.075
 
 var fire: FireSim
@@ -24,10 +24,10 @@ var quick := false
 var look := false
 var stress := false
 var bench := false
-var under := false ## solo emettitori sotto i ciocchi (come la brace): il gas deve girarci attorno
+var under := false ## only emitters under the logs (like the embers): the gas has to flow around them
 var no_obstacles := false
 var fallback := false
-var logs: Array = [] ## [centro, asse (unitario), lunghezza, raggio]
+var logs: Array = [] ## [center, axis (unit), length, radius]
 var vp_rid: RID
 var results: Array[String] = []
 var t := 0.0
@@ -47,7 +47,7 @@ func _ready() -> void:
 		elif a == "--look":
 			look = true
 		elif a == "--rot":
-			rotation_degrees.y = 90.0 # come il camino vero, ruotato sulla parete ovest
+			rotation_degrees.y = 90.0 # like the real fireplace, rotated onto the west wall
 		elif a == "--under":
 			under = true
 		elif a == "--no-obstacles":
@@ -95,12 +95,12 @@ func _build_scene() -> void:
 	cam.fov = 62.0
 	add_child(cam)
 	views = {
-		"camino": [Vector3(0.0, 0.85, 1.15), Vector3(0.0, 0.36, FIRE_Z)],
-		"vicino": [Vector3(0.1, 0.42, 0.32), Vector3(0.0, 0.42, FIRE_Z)],
-		"sedia": [Vector3(0.35, 1.1, 1.55), Vector3(0.0, 0.38, FIRE_Z)],
-		"lato": [Vector3(0.95, 0.5, FIRE_Z), Vector3(0.0, 0.45, FIRE_Z)],
+		"fireplace": [Vector3(0.0, 0.85, 1.15), Vector3(0.0, 0.36, FIRE_Z)],
+		"closeup": [Vector3(0.1, 0.42, 0.32), Vector3(0.0, 0.42, FIRE_Z)],
+		"chair": [Vector3(0.35, 1.1, 1.55), Vector3(0.0, 0.38, FIRE_Z)],
+		"side": [Vector3(0.95, 0.5, FIRE_Z), Vector3(0.0, 0.45, FIRE_Z)],
 	}
-	_set_view("camino")
+	_set_view("fireplace")
 
 	_build_hearth()
 	_build_logs()
@@ -108,7 +108,7 @@ func _build_scene() -> void:
 	light = OmniLight3D.new()
 	light.light_color = Color(1.0, 0.56, 0.24)
 	light.omni_range = 6.0
-	light.position = Vector3(0.0, HEARTH_Y + 0.55, 0.12) # sopra e davanti ai ciocchi: niente ombre nere davanti
+	light.position = Vector3(0.0, HEARTH_Y + 0.55, 0.12) # above and in front of the logs: no black shadows in front
 	light.shadow_enabled = true
 	light.light_size = 0.15
 	add_child(light)
@@ -171,15 +171,15 @@ func _build_hearth() -> void:
 	iron.albedo_color = Color(0.05, 0.05, 0.055)
 	iron.metallic = 0.6
 	iron.roughness = 0.55
-	# Pavimento della stanza e focolare rialzato.
+	# Room floor and raised hearth.
 	_box(Vector3(5.0, 0.02, 5.0), Vector3(0, -0.01, 1.5), floor_mat)
 	_box(Vector3(1.5, HEARTH_Y, 1.0), Vector3(0, HEARTH_Y * 0.5, 0.0), stone)
-	# Petto del camino: due spalle ai lati della bocca, architrave, muro sopra.
+	# Chimney breast: two shoulders at the sides of the opening, lintel, wall above.
 	var open_w := 0.9
 	var open_h := 0.75
 	var face_z := 0.0
 	_box(Vector3(0.3, 2.4, 0.45), Vector3(-(open_w * 0.5 + 0.15), 1.2, face_z - 0.225), stone)
-	if not under: # con --under il lato destro è in sezione, per guardare il fuoco di fianco
+	if not under: # with --under the right side is cut away, to look at the fire from the side
 		_box(Vector3(0.3, 2.4, 0.45), Vector3(open_w * 0.5 + 0.15, 1.2, face_z - 0.225), stone)
 	_box(Vector3(open_w + 0.02, 0.22, 0.45), Vector3(0, HEARTH_Y + open_h + 0.11, face_z - 0.225), stone)
 	_box(Vector3(1.5, 1.4, 0.45), Vector3(0, HEARTH_Y + open_h + 0.22 + 0.7, face_z - 0.225), stone)
@@ -187,14 +187,14 @@ func _build_hearth() -> void:
 	mantel.albedo_color = Color(0.22, 0.13, 0.07)
 	mantel.roughness = 0.8
 	_box(Vector3(1.6, 0.1, 0.25), Vector3(0, HEARTH_Y + open_h + 0.27, 0.06), mantel)
-	# Interno: fondo e fianchi svasati anneriti, cielo con la canna fumaria scura.
+	# Interior: blackened back and flared sides, ceiling with the dark flue.
 	_box(Vector3(0.7, 1.3, 0.06), Vector3(0, HEARTH_Y + 0.65, -0.53), soot)
 	var splay := atan2(0.1, 0.5)
 	_box(Vector3(0.06, 1.3, 0.55), Vector3(-0.4, HEARTH_Y + 0.65, -0.26), soot, -splay)
 	if not under:
 		_box(Vector3(0.06, 1.3, 0.55), Vector3(0.4, HEARTH_Y + 0.65, -0.26), soot, splay)
 	_box(Vector3(0.9, 0.04, 0.5), Vector3(0, HEARTH_Y - 0.02 + 0.001, -0.25), soot)
-	# Griglia di ghisa: due alari e quattro barre.
+	# Cast-iron grate: two andirons and four bars.
 	for x in [-0.2, 0.2]:
 		_box(Vector3(0.03, GRATE_TOP, 0.42), Vector3(x, HEARTH_Y + GRATE_TOP * 0.5, -0.25), iron)
 	for i in 4:
@@ -206,7 +206,7 @@ func _build_logs() -> void:
 	bark.albedo_color = Color(0.045, 0.032, 0.024)
 	bark.roughness = 0.9
 	var end_grain := Color(0.5, 0.33, 0.2)
-	# [centro, imbardata (gradi), lunghezza, raggio, beccheggio]
+	# [center, yaw (degrees), length, radius, pitch]
 	var defs := [
 		[Vector3(0.0, 0.0, -0.36), 6.0, 0.4, 0.06, 0.0],
 		[Vector3(0.03, 0.0, -0.15), -9.0, 0.36, 0.055, 0.0],
@@ -218,7 +218,7 @@ func _build_logs() -> void:
 		var c: Vector3 = d[0]
 		c.y = HEARTH_Y + GRATE_TOP + r
 		if i == 2:
-			c.y = HEARTH_Y + GRATE_TOP + 0.095 # appoggiato di traverso sopra gli altri due
+			c.y = HEARTH_Y + GRATE_TOP + 0.095 # resting across on top of the other two
 		var yaw := deg_to_rad(float(d[1]))
 		var axis := Vector3(cos(yaw), 0.0, -sin(yaw))
 		var mi := MeshInstance3D.new()
@@ -232,7 +232,7 @@ func _build_logs() -> void:
 		m.albedo_color = bark.albedo_color.lerp(end_grain, 0.15 * i)
 		mi.material_override = m
 		add_child(mi)
-		# Il cilindro è lungo Y: lo si gira perché Y vada sull'asse del ciocco.
+		# The cylinder runs along Y: rotate it so Y goes onto the log axis.
 		mi.transform = Transform3D(Basis(Quaternion(Vector3.UP, axis)), c)
 		logs.append([c, axis, float(d[2]), r])
 
@@ -243,12 +243,12 @@ func _set_view(n: String) -> void:
 	cam.look_at(to_global(v[1]))
 
 
-## Emettitori come li darebbe la combustione: lungo i ciocchi, sulle superfici superiori
-## e sui fianchi (più forti dove i ciocchi si guardano), spostati ~1.5 celle all'esterno.
+## Emitters as the combustion would give them: along the logs, on the upper surfaces
+## and on the sides (stronger where the logs face each other), shifted ~1.5 cells outward.
 func _emitters() -> Array:
 	var out: Array = []
 	if under:
-		# Una fila di "braci" sotto i ciocchi: fiamma che sale e deve aggirarli.
+		# A row of "embers" under the logs: flame that rises and has to go around them.
 		for i in 9:
 			var x := -0.16 + i * 0.04
 			for z in [-0.36, -0.15]:
@@ -270,8 +270,8 @@ func _emitters() -> Array:
 			for ang in [0.0, 1.2, -1.2, 2.1, -2.1]:
 				k += 1
 				var n := (Vector3.UP * cos(ang) + side * sin(ang)).normalized()
-				# Come la combustione: brucia di più dove i ciocchi si guardano (si scaldano a
-				# vicenda) e in alto; le facce esterne verso la stanza restano quasi spente.
+				# Like the combustion: burns more where the logs face each other (they heat
+				# each other) and on top; the outer faces toward the room stay almost out.
 				var facing := _facing(p0, n)
 				if not stress and absf(ang) > 0.5 and facing < 0.5:
 					continue
@@ -279,7 +279,7 @@ func _emitters() -> Array:
 					continue
 				var w := 0.55 + 0.45 * sin(t * 0.7 + k * 1.37) * sin(t * 0.31 + k * 0.53)
 				if absf(ang) > 1.5:
-					w *= 0.8 # dal basso: il gas lambisce il ciocco salendo
+					w *= 0.8 # from below: the gas licks the log as it rises
 				var end_fade := 1.0 - smoothstep(0.38, 0.5, absf(u))
 				out.append({
 					"pos": p0 + n * (r + off),
@@ -292,7 +292,7 @@ func _emitters() -> Array:
 	return out
 
 
-## 1 se dalla superficie in direzione n c'è un altro ciocco vicino (canale tra i ciocchi).
+## 1 if from the surface in direction n there is another log nearby (channel between the logs).
 func _facing(p: Vector3, n: Vector3) -> float:
 	var best := 0.0
 	for L: Array in logs:
@@ -301,7 +301,7 @@ func _facing(p: Vector3, n: Vector3) -> float:
 		var d := p - c
 		var radial := d - axis * d.dot(axis)
 		if radial.length() < float(L[3]) * 1.2 and absf(d.dot(axis)) < float(L[2]) * 0.5:
-			continue # è il ciocco stesso
+			continue # it is the log itself
 		var to := (c + axis * clampf(d.dot(axis), -float(L[2]) * 0.5, float(L[2]) * 0.5)) - p
 		if to.length() < 0.2:
 			best = maxf(best, to.normalized().dot(n))
@@ -325,8 +325,8 @@ func _process(delta: float) -> void:
 	t += delta
 	emit_timer -= delta
 	if emit_timer <= 0.0:
-		emit_timer = 0.1 # 10 Hz come il modello di combustione
-		# La scena di prova lavora in coordinate locali: FireSim vuole il mondo.
+		emit_timer = 0.1 # 10 Hz like the combustion model
+		# The test scene works in local coordinates: FireSim wants world coordinates.
 		var em: Array = _emitters() if feeding else []
 		for e: Dictionary in em:
 			e.pos = global_transform * (e.pos as Vector3)
@@ -372,7 +372,7 @@ func _avg(a: PackedFloat64Array) -> float:
 	return s / a.size()
 
 
-## Tempo GPU del viewport: mediana e minimo (altri processi possono usare la GPU).
+## Viewport GPU time: median and minimum (other processes may use the GPU).
 func _vp_gpu(frames: int) -> Dictionary:
 	var g := PackedFloat64Array()
 	var ft := PackedFloat64Array()
@@ -385,7 +385,7 @@ func _vp_gpu(frames: int) -> Dictionary:
 	return {"gpu": g[g.size() / 2], "min": g[0], "frame": ft[ft.size() / 2]}
 
 
-## Come workbench.set_quality: Media e Bassa disegnano in 3D a risoluzione ridotta (FSR).
+## Like workbench.set_quality: Medium and Low render in 3D at reduced resolution (FSR).
 func _apply_viewport_quality(q: int) -> void:
 	var vp := get_viewport()
 	match q:
@@ -405,13 +405,13 @@ func _measure_quality(q: int) -> void:
 	fire.set_quality(q)
 	var g := fire.grid_size()
 	var tag := "q%d_%dx%dx%d" % [q, g.x, g.y, g.z]
-	_set_view("camino")
+	_set_view("fireplace")
 	await _wait(3.0 if quick else 5.0)
-	await _shot(tag + "_camino_a")
+	await _shot(tag + "_fireplace_a")
 	fire.reset_timing()
 	var vol := fire.get_node("Volume") as MeshInstance3D
 	var lines := []
-	for vn: String in ["camino", "vicino", "sedia"]:
+	for vn: String in ["fireplace", "closeup", "chair"]:
 		_set_view(vn)
 		await _frames(20)
 		var on := await _vp_gpu(90)
@@ -422,12 +422,12 @@ func _measure_quality(q: int) -> void:
 		vol.visible = true
 		lines.append("%s: vp GPU med %.2f min %.2f ms, volume med %.2f min %.2f ms, frame %.2f ms" % [vn, on.gpu,
 				on.min, on.gpu - off.gpu, on.min - off.min, on.frame])
-	_set_view("camino")
+	_set_view("fireplace")
 	await _wait(0.6)
-	await _shot(tag + "_camino_b")
+	await _shot(tag + "_fireplace_b")
 	var st := fire.debug_stats()
 	var sm := fire.gpu_ms_stats()
-	var line := "RESULT %s hz=%.0f sim GPU/passo med %.3f min %.3f ms (min %.3f ms per frame a 60 fps) | %s | %s" % [
+	var line := "RESULT %s hz=%.0f sim GPU/step med %.3f min %.3f ms (min %.3f ms per frame at 60 fps) | %s | %s" % [
 			tag, fire.sim_rate(), sm.x, sm.y, sm.y * fire.sim_rate() / 60.0, " ; ".join(lines), _fmt_stats(st)]
 	print(line)
 	results.append(line)
@@ -444,38 +444,38 @@ func _run() -> void:
 	await _frames(5)
 	if fallback:
 		print("supported=", fire.is_supported())
-		_set_view("camino")
+		_set_view("fireplace")
 		await _wait(3.0)
-		await _shot("fallback_camino")
-		_set_view("vicino")
+		await _shot("fallback_fireplace")
+		_set_view("closeup")
 		await _wait(1.0)
-		await _shot("fallback_vicino")
+		await _shot("fallback_closeup")
 		get_tree().quit()
 		return
 	if not fire.is_supported():
-		push_error("FireSim non supportato su questo renderer")
+		push_error("FireSim not supported on this renderer")
 		get_tree().quit()
 		return
 	if look:
 		var q := only_quality if only_quality >= 0 else 1
 		_apply_viewport_quality(q)
 		fire.set_quality(q)
-		_set_view("camino")
+		_set_view("fireplace")
 		await _wait(2.0)
 		for i in 4:
-			await _shot("look_q%d_camino_%d" % [q, i])
+			await _shot("look_q%d_fireplace_%d" % [q, i])
 			await _wait(0.37)
-		_set_view("vicino")
+		_set_view("closeup")
 		await _wait(0.5)
 		for i in 3:
-			await _shot("look_q%d_vicino_%d" % [q, i])
+			await _shot("look_q%d_closeup_%d" % [q, i])
 			await _wait(0.29)
-		_set_view("sedia")
+		_set_view("chair")
 		await _wait(0.4)
-		await _shot("look_q%d_sedia" % q)
-		_set_view("lato")
+		await _shot("look_q%d_chair" % q)
+		_set_view("side")
 		await _wait(0.4)
-		await _shot("look_q%d_lato" % q)
+		await _shot("look_q%d_side" % q)
 		print("STATS ", _fmt_stats(fire.debug_stats()), " light_hint=%.2f" % fire.light_hint)
 		get_tree().quit()
 		return
@@ -495,7 +495,7 @@ func _run() -> void:
 	get_tree().quit()
 
 
-## Confronto del costo del raymarch con varianti dei parametri (minimo su N frame).
+## Comparison of the raymarch cost with parameter variants (minimum over N frames).
 func _bench() -> void:
 	var qs: Array = [only_quality] if only_quality >= 0 else [0, 1, 2]
 	var mat := fire.get_volume_material()
@@ -508,7 +508,7 @@ func _bench() -> void:
 		var configs := [["base", base_step, 0.9, 0.25], ["no_detail", base_step, 0.0, 0.0],
 				["step1.5x", base_step * 1.5, 0.9, 0.25]]
 		fire.reset_timing()
-		for vn: String in ["vicino", "camino", "sedia"]:
+		for vn: String in ["closeup", "fireplace", "chair"]:
 			_set_view(vn)
 			await _frames(15)
 			var parts := []
@@ -517,7 +517,7 @@ func _bench() -> void:
 				mat.set_shader_parameter("step_cells", c[1])
 				mat.set_shader_parameter("warp_cells", c[2])
 				mat.set_shader_parameter("detail_amount", c[3])
-				# Blocchi alternati acceso/spento: il minimo di ciascuno regge alla GPU condivisa.
+				# Alternating on/off blocks: the minimum of each holds up on a shared GPU.
 				var on_min := INF
 				for r in 5:
 					vol.visible = false
@@ -536,7 +536,7 @@ func _bench() -> void:
 					", ".join(parts), sm.y, sm.x])
 
 
-## Prove di robustezza: cambio qualità a raffica, sonno e risveglio, nessun emettitore.
+## Robustness tests: rapid quality changes, sleep and wake-up, no emitters.
 func _stress() -> void:
 	for i in 6:
 		fire.set_quality(i % 3)
@@ -551,13 +551,13 @@ func _stress() -> void:
 	await _wait(2.0)
 	print("STRESS awake again: ", not fire.is_sleeping())
 	await _shot("stress_woken")
-	# Fuori schermo: niente passi (nessun nuovo timestamp), poi riprende.
+	# Off-screen: no steps (no new timestamp), then it resumes.
 	cam.look_at(cam.global_position + global_transform.basis.z)
 	await _frames(5)
 	fire.reset_timing()
 	await _wait(1.0)
 	print("STRESS off-screen steps (expect -1): ", fire.gpu_ms_stats().x)
-	_set_view("camino")
+	_set_view("fireplace")
 	await _wait(1.0)
 	print("STRESS back on screen steps: ", fire.gpu_ms_stats().x > 0.0)
 	await _shot("stress_back")

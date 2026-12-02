@@ -1,16 +1,16 @@
 extends "res://scripts/tests/fire_sim_test.gd"
-## Misura del MOTO del fuoco (stessa scena di fire_sim_test, qualità Media, vista "camino"):
-## - ogni 6 frame legge la temperatura dalla GPU (solo debug) e scrive in field.csv il
-##   baricentro laterale delle fiamme, l'inclinazione (pendenza del baricentro con la quota),
-##   larghezza, altezza e il baricentro delle sorgenti;
-## - salva il ritaglio della fiamma di ogni frame (pieno per i primi secondi, ridotto dopo):
-##   periodicità, sbuffi e fogli di provini li calcola motion_analyze.py.
-## Va lanciato a passo fisso, così un frame vale sempre 1/30 s:
-##   godot --path . --fixed-fps 30 res://scenes/tests/fire_motion_test.tscn -- --out=<cartella>
-## Opzioni: --dur=40 (s registrati), --warm=8 (s di avvio), --full=12 (s a piena risoluzione),
-##   --pops (scoppiettii finti verso FireSim.on_fire_event, come fa il camino),
-##   --set=nome=valore,... (parametri di FireSim, vedi fire_sim_test), --mirror (catasta di
-##   prova specchiata), --real (camino vero con catasta incrociata, accesa a x10 per 6 s poi x1).
+## Measurement of the fire's MOTION (same scene as fire_sim_test, Medium quality, "fireplace" view):
+## - every 6 frames it reads the temperature from the GPU (debug only) and writes to field.csv the
+##   lateral centroid of the flames, the lean (slope of the centroid with height),
+##   width, height and the centroid of the sources;
+## - saves the flame crop of every frame (full for the first seconds, reduced afterwards):
+##   periodicity, puffs and contact sheets are computed by motion_analyze.py.
+## It must be launched at a fixed step, so a frame is always worth 1/30 s:
+##   godot --path . --fixed-fps 30 res://scenes/tests/fire_motion_test.tscn -- --out=<folder>
+## Options: --dur=40 (recorded s), --warm=8 (startup s), --full=12 (s at full resolution),
+##   --pops (fake crackles toward FireSim.on_fire_event, as the fireplace does),
+##   --set=name=value,... (FireSim parameters, see fire_sim_test), --mirror (mirrored test
+##   stack), --real (real fireplace with crossed stack, lit at x10 for 6 s then x1).
 
 var out_dir := ""
 var dur := 40.0
@@ -20,14 +20,14 @@ var fake_pops := false
 var crop := Rect2i()
 var px_per_m := 1.0
 var rng := RandomNumberGenerator.new()
-var mirror := false ## sorgenti e ostacoli specchiati in x: l'inclinazione dovuta alla catasta cambia segno
-var real := false ## il camino vero (fireplace.tscn) con la catasta incrociata e la combustione
+var mirror := false ## sources and obstacles mirrored in x: the lean due to the stack changes sign
+var real := false ## the real fireplace (fireplace.tscn) with the crossed stack and the combustion
 var fp: Node3D
-## "sim:nome=valore", "mat:nome=valore" o "shader:<file .gdshader>": costo GPU con e senza, a
-## blocchi alternati (minimo di ogni blocco: regge alla GPU condivisa con altri processi).
-## Niente registrazione.
+## "sim:name=value", "mat:name=value" or "shader:<.gdshader file>": GPU cost with and without, in
+## alternating blocks (minimum of each block: holds up on a GPU shared with other processes).
+## No recording.
 var ab := ""
-var view := "camino" ## vista della scena di prova (camino, vicino, sedia, lato)
+var view := "fireplace" ## view of the test scene (fireplace, closeup, chair, side)
 
 
 func _ab_test() -> void:
@@ -38,7 +38,7 @@ func _ab_test() -> void:
 	var val: Variant = null
 	var base: Variant = null
 	if parts[0] == "shader":
-		# "shader:<percorso assoluto>": il raymarch del progetto contro un'altra versione
+		# "shader:<absolute path>": the project raymarch against another version
 		var alt := Shader.new()
 		alt.code = FileAccess.get_file_as_string(parts[1])
 		nm = "shader"
@@ -74,8 +74,8 @@ func _ab_test() -> void:
 	for c in 2:
 		var m: Array = sim_med[c]
 		m.sort()
-		print("AB %s %s=%s: sim/passo min %.3f med %.3f ms | viewport GPU min %.2f ms" % [parts[0], nm,
-				("progetto" if nm == "shader" and c == 0 else "alternativo" if nm == "shader" else str(base if c == 0 else val)),
+		print("AB %s %s=%s: sim/step min %.3f med %.3f ms | viewport GPU min %.2f ms" % [parts[0], nm,
+				("project" if nm == "shader" and c == 0 else "alternative" if nm == "shader" else str(base if c == 0 else val)),
 				sim_min[c], m[m.size() / 2], vp_min[c]])
 
 
@@ -114,24 +114,24 @@ func _build_scene() -> void:
 	cam.make_current()
 
 
-## Come fire_integ_test "incrociata": legnetti sulla griglia, due ciocchi paralleli, uno di traverso.
+## Like fire_integ_test "crossed": kindling on the grate, two parallel logs, one across.
 func _build_pile() -> void:
 	var zc := 0.30
 	for z: float in [zc - 0.015, zc + 0.02]:
-		fp.call("place_log", fp.call("take_log_from_bag", "legnetto"), Vector3(0.0, 0.29, z), 0.0)
+		fp.call("place_log", fp.call("take_log_from_bag", "kindling"), Vector3(0.0, 0.29, z), 0.0)
 		await _wait(0.6)
-	var a: RigidBody3D = fp.call("take_log_from_bag", "mezzo")
-	var b: RigidBody3D = fp.call("take_log_from_bag", "tondo")
+	var a: RigidBody3D = fp.call("take_log_from_bag", "half")
+	var b: RigidBody3D = fp.call("take_log_from_bag", "round")
 	var span := float(a.call("radius_avg")) + float(b.call("radius_avg")) + 0.035
 	fp.call("place_log", a, Vector3(0.0, 0.36, zc - span * 0.5), 0.0)
 	await _wait(0.8)
 	fp.call("place_log", b, Vector3(0.0, 0.36, zc + span * 0.5), 0.0)
 	await _wait(0.8)
-	fp.call("place_log", fp.call("take_log_from_bag", "legnetto"), Vector3(0.0, 0.42, zc), 0.0)
+	fp.call("place_log", fp.call("take_log_from_bag", "kindling"), Vector3(0.0, 0.42, zc), 0.0)
 	await _wait(0.6)
-	fp.call("place_log", fp.call("take_log_from_bag", "quarto"), Vector3(0.0, 0.55, zc), 90.0)
+	fp.call("place_log", fp.call("take_log_from_bag", "quarter"), Vector3(0.0, 0.55, zc), 90.0)
 	await _wait(0.8)
-	fp.call("place_log", fp.call("take_log_from_bag", "legnetto"), Vector3(0.09, 0.6, zc), 90.0)
+	fp.call("place_log", fp.call("take_log_from_bag", "kindling"), Vector3(0.09, 0.6, zc), 90.0)
 	await _wait(1.5)
 
 
@@ -148,7 +148,7 @@ func _emitters() -> Array:
 		var list: Array = comb.call("emitters") if comb else []
 		var out: Array = []
 		for e: Dictionary in list:
-			# il resto del test lavora in coordinate di questo nodo (identità qui)
+			# the rest of the test works in the coordinates of this node (identity here)
 			out.append({"pos": global_transform.affine_inverse() * (e.pos as Vector3), "radius": e.radius,
 					"fuel": e.fuel})
 		return out
@@ -195,7 +195,7 @@ func _ready() -> void:
 	super._ready()
 
 
-## Rettangolo dello schermo che contiene il fuoco (scatola locale del fuoco proiettata).
+## Screen rectangle containing the fire (projected local box of the fire).
 func _flame_crop() -> Rect2i:
 	var lo := Vector2(INF, INF)
 	var hi := Vector2(-INF, -INF)
@@ -214,7 +214,7 @@ func _flame_crop() -> Rect2i:
 	return Rect2i(Vector2i(lo), Vector2i(hi - lo))
 
 
-## Baricentro (pesato col combustibile) delle sorgenti, in coordinate locali del fuoco.
+## Centroid (weighted by fuel) of the sources, in local coordinates of the fire.
 func _source_x() -> float:
 	var sw := 0.0
 	var sx := 0.0
@@ -225,7 +225,7 @@ func _source_x() -> float:
 	return sx / sw if sw > 0.0 else 0.0
 
 
-## Metriche dalla temperatura simulata: soglia ~ fiamma visibile (la LUT si accende da 0.3).
+## Metrics from the simulated temperature: threshold ~ visible flame (the LUT lights up from 0.3).
 func _field_metrics() -> Dictionary:
 	var data := fire.debug_field()
 	var g := fire.grid_size()
@@ -263,7 +263,7 @@ func _field_metrics() -> Dictionary:
 	if w_all <= 1e-4:
 		return {}
 	var cx := sx / w_all
-	# Pendenza pesata del baricentro di strato con la quota (sopra le braci, sotto lo sbiadire).
+	# Weighted slope of the layer centroid with height (above the embers, below the fade-out).
 	var sw := 0.0
 	var sy := 0.0
 	var scx := 0.0
@@ -297,7 +297,7 @@ func _field_metrics() -> Dictionary:
 		if cyy > 0.0:
 			lean_x = rad_to_deg(atan(cyx / cyy))
 			lean_z = rad_to_deg(atan(cyz / cyy))
-	# Punta: baricentro della metà alta del fuoco meno quello della base.
+	# Tip: centroid of the upper half of the fire minus that of the base.
 	var acc := 0.0
 	var h90 := 0.0
 	var top_w := 0.0
@@ -324,7 +324,7 @@ func _field_metrics() -> Dictionary:
 func _run() -> void:
 	await _frames(5)
 	if not fire.is_supported():
-		push_error("FireSim non supportato")
+		push_error("FireSim not supported")
 		get_tree().quit()
 		return
 	_apply_viewport_quality(1)
@@ -347,7 +347,7 @@ func _run() -> void:
 	await _wait(4.0)
 	var sm := fire.gpu_ms_stats()
 	crop = _flame_crop()
-	print("MOTION sim GPU/passo med %.3f min %.3f ms | crop %s | px/m %.1f" % [sm.x, sm.y, crop, px_per_m])
+	print("MOTION sim GPU/step med %.3f min %.3f ms | crop %s | px/m %.1f" % [sm.x, sm.y, crop, px_per_m])
 	var meta := {"sim_ms_med": sm.x, "sim_ms_min": sm.y, "crop": [crop.position.x, crop.position.y, crop.size.x,
 			crop.size.y], "px_per_m": px_per_m, "fps": 30, "dur": dur, "full_sec": full_sec,
 			"cell": fire.cell_size(), "grid": [fire.grid_size().x, fire.grid_size().y, fire.grid_size().z]}

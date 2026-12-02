@@ -31,8 +31,9 @@
 [ext_resource type="PackedScene" path="res://scenes/forest/pieces/wood/dead_tree_trunk_02.tscn" id="29_ns5te"]
 [ext_resource type="PackedScene" path="res://scenes/forest/pieces/rocks/rock_moss_set_02_1.tscn" id="30_hysnh"]
 [ext_resource type="PackedScene" path="res://scenes/forest/pieces/rocks/rock_moss_set_02_3.tscn" id="31_bilc6"]
+[ext_resource type="Script" path="res://scripts/outdoor/hand_area_gizmo.gd" id="32_guide"]
 
-[node name="Bosco" type="Node3D" unique_id=509497322]
+[node name="Forest" type="Node3D" unique_id=509497322]
 script = ExtResource("1_q84nf")
 
 [node name="Terrain3D" type="Terrain3D" parent="." unique_id=69348046]
@@ -46,6 +47,9 @@ displacement_sharpness = 0.5
 free_editor_textures = false
 
 [node name="HandPlaced" type="Node3D" parent="." unique_id=175380616]
+
+[node name="AreaGuide" type="Node3D" parent="HandPlaced" unique_id=1846203917]
+script = ExtResource("32_guide")
 
 [node name="Border" type="Node3D" parent="HandPlaced" unique_id=342785818]
 

@@ -2,11 +2,11 @@
   "name": "woodland-eztree",
   "private": true,
   "version": "1.0.0",
-  "description": "Generatore headless degli alberi autunnali di Woodland con EZ-Tree (MIT)",
+  "description": "Headless generator of the Woodland autumn trees with EZ-Tree (MIT)",
   "type": "module",
   "scripts": {
-    "genera": "node genera_alberi.mjs --out ../../assets/nature/trees",
-    "valida": "node valida_glb.mjs ../../assets/nature/trees"
+    "generate": "node generate_trees.mjs --out ../../assets/nature/trees",
+    "validate": "node validate_glb.mjs ../../assets/nature/trees"
   },
   "dependencies": {
     "@dgreenheck/ez-tree": "1.1.0",

@@ -1,9 +1,9 @@
-// Corpo comune degli shader della corteccia (tree_bark e tree_bark_clip).
-// Nella parte bassa del tronco (fino a ~3 m) la corteccia usa una proiezione
-// cilindrica attorno all'asse del modello, la stessa della fascia SDF degli alberi
-// da abbattere (felling_wood.gdshader, bark_cyl.gdshaderinc): quando un albero
-// passa dal bosco all'ascia, il tronco non cambia aspetto. Più in alto e sui
-// rami: le UV di EZ-Tree.
+// Common body of the bark shaders (tree_bark and tree_bark_clip).
+// In the lower part of the trunk (up to ~3 m) the bark uses a cylindrical
+// projection around the model's axis, the same as the SDF band of the trees
+// to fell (felling_wood.gdshader, bark_cyl.gdshaderinc): when a tree
+// goes from the forest to the axe, the trunk does not change its look. Higher up and on
+// the branches: the EZ-Tree UVs.
 #include "res://shaders/outdoor/wind.gdshaderinc"
 #include "res://shaders/outdoor/bark_cyl.gdshaderinc"
 
@@ -20,10 +20,10 @@ uniform float moss_amount = 0.6;
 uniform float tree_height = 20.0;
 uniform float bend = 0.35;
 uniform float branch = 0.12;
-uniform float cyl_until = 3.0;   // metri veri: fin qui la proiezione cilindrica
+uniform float cyl_until = 3.0;   // real metres: the cylindrical projection goes up to here
 uniform float cyl_fade = 0.6;
-uniform float cyl_tile = 0.6;    // metri di corteccia per ripetizione (come la fascia SDF)
-// l'albero che si sta abbattendo: fra clip_below e clip_above il tronco lo disegna la fascia SDF
+uniform float cyl_tile = 0.6;    // metres of bark per repetition (like the SDF band)
+// the tree being felled: between clip_below and clip_above the trunk is drawn by the SDF band
 uniform float clip_below = -100.0;
 uniform float clip_above = 1000.0;
 
@@ -36,12 +36,12 @@ void vertex() {
 	vec3 origin = (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
 	v_local = VERTEX;
 	v_scale = length(MODEL_MATRIX[1].xyz);
-	// i rami grossi si muovono meno delle foglie: niente tremolio
+	// the thick branches move less than the leaves: no flutter
 	VERTEX += wind_offset(VERTEX, origin, tree_height, phase, bend, branch * 0.6, 0.0)
 		+ shake_offset(v_local, tree_height, phase, INSTANCE_CUSTOM.w);
 	v_wn = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
-	// nella parte bassa (proiezione cilindrica) la tangente gira attorno all'asse,
-	// come nella fascia SDF: il rilievo della corteccia prende la luce allo stesso modo
+	// in the lower part (cylindrical projection) the tangent turns around the axis,
+	// as in the SDF band: the bark relief catches the light in the same way
 	vec3 pm = v_local * v_scale;
 	float rr = length(pm.xz);
 	if (pm.y < cyl_until - cyl_fade * 0.5 && rr < 0.5) {
@@ -52,14 +52,14 @@ void vertex() {
 }
 
 void fragment() {
-	vec3 pm = v_local * v_scale; // metri veri, sistema dell'albero
+	vec3 pm = v_local * v_scale; // real metres, tree's system
 #ifdef CLIP_BELOW
-	// in metri veri: lo stesso materiale vale per alberi di scala diversa
+	// in real metres: the same material works for trees of different scale
 	if (pm.y < clip_below || pm.y > clip_above) {
 		discard;
 	}
 #endif
-	// quanto comandano le UV del modello (sui rami, lontano dall'asse, e in alto)
+	// how much the model's UVs rule (on the branches, away from the axis, and high up)
 	float k = 1.0;
 	if (pm.y < cyl_until) {
 		k = clamp(smoothstep(cyl_until - cyl_fade, cyl_until, pm.y) + smoothstep(0.45, 0.6, length(pm.xz)), 0.0, 1.0);
@@ -88,7 +88,7 @@ void fragment() {
 	}
 	float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
 	c = mix(c, vec3(l), desaturate) * tint;
-	// muschio: lato nord (z negativo) e primi decimetri del tronco
+	// moss: north side (negative z) and the first decimetres of the trunk
 	float north = smoothstep(0.1, 0.8, -v_wn.z) * smoothstep(6.0, 0.5, v_local.y);
 	float base = smoothstep(0.9, 0.0, v_local.y);
 	float moss = clamp(max(north, base) * moss_amount * smoothstep(0.35, 0.6, g37 + l * 0.3), 0.0, 1.0);

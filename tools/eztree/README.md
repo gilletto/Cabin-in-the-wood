@@ -1,45 +1,45 @@
-# tools/eztree — generatore degli alberi
+# tools/eztree — tree generator
 
-Genera in modo headless (Node, senza browser né Godot) i modelli GLB in
-`assets/nature/trees/` usando la libreria **EZ-Tree** di Dan Greenheck
-(`@dgreenheck/ez-tree@1.1.0`, licenza MIT, https://github.com/dgreenheck/ez-tree)
-e three.js 0.170.0 (MIT).
+Generates the GLB models in `assets/nature/trees/` headlessly (Node, no browser and no Godot)
+using the **EZ-Tree** library by Dan Greenheck
+(`@dgreenheck/ez-tree@1.1.0`, MIT licence, https://github.com/dgreenheck/ez-tree)
+and three.js 0.170.0 (MIT).
 
-## Rigenerare
+## Regenerating
 
 ```sh
 cd tools/eztree
-npm install                     # crea node_modules/ (NON va committato)
-npm run genera                  # = node genera_alberi.mjs --out ../../assets/nature/trees
-npm run valida                  # rilegge i GLB e controlla conteggi, bounds, normali, UV
+npm install                     # creates node_modules/ (must NOT be committed)
+npm run generate                # = node generate_trees.mjs --out ../../assets/nature/trees
+npm run validate                # rereads the GLBs and checks counts, bounds, normals, UVs
 ```
 
-Opzioni utili di `genera_alberi.mjs`:
+Useful options of `generate_trees.mjs`:
 
-- `--only faggio,abete` rigenera solo alcune specie;
-- `--previews <cartella fuori dal progetto>` scrive una silhouette PNG (vista frontale e laterale,
-  12.5 px/m, omino blu = 1.8 m, linee ogni 5 m) per controllare la forma;
-- `--modules <percorso node_modules>` se le dipendenze sono installate altrove.
+- `--only beech,spruce` regenerates only some species;
+- `--previews <folder outside the project>` writes a PNG silhouette (front and side view,
+  12.5 px/m, blue little figure = 1.8 m, lines every 5 m) to check the shape;
+- `--modules <node_modules path>` if the dependencies are installed elsewhere.
 
-L'uscita è deterministica: stesso seed e stesse opzioni = stessi file, byte per byte.
+The output is deterministic: same seed and same options = same files, byte for byte.
 
-## File
+## Files
 
-- `genera_alberi.mjs` — parametri delle specie (oggetto `SPECIES`), generazione, ritocchi, export.
-- `lib_glb_png.mjs` — scrittore/lettore GLB e PNG minimi, senza dipendenze.
-- `valida_glb.mjs` — validazione.
-- `.gdignore` — fa ignorare a Godot questa cartella (node_modules contiene immagini).
+- `generate_trees.mjs` — species parameters (`SPECIES` object), generation, touch-ups, export.
+- `lib_glb_png.mjs` — minimal GLB and PNG writer/reader, without dependencies.
+- `validate_glb.mjs` — validation.
+- `.gdignore` — makes Godot ignore this folder (node_modules contains images).
 
-## Cosa fa oltre a EZ-Tree
+## What it does beyond EZ-Tree
 
-EZ-Tree viene importato così com'è; lo script gli fornisce un `document` finto (le texture del
-pacchetto non vengono mai caricate) e sostituisce due metodi del prototipo `Tree`:
+EZ-Tree is imported as it is; the script gives it a fake `document` (the package textures are
+never loaded) and replaces two methods of the `Tree` prototype:
 
-1. `generateBranch`: ricalcola le UV della corteccia (U attorno al ramo con ripetizioni intere,
-   V lungo il ramo in proporzione ai metri, ~1 m per ripetizione; i rami che proseguono lo stesso
-   asse ereditano la V) — l'originale alterna V=0/1 a ogni sezione.
-2. `generateChildBranches` (solo abete): rami a palchi/verticilli.
+1. `generateBranch`: recomputes the bark UVs (U around the branch with whole repetitions,
+   V along the branch in proportion to the metres, ~1 m per repetition; branches that continue the same
+   axis inherit V) — the original alternates V=0/1 at every section.
+2. `generateChildBranches` (spruce only): branches in tiers/whorls.
 
-Dopo la generazione: svasatura e contrafforti alla base del tronco, prolungamento del tronco
-sotto terra (0.5–0.6 m), normali corrette per le card delle foglie, card più piccole in cima
-all'abete, inclinazione leggera (quercia 2.5°, betulla 4°), V capovolta per la convenzione glTF.
+After generation: flare and buttresses at the base of the trunk, extension of the trunk
+underground (0.5–0.6 m), corrected normals for the leaf cards, smaller cards at the top
+of the spruce, slight lean (oak 2.5°, birch 4°), V flipped for the glTF convention.

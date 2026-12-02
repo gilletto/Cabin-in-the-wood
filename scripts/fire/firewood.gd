@@ -1,27 +1,27 @@
 extends RigidBody3D
-## Ciocco da camino: corpo rigido con forma SDF grossolana, toppe di superficie
-## con il loro stato termico, erosione e rottura mentre brucia.
+## Fireplace log: rigid body with a coarse SDF shape, surface patches
+## with their thermal state, erosion and breaking while it burns.
 ##
-## Riferimenti:
-## - "riferimento originale": quello del ciocco appena fatto, con l'origine sul
-##   suo baricentro iniziale. Il midollo è lungo X e passa per pith_yz. Non
-##   cambia mai, nemmeno nei pezzi dopo una rottura: il materiale ci mappa la
-##   texture di stato (s lungo X, angolo attorno al midollo).
-## - corpo: l'origine sta sempre sul baricentro attuale. frame_offset è la
-##   posizione dell'origine del corpo nel riferimento originale, quindi
-##   originale = locale + frame_offset.
+## Frames:
+## - "original frame": that of the freshly made log, with the origin on its
+##   initial centre of mass. The pith runs along X and passes through pith_yz. It
+##   never changes, not even in the pieces after a break: the material maps the
+##   state texture onto it (s along X, angle around the pith).
+## - body: the origin is always on the current centre of mass. frame_offset is the
+##   position of the body's origin in the original frame, so
+##   original = local + frame_offset.
 ##
-## Toppe: NS tratti lungo X (~4 cm) × NA = 8 settori attorno al midollo,
-## indice i = tratto * NA + settore. Posizione, normale e area di ogni toppa
-## vengono dalla mesh vera (le toppe senza superficie hanno area 0), così
-## seguono l'erosione e funzionano anche per mezzi, quarti e pezzi rotti.
+## Patches: NS segments along X (~4 cm) × NA = 8 sectors around the pith,
+## index i = segment * NA + sector. Position, normal and area of every patch
+## come from the real mesh (patches without surface have area 0), so
+## they follow the erosion and also work for halves, quarters and broken pieces.
 ##
-## La combustione (combustion.gd) chiama thermal_step() a 10 Hz con i flussi
-## di calore per tratto; qui si fa il bilancio di ogni toppa: acqua che
-## evapora a ~100 °C, pirolisi col fronte del carbone che avanza (lo strato di
-## carbone isola: le fiamme calano da sole), accensione pilotata (~330 °C) o
-## spontanea (~520 °C), fiamma che resta solo sopra un flusso minimo di gas,
-## brace che ossida il carbone, cenere che la copre.
+## The combustion (combustion.gd) calls thermal_step() at 10 Hz with the heat
+## fluxes per segment; here the balance of every patch is done: water that
+## evaporates at ~100 °C, pyrolysis with the advancing char front (the char
+## layer insulates: the flames decrease by themselves), piloted ignition (~330 °C) or
+## spontaneous (~520 °C), flame that stays only above a minimum gas flux,
+## ember that oxidises the char, ash that covers it.
 
 signal split(pieces: Array)
 signal crumbled(pos: Vector3, volume: float, temp: float)
@@ -36,71 +36,71 @@ const SEG_LEN := 0.04
 const T_AMB := 20.0
 const SIG := 5.670e-8
 
-# ---- termica (unità SI, tempo "fisico": la combustione accelera per PACE) ----
+# ---- thermal (SI units, "physical" time: the combustion speeds up by PACE) ----
 const EPS := 0.88
 const H_CONV := 12.0          # W/m²K
-const LV := 2.6e6             # J/kg: scaldare l'acqua + evaporarla
+const LV := 2.6e6             # J/kg: heating the water + evaporating it
 const C_WOOD := 1500.0        # J/kgK
-const D_EFF := 0.004          # m: strato superficiale che si scalda
-const D_MOIST := 0.005        # m: strato d'acqua da asciugare prima dell'accensione
-const R0_FRONT := 0.015       # m²K/W tra superficie e fronte di pirolisi (carbone zero)
-const R0_CORE := 0.08         # m²K/W tra superficie e cuore del tratto
-const K_CHAR := 0.22          # W/mK carbone (fessurato, con irraggiamento nei pori)
-const T_PYRO := 300.0         # °C: il fronte del carbone sta su questa isoterma
-const H_PYRO := 3.0e5         # J/kg di calore di pirolisi
+const D_EFF := 0.004          # m: surface layer that heats up
+const D_MOIST := 0.005        # m: layer of water to dry before ignition
+const R0_FRONT := 0.015       # m²K/W between surface and pyrolysis front (zero char)
+const R0_CORE := 0.08         # m²K/W between surface and the segment core
+const K_CHAR := 0.22          # W/mK char (cracked, with radiation in the pores)
+const T_PYRO := 300.0         # °C: the char front sits on this isotherm
+const H_PYRO := 3.0e5         # J/kg of pyrolysis heat
 const CHAR_YIELD := 0.2
-const RHO_CHAR_F := 0.22      # densità del carbone / densità del legno
-const DHC_VOL := 13.0e6       # J/kg dei gas di pirolisi che bruciano in fiamma
-const DHC_CHAR := 30.0e6      # J/kg del carbone
-# isteresi nel verso stabile: una fiamma accesa si spegne sotto un flusso più
-# basso di quello che serve per accenderla (la propria fiamma scalda e tiene il
-# gas sopra soglia). Con le soglie invertite una toppa al limite si accendeva e
-# si spegneva a passi alterni (scoppi e sfrigolii a raffica).
-const M_IGN := 0.0032         # kg/m²s: gas minimo perché la fiamma attacchi
-const M_EXT := 0.0026         # sotto questo la fiamma si spegne (Emberley/Bartlett ~2.5-3)
+const RHO_CHAR_F := 0.22      # char density / wood density
+const DHC_VOL := 13.0e6       # J/kg of the pyrolysis gases that burn in flame
+const DHC_CHAR := 30.0e6      # J/kg of char
+# hysteresis in the stable direction: a lit flame goes out under a lower
+# flux than the one needed to light it (its own flame heats and keeps
+# the gas above threshold). With the thresholds inverted a patch at the limit lit up and
+# went out on alternate steps (bursts of pops and sizzles).
+const M_IGN := 0.0032         # kg/m²s: minimum gas for the flame to catch
+const M_EXT := 0.0026         # below this the flame goes out (Emberley/Bartlett ~2.5-3)
 const M_FULL := 0.010
 const T_PILOT := 330.0
 const T_AUTO := 520.0
-const Q_SELF := 16000.0       # W/m² che la propria fiamma restituisce alla toppa
-const Q_WRAP := 8000.0       # fiamme del tratto che avvolgono le toppe sopra
-const Q_ADJ := 8000.0        # dalle toppe vicine in fiamma (propagazione)
-const E_FLAME := 35000.0      # potere emissivo aggiunto da un tratto in fiamma
-const T_OX0 := 300.0          # sotto, il carbone non ossida in modo apprezzabile
-const T_OX_FULL := 650.0      # sopra, l'ossidazione è limitata dalla diffusione dell'ossigeno
-const OX_E := 110.0           # °C: pendenza "Arrhenius" della curva (cinetica sotto T_OX_FULL)
-const OX_MAX := 6.7e-6        # m/s di carbone ossidato a piena brace (~0.4 mm/min)
-const OX_SURF := 0.6          # parte del calore della brace che resta alla superficie
-const SPALL_K := 7.0e-4       # 1/s: il carbone spesso si crepa e cade (tiene lo strato a ~1 cm, come nei fuochi veri)
-const SPALL_C0 := 0.003       # m: sotto questo spessore il carbone resta attaccato
-const CHAR_SHRINK := 0.25     # il carbone si ritira: ritiro visibile per m di carbone
-const ASH_REF := 0.0015       # m di carbone ossidato per un velo di cenere pieno
+const Q_SELF := 16000.0       # W/m² that its own flame gives back to the patch
+const Q_WRAP := 8000.0       # flames of the segment wrapping the patches above
+const Q_ADJ := 8000.0        # from nearby patches in flame (propagation)
+const E_FLAME := 35000.0      # emissive power added by a segment in flame
+const T_OX0 := 300.0          # below, the char does not oxidise appreciably
+const T_OX_FULL := 650.0      # above, oxidation is limited by oxygen diffusion
+const OX_E := 110.0           # °C: "Arrhenius" slope of the curve (kinetics below T_OX_FULL)
+const OX_MAX := 6.7e-6        # m/s of char oxidised at full ember (~0.4 mm/min)
+const OX_SURF := 0.6          # part of the ember's heat that stays at the surface
+const SPALL_K := 7.0e-4       # 1/s: thick char cracks and falls off (keeps the layer at ~1 cm, as in real fires)
+const SPALL_C0 := 0.003       # m: below this thickness the char stays attached
+const CHAR_SHRINK := 0.25     # the char shrinks: visible shrinkage per m of char
+const ASH_REF := 0.0015       # m of oxidised char for a full film of ash
 
-## Termini per tratto che la combustione scrive (passo SEGW per tratto):
-## 0 A irraggiamento dagli altri tratti (W/m²), 1-3 B parte direzionale,
-## 4 Fs somma fattori di vista, 5-7 Fv parte direzionale, 8 fiamme/pennacchio
-## dal basso (W/m²), 9 braci (W/m², superficie rivolta in giù), 10 vista sulle
-## braci, 11 accendifuoco (W/m²), 12 fiamma pilota presente (0/1),
-## 13 T⁴ dell'ambiente (K⁴).
+## Per-segment terms that the combustion writes (stride SEGW per segment):
+## 0 A radiation from the other segments (W/m²), 1-3 B directional part,
+## 4 Fs sum of view factors, 5-7 Fv directional part, 8 flames/plume
+## from below (W/m²), 9 embers (W/m², downward-facing surface), 10 view of the
+## embers, 11 fire starter (W/m²), 12 pilot flame present (0/1),
+## 13 T⁴ of the environment (K⁴).
 const SEGW := 14
 
-const MIN_PIECE := 20.0e-6    # m³: sotto, il pezzo si sbriciola nella brace
-const REMESH_MIN_DT := 0.4    # s di gioco tra due rifacimenti della mesh
+const MIN_PIECE := 20.0e-6    # m³: below, the piece crumbles into the embers
+const REMESH_MIN_DT := 0.4    # game s between two remeshes
 const COL_MIN_DT := 1.5
-const ROLL_DAMP := 4.0         # smorzamento della rotazione da fermo, appoggiato
+const ROLL_DAMP := 4.0         # damping of the rotation when still, resting
 
 static var _shader: Shader
 static var _shader_checked := false
 static var _jobs_running := 0
 const MAX_JOBS := 2
-# risultati di rifacimento applicati per tick della combustione (un pezzo nuovo
-# = 1): nodi, mesh e forme di collisione costano sul thread principale, e più
-# rotture nello stesso tick davano scatti da 15-60 ms. Gli altri aspettano.
+# remesh results applied per combustion tick (a new piece
+# = 1): nodes, meshes and collision shapes cost on the main thread, and more
+# breaks in the same tick caused hitches of 15-60 ms. The others wait.
 const APPLY_BUDGET := 3
 static var _apply_used := 0
 static var _apply_tick := -1.0
-var _apply_wait := 0          # tick già aspettati (dopo 2 si applica comunque: niente attese infinite)
-var _job_joined := false      # lavoro finito e già tolto dal conto di quelli in corso
-var _start_wait := 0          # volte che non ha trovato posto per un rifacimento
+var _apply_wait := 0          # ticks already waited (after 2 it applies anyway: no endless waits)
+var _job_joined := false      # job finished and already removed from the count of those running
+var _start_wait := 0          # times it found no room for a remesh
 
 var params := {}
 var ns := 8
@@ -110,44 +110,44 @@ var log_radius := 0.05
 var pith_yz := Vector2.ZERO
 var frame_offset := Vector3.ZERO
 
-# ---- stato per toppa (contratto) ----
+# ---- per-patch state (contract) ----
 var temp := PackedFloat32Array()
 var moisture := PackedFloat32Array()
 var volatiles := PackedFloat32Array()
 var char_depth := PackedFloat32Array()
 var ash := PackedFloat32Array()
 var flaming := PackedFloat32Array()
-# ---- stato per toppa (interno) ----
-var flame_int := PackedFloat32Array()   # 0..1 forza della fiamma
-var recess := PackedFloat32Array()      # m di carbone consumato (ossidato o caduto)
-var rec_base := PackedFloat32Array()    # erosione già "cotta" nella forma di base
-var mflux := PackedFloat32Array()       # kg/m²s di gas di pirolisi
-var tmax := PackedFloat32Array()        # massima temperatura vista (abbrustolito)
+# ---- per-patch state (internal) ----
+var flame_int := PackedFloat32Array()   # 0..1 flame strength
+var recess := PackedFloat32Array()      # m of char consumed (oxidised or fallen)
+var rec_base := PackedFloat32Array()    # erosion already "baked" into the base shape
+var mflux := PackedFloat32Array()       # kg/m²s of pyrolysis gas
+var tmax := PackedFloat32Array()        # maximum temperature seen (scorched)
 var hrr_p := PackedFloat32Array()       # W
-var w0 := PackedFloat32Array()          # kg/m² d'acqua nello strato superficiale
-var cs0 := PackedFloat32Array()         # J/m²K massa termica dello strato
-var ign_off := PackedFloat32Array()     # °C di scarto dell'accensione (corteccia di betulla)
+var w0 := PackedFloat32Array()          # kg/m² of water in the surface layer
+var cs0 := PackedFloat32Array()         # J/m²K thermal mass of the layer
+var ign_off := PackedFloat32Array()     # °C of ignition offset (birch bark)
 var bark_fuel := PackedFloat32Array()
-# ---- geometria delle toppe (corpo locale) ----
+# ---- patch geometry (local body) ----
 var patch_pos := PackedVector3Array()
 var patch_nrm := PackedVector3Array()
 var p_area := PackedFloat32Array()
 var active := PackedInt32Array()
-# ---- per tratto ----
+# ---- per segment ----
 var core_temp := PackedFloat32Array()
-var seg_xs0 := PackedFloat32Array()     # sezione iniziale (m²)
+var seg_xs0 := PackedFloat32Array()     # initial section (m²)
 var seg_xs := PackedFloat32Array()
-var seg_depth0 := PackedFloat32Array()  # massima profondità dalla superficie, iniziale
+var seg_depth0 := PackedFloat32Array()  # maximum depth from the surface, initial
 var seg_depth := PackedFloat32Array()
-var seg_r := PackedFloat32Array()       # raggio equivalente attuale
-var seg_center := PackedVector3Array()  # centro (corpo locale)
-var seg_area := PackedFloat32Array()    # superficie delle sue toppe
-var seg_E := PackedFloat32Array()       # W/m² che vedono gli altri (superficie + fiamme)
+var seg_r := PackedFloat32Array()       # current equivalent radius
+var seg_center := PackedVector3Array()  # centre (local body)
+var seg_area := PackedFloat32Array()    # surface of its patches
+var seg_E := PackedFloat32Array()       # W/m² seen by the others (surface + flames)
 var seg_flame := PackedFloat32Array()   # 0..1
 var seg_hrr := PackedFloat32Array()     # W
-var seg_glow := PackedFloat32Array()    # area (m²) pesata per incandescenza
-var seg_fdir := PackedVector3Array()    # direzione media delle fiamme (mondo, pesata per W)
-# ---- mondo (aggiornato solo se il ciocco si è mosso) ----
+var seg_glow := PackedFloat32Array()    # area (m²) weighted by incandescence
+var seg_fdir := PackedVector3Array()    # mean flame direction (world, weighted by W)
+# ---- world (updated only if the log has moved) ----
 var wpos := PackedVector3Array()
 var nwx := PackedFloat32Array()
 var nwy := PackedFloat32Array()
@@ -157,7 +157,7 @@ var axis_dir := Vector3.RIGHT
 var world_version := 0
 var _last_xf := Transform3D()
 
-# ---- uscite dell'ultimo passo termico ----
+# ---- outputs of the last thermal step ----
 var hrr_w := 0.0
 var flame_area := 0.0
 var glow_area := 0.0
@@ -165,28 +165,28 @@ var evap_kgps := 0.0
 var smoke_kgps := 0.0
 var pop_area := 0.0
 var max_temp := T_AMB
-var shed_m3 := 0.0              # carbone caduto da passare al letto di braci
+var shed_m3 := 0.0              # fallen char to pass to the ember bed
 var ignited_now := false
 var flaming_count := 0
 var dormant := true
 var _cold_ticks := 0
 static var _nan_warned := false
-var debug_patch := -1           # per i test: le toppe di questo tratto scrivono i loro flussi in debug_info
+var debug_patch := -1           # for tests: the patches of this segment write their fluxes into debug_info
 var debug_info := {}
 
-# ---- forma ----
+# ---- shape ----
 var base_sdf := PackedFloat32Array()
 var dims := Vector3i.ZERO
 var voxel := 0.006
-var g0 := Vector3.ZERO           # angolo della griglia (riferimento originale)
+var g0 := Vector3.ZERO           # grid corner (original frame)
 var _volume := 0.0
 var _volume0 := 0.0
 var _rho := 600.0
 var _mc := 0.15
 var _sp := {}
-var _e_meshed := PackedFloat32Array()   # erosione assoluta dell'ultima mesh
+var _e_meshed := PackedFloat32Array()   # absolute erosion of the last mesh
 var _cuts := PackedFloat32Array()
-var _break_at := PackedFloat32Array()   # tempo di gioco della rottura programmata per tratto (-1 = no)
+var _break_at := PackedFloat32Array()   # game time of the scheduled break per segment (-1 = no)
 var _job: RemeshJob = null
 var _job_id := -1
 var _last_mesh_t := -10.0
@@ -194,7 +194,7 @@ var _last_col_t := -10.0
 var _col_volume := 0.0
 var _now := 0.0
 var _last_check_t := -10.0
-var pending_dt := 0.0          # s fisici accumulati in attesa del prossimo passo (a turno)
+var pending_dt := 0.0          # physical s accumulated waiting for the next step (turn-based)
 var _dead := false
 var _shrink_hull := 1.0
 var _bbox := AABB()
@@ -209,10 +209,10 @@ var _hover := false
 var _held := false
 
 
-# =========================================================== costruzione
+# =========================================================== construction
 
-## Il lavoro che fa la prima mesh di un ciocco nuovo (nel riferimento forma,
-## centrata sul baricentro). Non tocca nodi: si può far girare in background.
+## The work done by the first mesh of a new log (in the shape frame,
+## centred on the centre of mass). It touches no nodes: it can run in the background.
 static func first_mesh_job(p: Dictionary, field: Dictionary) -> RemeshJob:
 	var L := float(p.get("length", 0.28))
 	var nseg := clampi(roundi(L / SEG_LEN), 4, 12)
@@ -236,8 +236,8 @@ static func first_mesh_job(p: Dictionary, field: Dictionary) -> RemeshJob:
 	return j
 
 
-## Chiamata da LogFactory.make(): field = {sdf, dims, voxel, g0} nel riferimento
-## forma; prebuilt = first_mesh_job() già eseguito (facoltativo).
+## Called by LogFactory.make(): field = {sdf, dims, voxel, g0} in the shape
+## frame; prebuilt = first_mesh_job() already run (optional).
 func setup(p: Dictionary, field: Dictionary, prebuilt: RemeshJob = null) -> void:
 	params = p.duplicate()
 	_sp = p.get("sp", {})
@@ -254,7 +254,7 @@ func setup(p: Dictionary, field: Dictionary, prebuilt: RemeshJob = null) -> void
 	_alloc_state()
 	base_sdf = field.sdf
 	frame_offset = Vector3.ZERO
-	# prima mesh: già pronta (fatta in background dalla sacca) o subito, sincrona
+	# first mesh: already ready (made in the background by the sack) or right away, synchronous
 	var job: RemeshJob = prebuilt
 	if job == null:
 		job = first_mesh_job(p, field)
@@ -263,7 +263,7 @@ func setup(p: Dictionary, field: Dictionary, prebuilt: RemeshJob = null) -> void
 	if not job.pieces.is_empty():
 		com = job.pieces[0].offset
 		job.pieces[0].offset = Vector3.ZERO
-	# riferimento originale = riferimento forma spostato sul baricentro
+	# original frame = shape frame moved onto the centre of mass
 	g0 = gs - com
 	pith_yz = Vector2(-com.y, -com.z)
 	log_x0 = -log_length * 0.5 - com.x
@@ -301,7 +301,7 @@ func _alloc_state() -> void:
 
 
 func _after_first_mesh(job: RemeshJob) -> void:
-	name = "Ciocco"
+	name = "Log"
 	add_to_group("firewood")
 	collision_layer = 16
 	collision_mask = 1 | 2 | 16
@@ -324,7 +324,7 @@ func _after_first_mesh(job: RemeshJob) -> void:
 	add_child(collision)
 	_make_material()
 	if job.pieces.is_empty():
-		push_warning("firewood: forma vuota")
+		push_warning("firewood: empty shape")
 		return
 	var pc: Dictionary = job.pieces[0]
 	_apply_piece_geometry(pc, true)
@@ -339,7 +339,7 @@ func _after_first_mesh(job: RemeshJob) -> void:
 	_write_state_tex()
 
 
-# proprietà fisse delle toppe: acqua, massa termica, corteccia
+# fixed patch properties: water, thermal mass, bark
 func _init_patch_props() -> void:
 	var bf := float(_sp.get("bark_fuel", 0.0))
 	var ig := float(_sp.get("ign", 0.0))
@@ -353,7 +353,7 @@ func _init_patch_props() -> void:
 			w0[i] = maxf(_mc * _rho * dm, 1e-4)
 			cs0[i] = _rho * C_WOOD * deff
 			ign_off[i] = ig
-			# toppe di corteccia: lontane dal midollo quanto il raggio esterno
+			# bark patches: as far from the pith as the outer radius
 			if bark > 0.0 and p_area[i] > 0.0:
 				var pq := patch_pos[i] + frame_offset
 				var rr := Vector2(pq.y, pq.z).distance_to(pith_yz)
@@ -381,8 +381,8 @@ func _make_material() -> void:
 		m.set_shader_parameter("log_x0", log_x0)
 		m.set_shader_parameter("log_length", log_length)
 		m.set_shader_parameter("pith_yz", pith_yz)
-		var kindling := String(params.get("kind", "")) == "legnetto"
-		# legnetto: niente corteccia (raggio "infinito")
+		var kindling := String(params.get("kind", "")) == "kindling"
+		# kindling: no bark (an "infinite" radius)
 		m.set_shader_parameter("log_radius", 1.0 if kindling else log_radius)
 		m.set_shader_parameter("bark_thickness", 0.0 if kindling else float(params.get("bark", 0.004)))
 		m.set_shader_parameter("frame_offset", frame_offset)
@@ -396,10 +396,10 @@ func _make_material() -> void:
 			m.set_shader_parameter("bark_dark", _sp.bark_dark)
 		if _sp.has("rings"):
 			m.set_shader_parameter("ring_density", float(_sp.rings))
-		# ogni ciocco un albero diverso (anelli, alburno, tinta) e corteccia fotografica
+		# every log a different tree (rings, sapwood, tint) and photographic bark
 		BarkTextures.vary_interior(m, _sp, int(params.get("seed", 0)))
 		BarkTextures.apply(m, String(params.get("species", "beech")), kindling)
-		# legno umido: niente fessure da stagionatura
+		# damp wood: no seasoning checks
 		m.set_shader_parameter("check_amount", clampf(1.0 - (_mc - 0.15) / 0.2, 0.0, 1.0))
 		material = m
 	else:
@@ -412,14 +412,14 @@ func _make_material() -> void:
 	mesh_instance.material_override = material
 
 
-## Riapplica la corteccia fotografica (cambio di stile F6 o di qualità F4).
+## Reapplies the photographic bark (F6 style change or F4 quality change).
 func refresh_bark() -> void:
 	if material is ShaderMaterial:
 		BarkTextures.apply(material as ShaderMaterial, String(params.get("species", "beech")),
-				String(params.get("kind", "")) == "legnetto")
+				String(params.get("kind", "")) == "kindling")
 
 
-# =========================================================== API pubblica
+# =========================================================== public API
 
 func patch_count() -> int:
 	return ns * NA
@@ -437,7 +437,7 @@ func patch_area(i: int) -> float:
 	return p_area[i]
 
 
-## Estremi dell'asse del ciocco (mondo), lungo X locale attraverso il centro della sezione.
+## Ends of the log's axis (world), along local X through the centre of the section.
 func axis_world() -> Array:
 	var c := _bbox.get_center()
 	var a := Vector3(_bbox.position.x, c.y, c.z)
@@ -445,7 +445,7 @@ func axis_world() -> Array:
 	return [global_transform * a, global_transform * b]
 
 
-## Raggio del cilindro con lo stesso volume e la stessa lunghezza.
+## Radius of the cylinder with the same volume and the same length.
 func radius_avg() -> float:
 	return sqrt(_volume / (PI * maxf(_bbox.size.x, 0.02)))
 
@@ -480,13 +480,13 @@ func set_held(on: bool) -> void:
 	_apply_highlight()
 
 
-## Fa cadere la cenere (ciocco mosso, attizzato): sotto torna fuori la brace.
+## Makes the ash fall (log moved, poked): the ember comes out underneath.
 func knock_ash(amount := 0.6) -> void:
 	for i in ash.size():
 		ash[i] *= 1.0 - amount
 
 
-## Temperatura media della superficie (°C, pesata per area).
+## Mean surface temperature (°C, area-weighted).
 func mean_temp() -> float:
 	var s := 0.0
 	var a := 0.0
@@ -496,7 +496,7 @@ func mean_temp() -> float:
 	return s / maxf(a, 1e-9)
 
 
-## Testo breve per i test.
+## Short text for the tests.
 func state_summary() -> String:
 	var a := 0.0
 	var ch := 0.0
@@ -528,9 +528,9 @@ func _apply_highlight() -> void:
 		_update_fallback_material()
 
 
-# =========================================================== mondo
+# =========================================================== world
 
-## Ricalcola posizioni/normali delle toppe nel mondo, solo se il ciocco si è mosso.
+## Recomputes the patch positions/normals in the world, only if the log has moved.
 func refresh_world(force := false) -> bool:
 	var xf := global_transform if is_inside_tree() else transform
 	if not force and xf.is_equal_approx(_last_xf):
@@ -550,10 +550,10 @@ func refresh_world(force := false) -> bool:
 	return true
 
 
-# =========================================================== bilancio termico
+# =========================================================== thermal balance
 
-## Un passo del bilancio di tutte le toppe. dt in secondi fisici; sg = termini
-## per tratto (vedi SEGW), il tratto s di questo ciocco sta a (sbase + s) * SEGW.
+## One step of the balance of all the patches. dt in physical seconds; sg = terms
+## per segment (see SEGW), segment s of this log sits at (sbase + s) * SEGW.
 func thermal_step(dt: float, sg: PackedFloat32Array, sbase: int, vigor: float) -> void:
 	var T := temp
 	var M := moisture
@@ -623,15 +623,15 @@ func thermal_step(dt: float, sg: PackedFloat32Array, sbase: int, vigor: float) -
 		var bedv := sg[sb + 10]
 		var pil_flag := sg[sb + 12] > 0.5
 		var env_rad := SIG * sg[sb + 13]
-		# temperatura del gas attorno al tratto (la stessa dell'ambiente radiante:
-		# stanza, o metà strada tra stanza e pareti dentro il focolare)
+		# gas temperature around the segment (the same as the radiant environment:
+		# room, or halfway between room and walls inside the firebox)
 		var t_gas := pow(maxf(sg[sb + 13], 1.0), 0.25) - 273.15
 		if t_gas < t_amb:
 			t_gas = t_amb
 		var inv_d0 := 1.0 / seg_depth0[s]
 		var tcore := core_temp[s]
-		# entalpia per kg di legno al fronte: scaldarlo fino a 300 °C, pirolisi,
-		# e l'acqua che sta ancora dentro
+		# enthalpy per kg of wood at the front: heating it up to 300 °C, pyrolysis,
+		# and the water still inside
 		var dtp := T_PYRO - tcore
 		if dtp < 30.0:
 			dtp = 30.0
@@ -654,8 +654,8 @@ func thermal_step(dt: float, sg: PackedFloat32Array, sbase: int, vigor: float) -
 			var i := row + k
 			var area := PA[i]
 			if area <= 0.0:
-				# toppa senza superficie (consumata, o di un'altra parte dopo una
-				# rottura): niente fiamma "fantasma" che scalda le vicine
+				# patch without surface (consumed, or belonging to another part after a
+				# break): no "ghost" flame that heats the neighbours
 				FL[i] = 0.0
 				FI[i] = 0.0
 				continue
@@ -663,7 +663,7 @@ func thermal_step(dt: float, sg: PackedFloat32Array, sbase: int, vigor: float) -
 			var nx := NX[i]
 			var ny := NY[i]
 			var nz := NZ[i]
-			# ---- flussi in arrivo ----
+			# ---- incoming fluxes ----
 			var qrad := A + nx * Bx + ny * By + nz * Bz
 			if qrad < 0.0:
 				qrad = 0.0
@@ -688,19 +688,19 @@ func thermal_step(dt: float, sg: PackedFloat32Array, sbase: int, vigor: float) -
 			var q_up := q_up0 * (0.7 - 0.3 * ny)
 			var q_in := eps * (qrad + bedq * wdown + env_rad * fenv) + FL[i] * (0.6 + 0.4 * FI[i]) * q_self * (0.7 + 0.3 * ny) \
 					+ wrap * (0.5 + 0.5 * ny) + q_adj * nb + q_up
-			# brace: il carbone ossida e scalda la superficie
+			# ember: the char oxidises and heats the surface
 			var c := CD[i]
 			var rox := 0.0
 			if c > 0.0002 and t > T_OX0:
-				# cinetica (esponenziale) fino a ~650 °C, poi limitata dall'ossigeno
-				# che arriva: una superficie a 500-650 °C fa già 25-100% del massimo
+				# kinetics (exponential) up to ~650 °C, then limited by the oxygen
+				# that arrives: a surface at 500-650 °C already does 25-100% of the maximum
 				var x := 1.0 if t >= T_OX_FULL else exp((t - T_OX_FULL) * inv_ox_e)
-				# sotto la fiamma l'ossigeno lo consuma in parte la fiamma
+				# under the flame the oxygen is partly consumed by the flame
 				rox = ox_max * x * (1.0 - 0.5 * a_sh) * (1.0 - 0.5 * FL[i])
 				if rox > 2.0 * c * inv_dt:
 					rox = 2.0 * c * inv_dt
 				q_in += rox * ox_surf
-			# ---- perdite, linearizzate attorno a t (passo implicito: stabile anche con dt grandi) ----
+			# ---- losses, linearised around t (implicit step: stable even with large dt) ----
 			var tk := t + 273.15
 			var tk2 := tk * tk
 			var em := eps * SIG * tk2 * tk2
@@ -709,9 +709,9 @@ func thermal_step(dt: float, sg: PackedFloat32Array, sbase: int, vigor: float) -
 			var rfront := R0_FRONT + cr
 			var vol := V[i]
 			var m := M[i]
-			# convezione verso il gas che c'è davvero lì: nel focolare l'aria è già
-			# calda (pareti), e dentro la propria fiamma non si perde per
-			# convezione (il ritorno della fiamma, Q_SELF, la contiene già)
+			# convection toward the gas that is really there: in the firebox the air is already
+			# hot (walls), and inside its own flame heat is not lost by
+			# convection (the flame's return, Q_SELF, already contains it)
 			var hcv := H_CONV * (1.0 - FL[i] * (0.6 + 0.4 * FI[i]))
 			var loss := em + hcv * (t - t_gas) + gc * (t - tcore)
 			var dloss := 4.0 * em / tk + hcv + gc
@@ -724,7 +724,7 @@ func thermal_step(dt: float, sg: PackedFloat32Array, sbase: int, vigor: float) -
 				cfrac = 1.0
 			var den := CS[i] * (1.0 - 0.6 * cfrac) * inv_dt + dloss
 			var tn := t + (q_in - loss) / den
-			# ---- acqua: sopra ~100 °C il calore in più la fa evaporare ----
+			# ---- water: above ~100 °C the extra heat makes it evaporate ----
 			if m > 0.0:
 				var tcap := 115.0 - 15.0 * m
 				if tn > tcap:
@@ -742,7 +742,7 @@ func thermal_step(dt: float, sg: PackedFloat32Array, sbase: int, vigor: float) -
 			if not is_finite(tn):
 				if not _nan_warned:
 					_nan_warned = true
-					push_warning("firewood: T non finita (t=%s qin=%s loss=%s den=%s A=%s up=%s bed=%s)" % [t, q_in, loss, den, A, q_up0, bedq])
+					push_warning("firewood: non-finite T (t=%s qin=%s loss=%s den=%s A=%s up=%s bed=%s)" % [t, q_in, loss, den, A, q_up0, bedq])
 				tn = t if is_finite(t) else t_amb
 			if tn < t_amb - 5.0:
 				tn = t_amb - 5.0
@@ -753,7 +753,7 @@ func thermal_step(dt: float, sg: PackedFloat32Array, sbase: int, vigor: float) -
 				o_tmax = tn
 			g_sum += gc * area
 			gt_sum += gc * area * tn
-			# ---- pirolisi: il fronte del carbone avanza col calore che gli arriva ----
+			# ---- pyrolysis: the char front advances with the heat reaching it ----
 			var mf := 0.0
 			if m <= 0.0 and vol > 0.0 and tn > T_PYRO:
 				var vt := vol * 8.0
@@ -762,12 +762,12 @@ func thermal_step(dt: float, sg: PackedFloat32Array, sbase: int, vigor: float) -
 				var rate := (tn - T_PYRO) / rfront * inv_rhoh * vt
 				c += rate * dt
 				mf = mvf * rate
-				# corteccia di betulla: brucia come carta all'inizio
+				# birch bark: burns like paper at the start
 				var bfu := BF[i]
 				if bfu > 0.0 and RC[i] + c < 0.004:
 					mf += 0.004 * bfu
 			MF[i] = mf
-			# ---- carbone che se ne va: ossidato (brace) o sfaldato (cade nel letto) ----
+			# ---- char that goes away: oxidised (ember) or flaked off (falls into the bed) ----
 			var rc := RC[i]
 			if c > 0.0:
 				var rsp := 0.0
@@ -790,7 +790,7 @@ func thermal_step(dt: float, sg: PackedFloat32Array, sbase: int, vigor: float) -
 			if vol < 0.0:
 				vol = 0.0
 			V[i] = vol
-			# ---- fiamma: si accende con pilota (o da sola se molto calda), si spegne sotto la soglia ----
+			# ---- flame: lights with a pilot (or by itself if very hot), goes out under the threshold ----
 			var fnow := 0.0
 			if FL[i] > 0.5:
 				if mf < M_EXT:
@@ -806,11 +806,11 @@ func thermal_step(dt: float, sg: PackedFloat32Array, sbase: int, vigor: float) -
 					FL[i] = 1.0
 					fnow = 0.25
 			FI[i] = fnow
-			# ---- cenere: la brace la produce, la fiamma e il moto la portano via ----
+			# ---- ash: the ember produces it, the flame and the motion carry it away ----
 			if rox > 0.0 or a_sh > 0.0:
 				a_sh += rox * dt * (1.0 / ASH_REF)
-				# la fiamma (gas che esce veloce) la porta via: la cenere si
-				# accumula soprattutto quando il carbone cova senza fiamma
+				# the flame (gas leaving fast) carries it away: ash
+				# accumulates mostly when the char smoulders without flame
 				var blow := (0.0006 + 0.03 * fnow) * dt
 				if blow > 0.9:
 					blow = 0.9
@@ -823,7 +823,7 @@ func thermal_step(dt: float, sg: PackedFloat32Array, sbase: int, vigor: float) -
 						"self": FL[i] * (0.6 + 0.4 * FI[i]) * q_self * (0.7 + 0.3 * ny), "wrap": wrap * (0.5 + 0.5 * ny),
 						"adj": q_adj * nb, "up": q_up, "ox": rox * ox_surf, "em": em, "conv": hcv * (t - t_gas),
 						"core": gc * (t - tcore), "mf": mf * 1000.0, "c": c * 1000.0, "m": m, "fl": FL[i], "ny": ny, "tcore": tcore}
-			# ---- calore rilasciato ----
+			# ---- heat released ----
 			var h := rox * ox_heat * area
 			if fnow > 0.0:
 				var hf := mf * DHC_VOL * area
@@ -853,7 +853,7 @@ func thermal_step(dt: float, sg: PackedFloat32Array, sbase: int, vigor: float) -
 			tk3 *= tk3
 			sE += eps * SIG * tk3 * tk3 * area
 			sA += area
-		# cuore del tratto (implicito)
+		# segment core (implicit)
 		var vseg := seg_xs[s] * seglen
 		if vseg < 1e-7:
 			vseg = 1e-7
@@ -894,12 +894,12 @@ func thermal_step(dt: float, sg: PackedFloat32Array, sbase: int, vigor: float) -
 	dormant = _cold_ticks > 3
 
 
-## Raffredda un ciocco lontano da tutto senza fare l'intero bilancio.
+## Cools a log far from everything without doing the whole balance.
 func is_cold_and_idle() -> bool:
 	return dormant and flaming_count == 0
 
 
-# =========================================================== texture di stato
+# =========================================================== state texture
 
 func _write_state_tex() -> void:
 	var b := _tex_bytes
@@ -911,10 +911,10 @@ func _write_state_tex() -> void:
 	var AS := ash
 	var M := moisture
 	for i in ns * NA:
-		# la texture ha i settori lungo u e i tratti lungo v: stesso ordine delle toppe
+		# the texture has the sectors along u and the segments along v: same order as the patches
 		var o := i * 4
 		var ch := CH[i] + RC[i]
-		# 0..0.45 abbrustolito (dalla temperatura massima vista), poi carbone che si ispessisce
+		# 0..0.45 scorched (from the maximum temperature seen), then char that thickens
 		var r := 0.0
 		if ch > 0.0002:
 			r = 0.45 + 137.5 * ch
@@ -968,7 +968,7 @@ func _update_fallback_material() -> void:
 		sm.emission += Color(0.25, 0.15, 0.05)
 
 
-# =========================================================== erosione e rotture
+# =========================================================== erosion and breaks
 
 func _erosion_abs(i: int) -> float:
 	return recess[i] + CHAR_SHRINK * char_depth[i]
@@ -1009,26 +1009,26 @@ func _make_job(check_split: bool, recenter: bool) -> RemeshJob:
 	return j
 
 
-## Manutenzione a 10 Hz (chiamata dalla combustione): rotture programmate,
-## rifacimento della mesh in background, collisioni, pezzi che si sbriciolano.
+## Maintenance at 10 Hz (called by the combustion): scheduled breaks,
+## remeshing in the background, collisions, pieces that crumble.
 func maintain(now: float, time_scale: float) -> void:
 	_now = now
 	if _dead:
 		return
-	# attrito di rotolamento: il legno carbonizzato, crepato e un po' schiacciato
-	# nel contatto non rotola via come un cilindro perfetto (Jolt non ce l'ha).
-	# Non quando lo tiene il giocatore (gravità spenta).
+	# rolling friction: charred, cracked and slightly flattened wood
+	# at the contact does not roll away like a perfect cylinder (Jolt does not have it).
+	# Not when the player is holding it (gravity off).
 	if not sleeping and is_inside_tree():
 		var rest := get_contact_count() > 0 and linear_velocity.length_squared() < 0.06 and gravity_scale > 0.5
 		var ad := ROLL_DAMP if rest else 0.8
 		if angular_damp != ad:
 			angular_damp = ad
 	if _job != null:
-		# (dopo wait_for_task_completion l'id non vale più: non si richiede)
+		# (after wait_for_task_completion the id is no longer valid: it is not requested again)
 		if _job_joined or WorkerThreadPool.is_task_completed(_job_id):
 			if not _job_joined:
-				# il lavoro è finito: il posto nel thread pool si libera subito,
-				# anche se il risultato aspetta il suo turno per essere applicato
+				# the job is done: its place in the thread pool is freed right away,
+				# even if the result waits its turn to be applied
 				_job_joined = true
 				WorkerThreadPool.wait_for_task_completion(_job_id)
 				_jobs_running -= 1
@@ -1038,7 +1038,7 @@ func maintain(now: float, time_scale: float) -> void:
 			var cost := maxi(1, _job.pieces.size())
 			if _apply_used > 0 and _apply_used + cost > APPLY_BUDGET and _apply_wait < 2:
 				_apply_wait += 1
-				return # al prossimo tick
+				return # on the next tick
 			_apply_wait = 0
 			_apply_used += cost
 			_job_joined = false
@@ -1053,10 +1053,10 @@ func maintain(now: float, time_scale: float) -> void:
 	if _should_crumble():
 		_crumble_all()
 		return
-	# rotture: un tratto quasi tutto carbone non regge più
+	# breaks: a segment almost entirely char no longer holds
 	var want_split := false
-	# si rompe solo un tratto con almeno due tratti interi da ogni parte (pezzi
-	# da ~8 cm in su): i pezzi più corti finiscono sbriciolati nella brace
+	# only a segment with at least two whole segments on each side breaks (pieces
+	# of ~8 cm and up): shorter pieces end up crumbled into the embers
 	var left := PackedInt32Array()
 	left.resize(ns)
 	var cnt := 0
@@ -1084,7 +1084,7 @@ func maintain(now: float, time_scale: float) -> void:
 			var xc := log_x0 + (s + 0.5) * log_length / ns + randf_range(-0.3, 0.3) * log_length / ns
 			_cuts.append(xc)
 			want_split = true
-	# quanto è cambiata l'erosione dall'ultima mesh?
+	# how much has the erosion changed since the last mesh?
 	var dmax := 0.0
 	var emax := 0.0
 	for i in active:
@@ -1096,8 +1096,8 @@ func maintain(now: float, time_scale: float) -> void:
 		return
 	if not want_split and dmax < 0.45 * voxel:
 		return
-	# posti limitati (il banco usa lo stesso pool): ma chi aspetta da un po' passa
-	# lo stesso, se no i ciocchi in fondo alla lista non si rifanno mai
+	# limited places (the bench uses the same pool): but whoever has waited a while goes
+	# through anyway, otherwise the logs at the end of the list would never be remade
 	if _jobs_running >= MAX_JOBS and _start_wait < 4:
 		_start_wait += 1
 		return
@@ -1135,7 +1135,7 @@ func _apply_job(j: RemeshJob) -> void:
 		_e_meshed = j.rec_abs.duplicate()
 		_apply_piece_geometry(pc, false)
 		if not _cuts.is_empty():
-			# il taglio non ha separato niente (era già staccato): dimentica
+			# the cut separated nothing (it was already detached): forget it
 			_cuts.clear()
 			_break_at.fill(-1.0)
 		if _should_crumble():
@@ -1145,7 +1145,7 @@ func _apply_job(j: RemeshJob) -> void:
 		if j.recenter and (vch > 0.05 or bool(pc.recentered) or _now - _last_col_t > 6.0):
 			_update_collision(false)
 		return
-	# ---- rottura in più pezzi ----
+	# ---- break into several pieces ----
 	var pieces: Array = []
 	var parent := get_parent()
 	var lv := linear_velocity
@@ -1167,7 +1167,7 @@ func _apply_job(j: RemeshJob) -> void:
 	queue_free()
 
 
-## Pezzo ormai tutto carbone e rovente: si sbriciola in brace sul letto.
+## Piece that is now all char and glowing: it crumbles into embers on the bed.
 func _should_crumble() -> bool:
 	if _volume > 250.0e-6:
 		return false
@@ -1197,8 +1197,8 @@ func _crumble_all() -> void:
 	queue_free()
 
 
-## Nuovo pezzo nato da una rottura: stato copiato toppa per toppa (stesse
-## coordinate del ciocco originale), forma di base = campo eroso del pezzo.
+## New piece born from a break: state copied patch by patch (same
+## coordinates as the original log), base shape = eroded field of the piece.
 func _init_piece_from(src, pc: Dictionary, j: RemeshJob) -> void:
 	params = src.params.duplicate()
 	params["piece"] = true
@@ -1243,9 +1243,9 @@ func _init_piece_from(src, pc: Dictionary, j: RemeshJob) -> void:
 	_recount_outputs()
 
 
-## Uscite del bilancio (fiamme, calore, brace) ricontate sulle toppe che il
-## pezzo ha davvero: un pezzo nato da una rottura brucia già, non deve
-## ripartire "spento" fino al suo primo passo (calo di HRR e accensioni finte).
+## Outputs of the balance (flames, heat, embers) recounted on the patches the
+## piece really has: a piece born from a break is already burning, it must not
+## restart "off" until its first step (HRR drop and fake ignitions).
 func _recount_outputs() -> void:
 	var nfl := 0
 	var h := 0.0
@@ -1274,7 +1274,7 @@ func _recount_outputs() -> void:
 
 
 func _after_piece_setup(pc: Dictionary, j: RemeshJob) -> void:
-	name = "Pezzo"
+	name = "Piece"
 	add_to_group("firewood")
 	collision_layer = 16
 	collision_mask = 1 | 2 | 16
@@ -1296,7 +1296,7 @@ func _after_piece_setup(pc: Dictionary, j: RemeshJob) -> void:
 	add_child(collision)
 	_make_material()
 	_apply_piece_geometry(pc, true)
-	# la faccia di rottura mostra il cuore già rovente; la cenere cade
+	# the break face shows the already glowing core; the ash falls
 	for xc in j.cuts:
 		var s := clampi(int((xc - log_x0) / log_length * ns), 0, ns - 1)
 		for ds in [-1, 0, 1]:
@@ -1314,12 +1314,12 @@ func _after_piece_setup(pc: Dictionary, j: RemeshJob) -> void:
 	_write_state_tex()
 
 
-# Applica mesh, toppe e statistiche dei tratti di un risultato del lavoro in background.
+# Applies mesh, patches and segment statistics of a background job result.
 func _apply_piece_geometry(pc: Dictionary, first: bool) -> void:
 	var new_off: Vector3 = pc.offset
 	var delta := new_off - frame_offset
 	if delta.length_squared() > 0.0 and not first and is_inside_tree():
-		# il baricentro si è spostato: sposto l'origine del corpo, non il disegno
+		# the centre of mass has moved: I move the body's origin, not the drawing
 		var xf := global_transform
 		global_transform = Transform3D(xf.basis, xf * delta)
 		_last_xf = Transform3D()
@@ -1379,7 +1379,7 @@ func _update_collision(first: bool) -> void:
 	var shape := ConvexPolygonShape3D.new()
 	shape.points = pts
 	collision.shape = shape
-	# massa: il carbone pesa ~un quinto del legno
+	# mass: the char weighs ~a fifth of the wood
 	var charf := 1.0 - _mean_volatiles()
 	mass = maxf(_volume * _rho * (1.0 - 0.75 * charf), 0.004)
 	_col_volume = _volume
@@ -1401,10 +1401,10 @@ func _exit_tree() -> void:
 		_job_id = -1
 
 
-# =========================================================== lavoro in background
+# =========================================================== background job
 
-## Rifà il campo eroso, la mesh, le toppe; se richiesto cerca i pezzi staccati.
-## Non tocca nulla fuori da sé: gira su WorkerThreadPool.
+## Redoes the eroded field, the mesh, the patches; if requested looks for detached pieces.
+## It touches nothing outside itself: it runs on WorkerThreadPool.
 class RemeshJob extends RefCounted:
 	var base: PackedFloat32Array
 	var nx := 0
@@ -1424,10 +1424,10 @@ class RemeshJob extends RefCounted:
 	var frame_offset := Vector3.ZERO
 	var recenter := false
 	var force_recenter := false
-	var rec: PackedFloat32Array        # erosione da applicare alla base (per toppa)
-	var rec_abs: PackedFloat32Array    # erosione assoluta (per ribasare i pezzi)
+	var rec: PackedFloat32Array        # erosion to apply to the base (per patch)
+	var rec_abs: PackedFloat32Array    # absolute erosion (to rebase the pieces)
 	var max_rec := 0.0
-	# risultati
+	# results
 	var pieces: Array = []
 	var crumbs: Array = []
 
@@ -1436,7 +1436,7 @@ class RemeshJob extends RefCounted:
 		var v := voxel
 		var n := nx * ny * nz
 		if max_rec <= 0.0 and cuts.is_empty() and not check_split:
-			# niente erosione: la forma di base va bene così com'è
+			# no erosion: the base shape is fine as it is
 			var pc0 := _mesh_piece(base, nx, ny, nz, g0, false)
 			if not pc0.is_empty():
 				pieces.append(pc0)
@@ -1444,7 +1444,7 @@ class RemeshJob extends RefCounted:
 		var field := PackedFloat32Array()
 		field.resize(n)
 		var n2 := ny * nz
-		# angolo attorno al midollo di ogni colonna (y, z), per leggere l'erosione
+		# angle around the pith of each column (y, z), to read the erosion
 		var tq_i := PackedInt32Array()
 		tq_i.resize(n2)
 		var tq_f := PackedFloat32Array()
@@ -1519,7 +1519,7 @@ class RemeshJob extends RefCounted:
 				pieces.clear()
 			return
 
-		# ---- componenti connesse (6-connessione) del legno ----
+		# ---- connected components (6-connectivity) of the wood ----
 		var labels := PackedInt32Array()
 		labels.resize(n)
 		labels.fill(-1)
@@ -1612,7 +1612,7 @@ class RemeshJob extends RefCounted:
 			if not pc.is_empty():
 				pieces.append(pc)
 
-	# Mesh, toppe, statistiche dei tratti e punti per l'inviluppo convesso.
+	# Mesh, patches, segment statistics and points for the convex hull.
 	@warning_ignore("integer_division")
 	func _mesh_piece(f: PackedFloat32Array, px: int, py: int, pz: int, pg0: Vector3, rebased: bool) -> Dictionary:
 		var v := voxel
@@ -1673,7 +1673,7 @@ class RemeshJob extends RefCounted:
 		var pn := PackedVector3Array()
 		pn.resize(np)
 		var inv_len := ns / log_len
-		# toppa di ogni vertice (un triangolo va con il suo primo vertice)
+		# patch of each vertex (a triangle goes with its first vertex)
 		var vpatch := PackedInt32Array()
 		vpatch.resize(verts.size())
 		for vi in verts.size():
@@ -1700,7 +1700,7 @@ class RemeshJob extends RefCounted:
 			if pa[pi] > 0.0:
 				pp[pi] /= pa[pi]
 				pn[pi] = pn[pi].normalized()
-		# toppe minuscole (pochi mm²): meglio ignorarle, non fanno fisica sensata
+		# tiny patches (a few mm²): better to ignore them, they make no sensible physics
 		for pi in np:
 			if pa[pi] > 0.0 and pa[pi] < 2.0e-5:
 				pa[pi] = 0.0

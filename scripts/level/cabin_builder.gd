@@ -1,12 +1,12 @@
 extends RefCounted
-## Costruisce via codice la casetta di tronchi attorno al banco: pareti di
-## tronchi squadrati con la malta, pavimento e soffitto di assi, travi, porta,
-## finestre sul crepuscolo, lanterna appesa, mensole e un tappeto davanti al camino.
-## Niente modelli 3D: solo primitive e shader procedurali.
-## Le collisioni stanno sul layer 1 (mondo statico).
-## Tutte le mesh della casetta stanno sul layer visivo 2: il Sole del banco
-## (acceso solo in modalità banco) non le usa per le ombre, così il soffitto non
-## oscura il tavolo (vedi cabin.gd).
+## Builds the log cabin around the bench in code: walls of
+## squared logs with mortar, floor and ceiling of boards, beams, door,
+## windows onto the twilight, hanging lantern, shelves and a rug in front of the fireplace.
+## No 3D models: only primitives and procedural shaders.
+## Collisions are on layer 1 (static world).
+## All the cabin meshes are on visual layer 2: the bench Sun
+## (on only in bench mode) does not use them for shadows, so the ceiling does not
+## darken the table (see cabin.gd).
 
 const PLANKS := preload("res://shaders/planks.gdshader")
 const LOG_WALL := preload("res://shaders/level/log_wall.gdshader")
@@ -14,25 +14,25 @@ const RUG := preload("res://shaders/level/rug.gdshader")
 
 const X0 := -4.0
 const X1 := 4.0
-const Z0 := -0.6 ## parete nord = parete dietro al banco
+const Z0 := -0.6 ## north wall = the wall behind the bench
 const Z1 := 6.0
-const H := 2.6 ## altezza del soffitto
-const ROWS := 10 ## file di tronchi per parete
-const LOG_DEPTH := 0.09 ## quanto sporgono i tronchi verso l'interno
+const H := 2.6 ## ceiling height
+const ROWS := 10 ## rows of logs per wall
+const LOG_DEPTH := 0.09 ## how far the logs protrude toward the inside
 const SHELL_LAYER := 2
 const BEAMS_Z := [0.75, 2.1, 3.9, 5.25]
 const LANTERN_POS := Vector3(0.9, 2.03, 3.9)
 
-## Aperture: [parete, u0, u1, fila_bassa, fila_alta (esclusa), tipo]
-## (u = metri lungo la parete dal suo spigolo di partenza, vedi _walls()).
+## Openings: [wall, u0, u1, low_row, high_row (excluded), kind]
+## (u = meters along the wall from its starting corner, see _walls()).
 const OPENINGS := [
-	["S", 1.05, 1.95, 0, 8, "porta"], # porta a x 2.05..2.95
-	["N", 6.25, 7.05, 4, 8, "finestra"], # finestra a nord, lontana dal banco
-	["E", 2.9, 3.75, 4, 8, "finestra"], # finestra a est
-	["S", 5.6, 6.35, 4, 8, "finestra"], # finestrella a sud, verso il camino
-	# dietro il petto del camino (z 2.25..3.75) niente tronchi: sporgerebbero di
-	# LOG_DEPTH dentro il fondo del focolare; il petto copre il vuoto
-	["W", 2.28, 3.72, 0, ROWS, "camino"],
+	["S", 1.05, 1.95, 0, 8, "door"], # door at x 2.05..2.95
+	["N", 6.25, 7.05, 4, 8, "window"], # window on the north, far from the bench
+	["E", 2.9, 3.75, 4, 8, "window"], # window on the east
+	["S", 5.6, 6.35, 4, 8, "window"], # small window on the south, toward the fireplace
+	# behind the fireplace chest (z 2.25..3.75) no logs: they would protrude by
+	# LOG_DEPTH into the back of the hearth; the chest covers the gap
+	["W", 2.28, 3.72, 0, ROWS, "fireplace"],
 ]
 
 
@@ -40,8 +40,8 @@ static func row_height() -> float:
 	return H / float(ROWS)
 
 
-## Le quattro pareti: spigolo di partenza a terra, direzione lungo la parete,
-## normale verso l'interno, lunghezza. Base (d, su, n) destrorsa.
+## The four walls: starting corner on the ground, direction along the wall,
+## inward normal, length. Right-handed basis (d, up, n).
 static func _walls() -> Dictionary:
 	return {
 		"N": [Vector3(X0, 0, Z0), Vector3.RIGHT, Vector3.BACK, X1 - X0],
@@ -51,8 +51,8 @@ static func _walls() -> Dictionary:
 	}
 
 
-## Crea tutto sotto `parent`. Restituisce i riferimenti utili a cabin.gd
-## (luci da regolare con la qualità).
+## Creates everything under `parent`. Returns the references useful to cabin.gd
+## (lights to adjust with the quality).
 static func build(parent: Node3D) -> Dictionary:
 	var root := Node3D.new()
 	root.name = "CabinShell"
@@ -60,27 +60,27 @@ static func build(parent: Node3D) -> Dictionary:
 	var out := {"root": root, "window_lights": [], "shadow_lights": []}
 	var s := row_height()
 
-	# pavimento di assi (il piano di collisione infinito è quello del banco)
+	# board floor (the infinite collision plane is the bench's)
 	var floor_mat := _planks(0.16, Color(0.33, 0.25, 0.19), Color(0.2, 0.145, 0.1), 7.0)
 	var fm := PlaneMesh.new()
 	fm.size = Vector2(X1 - X0, Z1 - Z0)
 	_mi(root, fm, Transform3D(Basis(), Vector3(0.0, 0.0, (Z0 + Z1) * 0.5)), floor_mat)
 
-	# soffitto di assi, visto da sotto
+	# board ceiling, seen from below
 	var ceil_mat := _planks(0.13, Color(0.36, 0.27, 0.19), Color(0.22, 0.16, 0.11), 21.0)
 	var cm := PlaneMesh.new()
 	cm.size = Vector2(X1 - X0, Z1 - Z0)
 	_mi(root, cm, Transform3D(Basis(Vector3.RIGHT, PI), Vector3(0.0, H, (Z0 + Z1) * 0.5)), ceil_mat)
 	_box_body(root, Vector3(X1 - X0 + 1.0, 0.3, Z1 - Z0 + 1.0), Transform3D(Basis(), Vector3(0.0, H + 0.15, (Z0 + Z1) * 0.5)))
 
-	# travi del soffitto
+	# ceiling beams
 	var beam_mat := _planks(1.0, Color(0.3, 0.2, 0.13), Color(0.17, 0.11, 0.07), 33.0, 0.5)
 	var bm := BoxMesh.new()
 	bm.size = Vector3(X1 - X0, 0.2, 0.15)
 	for z: float in BEAMS_Z:
 		_mi(root, bm, Transform3D(Basis(), Vector3(0.0, H - 0.1, z)), beam_mat)
 
-	# pareti di tronchi con aperture
+	# log walls with openings
 	var log_mat := ShaderMaterial.new()
 	log_mat.shader = LOG_WALL
 	var walls := _walls()
@@ -101,11 +101,11 @@ static func build(parent: Node3D) -> Dictionary:
 				holes.append(Vector4(o[1], o[2], s * int(o[3]), s * int(o[4])))
 		wall_seed += 1
 		_mi(frame, _wall_mesh(length, holes, wall_seed * 101), Transform3D(), log_mat)
-		# collisione: un blocco unico (le finestre non si attraversano comunque),
-		# tranne attorno alla porta, che si apre e si attraversa
+		# collision: a single block (windows cannot be crossed anyway),
+		# except around the door, which opens and can be crossed
 		var door_hole := Vector4.ZERO
 		for o: Array in OPENINGS:
-			if o[0] == key and o[5] == "porta":
+			if o[0] == key and o[5] == "door":
 				door_hole = Vector4(o[1], o[2], s * int(o[3]), s * int(o[4]))
 		if door_hole == Vector4.ZERO:
 			_box_body(frame, Vector3(length + 0.8, H + 0.4, 0.4), Transform3D(Basis(), Vector3(length * 0.5, H * 0.5, -0.15)))
@@ -120,9 +120,9 @@ static func build(parent: Node3D) -> Dictionary:
 		for o: Array in OPENINGS:
 			if o[0] == key:
 				var hole := Vector4(o[1], o[2], s * int(o[3]), s * int(o[4]))
-				if o[5] == "porta":
+				if o[5] == "door":
 					out["door"] = _door(frame, hole)
-				elif o[5] == "finestra":
+				elif o[5] == "window":
 					out["window_lights"].append(_window(frame, hole))
 
 	_lantern(root, out)
@@ -143,9 +143,9 @@ static func build(parent: Node3D) -> Dictionary:
 	return out
 
 
-# --- Pareti di tronchi -------------------------------------------------------------
+# --- Log walls -------------------------------------------------------------
 
-## Tratti liberi di [0, length] in una fascia di altezza [ya, yb], tolte le aperture.
+## Free stretches of [0, length] in a height band [ya, yb], with the openings removed.
 static func _segments(length: float, holes: Array[Vector4], ya: float, yb: float) -> Array[Vector2]:
 	var segs: Array[Vector2] = [Vector2(0.0, length)]
 	for h in holes:
@@ -164,8 +164,8 @@ static func _segments(length: float, holes: Array[Vector4], ya: float, yb: float
 	return segs
 
 
-## Mesh di una parete nel suo sistema locale (x lungo la parete, y su, z verso
-## l'interno, piano della parete a z = 0): mezzi tronchi ellittici + malta.
+## Mesh of a wall in its local system (x along the wall, y up, z toward
+## the inside, wall plane at z = 0): elliptical half logs + mortar.
 static func _wall_mesh(length: float, holes: Array[Vector4], seed_value: int) -> ArrayMesh:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value
@@ -180,7 +180,7 @@ static func _wall_mesh(length: float, holes: Array[Vector4], seed_value: int) ->
 		var u_off := rng.randf_range(0.0, 20.0)
 		for sg in _segments(length, holes, s * i, s * (i + 1)):
 			_log_segment(a, sg.x, sg.y, yc, r, log_rand, ph, u_off)
-	# malta tra le file (e sopra/sotto, contro pavimento e soffitto)
+	# mortar between the rows (and above/below, against floor and ceiling)
 	for i in ROWS + 1:
 		var ya := s * (i - 0.5) + r * 0.9 if i > 0 else -0.01
 		var yb := s * (i + 0.5) - r * 0.9 if i < ROWS else H + 0.01
@@ -200,8 +200,8 @@ static func _wall_mesh(length: float, holes: Array[Vector4], seed_value: int) ->
 	return mesh
 
 
-## Un mezzo tronco: profilo ellittico (altezza r, sporgenza variabile lungo il
-## tronco: i tronchi veri non sono cilindri perfetti).
+## A half log: elliptical profile (height r, variable protrusion along the
+## log: real logs are not perfect cylinders).
 static func _log_segment(a: Dictionary, u0: float, u1: float, yc: float, r: float, log_rand: float,
 		ph: Vector2, u_off: float) -> void:
 	const NA := 10
@@ -240,8 +240,8 @@ static func _quad(a: Dictionary, p0: Vector3, p1: Vector3, p2: Vector3, p3: Vect
 	_tri(a, base, base + 2, base + 3)
 
 
-## Triangolo con la faccia anteriore verso le normali dei vertici
-## (Godot: faccia anteriore = ordine orario visto da davanti).
+## Triangle with the front face toward the vertex normals
+## (Godot: front face = clockwise order seen from the front).
 static func _tri(a: Dictionary, i0: int, i1: int, i2: int) -> void:
 	var pos: PackedVector3Array = a["pos"]
 	var nrm: PackedVector3Array = a["nrm"]
@@ -252,10 +252,10 @@ static func _tri(a: Dictionary, i0: int, i1: int, i2: int) -> void:
 		a["idx"].append_array([i0, i1, i2])
 
 
-# --- Porta e finestre ----------------------------------------------------------------
+# --- Door and windows ----------------------------------------------------------------
 
-## Asse di legno: lunga `len` lungo la fibra (fibre_axis), larga `width`, spessa
-## `thick` lungo face_axis (la faccia in vista). Coordinate del genitore.
+## Wooden board: `length` long along the grain (fibre_axis), `width` wide, `thick`
+## along face_axis (the visible face). Parent coordinates.
 static func _board(parent: Node3D, center: Vector3, length: float, width: float, thick: float,
 		fibre_axis: Vector3, face_axis: Vector3, mat: Material, shadows := true) -> MeshInstance3D:
 	var bm := BoxMesh.new()
@@ -274,14 +274,14 @@ static func _casing(frame: Node3D, hole: Vector4, mat: Material, with_bottom: bo
 	_board(frame, Vector3(hole.x - 0.05, hole.z + hh * 0.5 + 0.04, z), hh + 0.18, 0.1, 0.1, Vector3.UP, Vector3.BACK, mat)
 	_board(frame, Vector3(hole.y + 0.05, hole.z + hh * 0.5 + 0.04, z), hh + 0.18, 0.1, 0.1, Vector3.UP, Vector3.BACK, mat)
 	_board(frame, Vector3(cx, hole.w + 0.06, z + 0.006), hw + 0.28, 0.12, 0.11, Vector3.RIGHT, Vector3.BACK, mat)
-	# imbotti: rivestono lo spessore della parete dentro l'apertura
+	# reveals: they line the wall thickness inside the opening
 	var depth := 0.26
 	var zr := -depth * 0.5 + 0.02
 	_board(frame, Vector3(hole.x + 0.012, hole.z + hh * 0.5, zr), hh, depth, 0.024, Vector3.UP, Vector3.RIGHT, mat)
 	_board(frame, Vector3(hole.y - 0.012, hole.z + hh * 0.5, zr), hh, depth, 0.024, Vector3.UP, Vector3.LEFT, mat)
 	_board(frame, Vector3(cx, hole.w - 0.012, zr), hw, depth, 0.024, Vector3.RIGHT, Vector3.DOWN, mat)
 	if with_bottom:
-		# davanzale sporgente e grembiule sotto
+		# protruding sill and apron below
 		_board(frame, Vector3(cx, hole.z - 0.005, 0.05), hw + 0.3, 0.2, 0.04, Vector3.RIGHT, Vector3.UP, mat)
 		_board(frame, Vector3(cx, hole.z - 0.075, 0.04), hw + 0.16, 0.1, 0.09, Vector3.RIGHT, Vector3.BACK, mat)
 		_board(frame, Vector3(cx, hole.z + 0.012, zr - 0.02), hw, depth, 0.024, Vector3.RIGHT, Vector3.UP, mat)
@@ -295,7 +295,7 @@ static func _window(frame: Node3D, hole: Vector4) -> OmniLight3D:
 	var hw := hole.y - hole.x
 	var hh := hole.w - hole.z
 	var zs := -0.13
-	# telaio dell'anta e croce a quattro vetri
+	# sash frame and four-pane cross
 	var sash := _planks(1.0, Color(0.3, 0.21, 0.13), Color(0.19, 0.13, 0.08), 77.0 + hole.x, 0.5)
 	var t := 0.05
 	_board(frame, Vector3(hole.x + 0.024 + t * 0.5, cy, zs), hh - 0.05, 0.05, t, Vector3.UP, Vector3.RIGHT, sash)
@@ -304,7 +304,7 @@ static func _window(frame: Node3D, hole: Vector4) -> OmniLight3D:
 	_board(frame, Vector3(cx, hole.z + 0.024 + t * 0.5, zs), hw - 0.05, 0.05, t, Vector3.RIGHT, Vector3.UP, sash)
 	_board(frame, Vector3(cx, cy, zs), hh - 0.1, 0.035, 0.028, Vector3.UP, Vector3.RIGHT, sash)
 	_board(frame, Vector3(cx, cy, zs), hw - 0.1, 0.035, 0.028, Vector3.RIGHT, Vector3.UP, sash)
-	# vetro: appena visibile, con un filo di riflesso delle luci
+	# glass: barely visible, with a hint of light reflection
 	var glass := StandardMaterial3D.new()
 	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	glass.albedo_color = Color(0.55, 0.62, 0.68, 0.1)
@@ -314,7 +314,7 @@ static func _window(frame: Node3D, hole: Vector4) -> OmniLight3D:
 	gm.size = Vector2(hw - 0.06, hh - 0.06)
 	var g := _mi(frame, gm, Transform3D(Basis(), Vector3(cx, cy, zs - 0.005)), glass, false)
 	g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	# luce fredda del crepuscolo che entra
+	# cold twilight light coming in
 	var l := OmniLight3D.new()
 	l.light_color = Color(0.42, 0.52, 0.85)
 	l.light_energy = 0.32
@@ -327,9 +327,9 @@ static func _window(frame: Node3D, hole: Vector4) -> OmniLight3D:
 	return l
 
 
-## La porta: l'anta e la sua ferramenta stanno sotto un perno sul lato dei
-## cardini (hole.y, dove arrivano le bandelle) e si apre verso l'interno
-## ruotando il perno (vedi cabin.gd). Restituisce il perno.
+## The door: the leaf and its hardware sit under a pivot on the side of the
+## hinges (hole.y, where the strap hinges arrive) and it opens inward
+## by rotating the pivot (see cabin.gd). Returns the pivot.
 static func _door(frame: Node3D, hole: Vector4) -> Node3D:
 	var trim := _planks(1.0, Color(0.34, 0.24, 0.15), Color(0.2, 0.14, 0.09), 61.0, 0.5)
 	_casing(frame, hole, trim, false)
@@ -341,17 +341,17 @@ static func _door(frame: Node3D, hole: Vector4) -> Node3D:
 	pivot.set_meta("width", hw)
 	pivot.set_meta("height", hh)
 	frame.add_child(pivot)
-	# da qui in poi le coordinate sono relative al perno
+	# from here on the coordinates are relative to the pivot
 	var leaf := Node3D.new()
 	leaf.name = "Leaf"
 	leaf.position = -pivot.position
 	pivot.add_child(leaf)
 	frame = leaf
 	var cx := (hole.x + hole.y) * 0.5
-	# anta di assi verticali
+	# leaf of vertical boards
 	var door_mat := _planks(0.15, Color(0.38, 0.26, 0.16), Color(0.24, 0.16, 0.1), 63.0)
 	_board(frame, Vector3(cx, hh * 0.5, -0.07), hh - 0.012, hw - 0.012, 0.05, Vector3.UP, Vector3.BACK, door_mat)
-	# traverse e saetta (il "Z" delle porte di baita)
+	# ledges and brace (the "Z" of cabin doors)
 	var ledge := _planks(1.0, Color(0.33, 0.22, 0.14), Color(0.2, 0.13, 0.08), 67.0, 0.5)
 	var y_lo := 0.32
 	var y_hi := hh - 0.38
@@ -360,7 +360,7 @@ static func _door(frame: Node3D, hole: Vector4) -> Node3D:
 	var a := Vector3(hole.x + 0.1, y_lo + 0.07, -0.033)
 	var b := Vector3(hole.y - 0.1, y_hi - 0.07, -0.033)
 	_board(frame, (a + b) * 0.5, a.distance_to(b), 0.11, 0.024, b - a, Vector3.BACK, ledge)
-	# ferramenta: bandelle, anello e chiavistello
+	# hardware: strap hinges, ring and bolt
 	var iron := _iron()
 	for y: float in [y_lo, y_hi]:
 		var bm := BoxMesh.new()
@@ -378,7 +378,7 @@ static func _door(frame: Node3D, hole: Vector4) -> Node3D:
 	var bar := BoxMesh.new()
 	bar.size = Vector3(0.22, 0.018, 0.012)
 	_mi(frame, bar, Transform3D(Basis(), Vector3(hole.x + 0.16, 1.1, -0.03)), iron)
-	# maniglia anche fuori
+	# handle outside too
 	var pull := TorusMesh.new()
 	pull.inner_radius = 0.03
 	pull.outer_radius = 0.038
@@ -388,7 +388,7 @@ static func _door(frame: Node3D, hole: Vector4) -> Node3D:
 	var plate_out := BoxMesh.new()
 	plate_out.size = Vector3(0.07, 0.11, 0.008)
 	_mi(frame, plate_out, Transform3D(Basis(), Vector3(hole.x + 0.12, 1.02, -0.1)), iron)
-	# collisione dell'anta (si muove col perno) e area per aprirla e chiuderla
+	# leaf collision (moves with the pivot) and area to open and close it
 	var body := AnimatableBody3D.new()
 	body.name = "DoorBody"
 	body.sync_to_physics = false
@@ -408,7 +408,7 @@ static func _door(frame: Node3D, hole: Vector4) -> Node3D:
 	area.monitoring = false
 	area.monitorable = true
 	area.add_to_group("interact_door")
-	area.set_meta("prompt", "E — Apri la porta")
+	area.set_meta("prompt", TranslationServer.translate("E — Open the door"))
 	var acs := CollisionShape3D.new()
 	var abox := BoxShape3D.new()
 	abox.size = Vector3(hw, hh, 0.3)
@@ -419,7 +419,7 @@ static func _door(frame: Node3D, hole: Vector4) -> Node3D:
 	return frame.get_parent() as Node3D
 
 
-# --- Luci e arredi -------------------------------------------------------------------
+# --- Lights and furnishings -------------------------------------------------------------------
 
 static func _lantern(root: Node3D, out: Dictionary) -> void:
 	var lan := Node3D.new()
@@ -443,8 +443,8 @@ static func _lantern(root: Node3D, out: Dictionary) -> void:
 	cap.bottom_radius = 0.085
 	cap.height = 0.07
 	cap.radial_segments = 16
-	# niente ombre dalle parti della lanterna: con la luce dentro farebbero
-	# macchie nere enormi su pavimento e soffitto (la fiamma vera è larga e le sfuma)
+	# no shadows from the lantern parts: with the light inside they would make
+	# huge black patches on floor and ceiling (the real flame is wide and blurs them)
 	_mi(lan, cap, Transform3D(Basis(), Vector3(0.0, 0.11, 0.0)), iron, false)
 	var base := CylinderMesh.new()
 	base.top_radius = 0.078
@@ -490,8 +490,8 @@ static func _lantern(root: Node3D, out: Dictionary) -> void:
 	out["shadow_lights"].append(l)
 
 
-## Lumino a muro sopra il banco: dà corpo alla luce "Lamp" del banco
-## (OmniLight3D in (0.55, 1.5, -0.3) nella scena del banco).
+## Wall sconce above the bench: gives a body to the bench's "Lamp" light
+## (OmniLight3D at (0.55, 1.5, -0.3) in the bench scene).
 static func _bench_sconce(root: Node3D) -> void:
 	var iron := _iron()
 	var p := Vector3(0.55, 1.5, -0.3)
@@ -526,28 +526,28 @@ static func _bench_sconce(root: Node3D) -> void:
 static func _shelves(root: Node3D) -> void:
 	var board := _planks(1.0, Color(0.37, 0.26, 0.17), Color(0.22, 0.15, 0.09), 91.0, 0.5)
 	var iron := _iron()
-	# mensola sulla parete est, accanto alla finestra
+	# shelf on the east wall, next to the window
 	var east := Node3D.new()
 	east.name = "ShelfEast"
 	east.transform = Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(X1 - LOG_DEPTH - 0.11, 1.52, 1.45))
 	root.add_child(east)
 	_shelf(east, 1.1, board, iron)
-	_jar(east, Vector3(-0.42, 0.0, 0.0), 0.045, 0.14, Color(0.75, 0.42, 0.08)) # miele
-	_jar(east, Vector3(-0.3, 0.0, 0.02), 0.04, 0.12, Color(0.45, 0.06, 0.07)) # marmellata
-	_jar(east, Vector3(-0.19, 0.0, -0.01), 0.05, 0.16, Color(0.55, 0.45, 0.28)) # legumi
+	_jar(east, Vector3(-0.42, 0.0, 0.0), 0.045, 0.14, Color(0.75, 0.42, 0.08)) # honey
+	_jar(east, Vector3(-0.3, 0.0, 0.02), 0.04, 0.12, Color(0.45, 0.06, 0.07)) # jam
+	_jar(east, Vector3(-0.19, 0.0, -0.01), 0.05, 0.16, Color(0.55, 0.45, 0.28)) # legumes
 	_books(east, Vector3(0.05, 0.0, 0.0), 5, 91)
 	_bowl(east, Vector3(0.38, 0.0, 0.0))
-	# mensola sulla parete nord, lontana dal banco
+	# shelf on the north wall, far from the bench
 	var north := Node3D.new()
 	north.name = "ShelfNorth"
 	north.transform = Transform3D(Basis(), Vector3(-2.55, 1.58, Z0 + LOG_DEPTH + 0.11))
 	root.add_child(north)
 	_shelf(north, 1.0, board, iron)
 	_books(north, Vector3(-0.32, 0.0, 0.0), 4, 17)
-	_jar(north, Vector3(-0.02, 0.0, 0.0), 0.055, 0.1, Color(0.3, 0.32, 0.3)) # barattolo di latta
+	_jar(north, Vector3(-0.02, 0.0, 0.0), 0.055, 0.1, Color(0.3, 0.32, 0.3)) # tin can
 	var spoon_mat := _std(Color(0.62, 0.46, 0.3), 0.6)
 	for i in 3:
-		# cucchiai intagliati, appoggiati in un vasetto
+		# carved spoons, resting in a small jar
 		var sp := CapsuleMesh.new()
 		sp.radius = 0.008
 		sp.height = 0.2
@@ -599,7 +599,7 @@ static func _books(parent: Node3D, pos: Vector3, count: int, seed_value: int) ->
 		bm.size = Vector3(w, h, d)
 		var tilt := 0.0
 		if i == count - 1:
-			tilt = 0.25 # l'ultimo appoggiato di sbieco
+			tilt = 0.25 # the last one leaning askew
 		_mi(parent, bm, Transform3D(Basis(Vector3.BACK, tilt), Vector3(x + w * 0.5 + tilt * h * 0.5, pos.y + h * 0.5 * cos(tilt), pos.z)),
 			_std(colors[rng.randi() % colors.size()] * rng.randf_range(0.8, 1.1), 0.75))
 		x += w + 0.004
@@ -614,7 +614,7 @@ static func _bowl(parent: Node3D, pos: Vector3) -> void:
 	_mi(parent, sm, Transform3D(Basis(Vector3.RIGHT, PI), pos + Vector3(0.0, 0.07, 0.0)), _std(Color(0.55, 0.38, 0.22), 0.45))
 
 
-## Tavolino tondo accanto alla sedia del camino, con tazza e candela.
+## Round side table next to the fireplace chair, with a cup and a candle.
 static func _side_table(root: Node3D) -> void:
 	var t := Node3D.new()
 	t.name = "SideTable"
@@ -667,7 +667,7 @@ static func _side_table(root: Node3D) -> void:
 	t.add_child(body)
 
 
-# --- Utilità --------------------------------------------------------------------------
+# --- Utilities --------------------------------------------------------------------------
 
 static func _mi(parent: Node3D, mesh: Mesh, xform: Transform3D, mat: Material, shadows := true) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
@@ -719,7 +719,7 @@ static func _iron() -> StandardMaterial3D:
 	return m
 
 
-## Fiammella: una goccia (sfera allungata) che emette in HDR, così il bagliore la prende.
+## Little flame: a drop (elongated sphere) that emits in HDR, so the glow picks it up.
 static func _flame_mesh(radius: float, height: float) -> SphereMesh:
 	var sm := SphereMesh.new()
 	sm.radius = radius

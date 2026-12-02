@@ -1,6 +1,6 @@
 #[compute]
 #version 450
-// Vorticità (rotore della velocità) per il vorticity confinement.
+// Vorticity (curl of the velocity) for vorticity confinement.
 
 #include "sim_common.glsli"
 

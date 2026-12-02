@@ -6,14 +6,14 @@
    3.697,
    4.117
   ],
-  "use": "passo su ghiaia (scarponi da montagna)",
-  "edits": "mono, attacco a 3.702 s (clip da 5 ms prima), passa-alto 70 Hz, fine quando il passo si spegne, dissolvenze 3/60 ms, poi -3.1 dB per uniformare il volume del gruppo",
+  "use": "step on gravel (mountain boots)",
+  "edits": "mono, attack at 3.702 s (clip starts 5 ms before), high-pass 70 Hz, ends when the step dies out, fades 3/60 ms, then -3.1 dB to even out the group loudness",
   "dur": 0.42,
   "channels": 1,
   "peak_dbfs": -6.1,
   "lufs": -28.3,
-  "attacco_ms": 5.0,
-  "passo_successivo_s": 4.759
+  "attack_ms": 5.0,
+  "next_step_s": 4.759
  },
  {
   "file": "step_gravel_02.wav",
@@ -22,14 +22,14 @@
    4.777,
    5.147
   ],
-  "use": "passo su ghiaia (scarponi da montagna)",
-  "edits": "mono, attacco a 4.782 s (clip da 5 ms prima), passa-alto 70 Hz, fine quando il passo si spegne, dissolvenze 3/60 ms, poi -1.1 dB per uniformare il volume del gruppo",
+  "use": "step on gravel (mountain boots)",
+  "edits": "mono, attack at 4.782 s (clip starts 5 ms before), high-pass 70 Hz, ends when the step dies out, fades 3/60 ms, then -1.1 dB to even out the group loudness",
   "dur": 0.37,
   "channels": 1,
   "peak_dbfs": -4.1,
   "lufs": -28.3,
-  "attacco_ms": 5.0,
-  "passo_successivo_s": 5.869
+  "attack_ms": 5.0,
+  "next_step_s": 5.869
  },
  {
   "file": "step_gravel_03.wav",
@@ -38,14 +38,14 @@
    7.015,
    7.465
   ],
-  "use": "passo su ghiaia (scarponi da montagna)",
-  "edits": "mono, attacco a 7.020 s (clip da 5 ms prima), passa-alto 70 Hz, fine quando il passo si spegne, dissolvenze 3/60 ms",
+  "use": "step on gravel (mountain boots)",
+  "edits": "mono, attack at 7.020 s (clip starts 5 ms before), high-pass 70 Hz, ends when the step dies out, fades 3/60 ms",
   "dur": 0.45,
   "channels": 1,
   "peak_dbfs": -3.0,
   "lufs": -28.9,
-  "attacco_ms": 5.0,
-  "passo_successivo_s": 8.137
+  "attack_ms": 5.0,
+  "next_step_s": 8.137
  },
  {
   "file": "step_gravel_04.wav",
@@ -54,14 +54,14 @@
    11.554,
    11.934
   ],
-  "use": "passo su ghiaia (scarponi da montagna)",
-  "edits": "mono, attacco a 11.559 s (clip da 5 ms prima), passa-alto 70 Hz, fine quando il passo si spegne, dissolvenze 3/60 ms, poi -2.0 dB per uniformare il volume del gruppo",
+  "use": "step on gravel (mountain boots)",
+  "edits": "mono, attack at 11.559 s (clip starts 5 ms before), high-pass 70 Hz, ends when the step dies out, fades 3/60 ms, then -2.0 dB to even out the group loudness",
   "dur": 0.38,
   "channels": 1,
   "peak_dbfs": -5.0,
   "lufs": -28.3,
-  "attacco_ms": 5.0,
-  "passo_successivo_s": 12.759
+  "attack_ms": 5.0,
+  "next_step_s": 12.759
  },
  {
   "file": "step_gravel_05.wav",
@@ -70,14 +70,14 @@
    0.098,
    0.398
   ],
-  "use": "passo su ghiaia croccante (scarponi da trekking)",
-  "edits": "mono, attacco a 0.103 s (clip da 5 ms prima), passa-alto 70 Hz, fine quando il passo si spegne, dissolvenze 3/60 ms, poi -4.6 dB per uniformare il volume del gruppo",
+  "use": "step on gravel crunchy (trekking boots)",
+  "edits": "mono, attack at 0.103 s (clip starts 5 ms before), high-pass 70 Hz, ends when the step dies out, fades 3/60 ms, then -4.6 dB to even out the group loudness",
   "dur": 0.3,
   "channels": 1,
   "peak_dbfs": -7.6,
   "lufs": -28.3,
-  "attacco_ms": 5.0,
-  "passo_successivo_s": 0.841
+  "attack_ms": 5.0,
+  "next_step_s": 0.841
  },
  {
   "file": "step_gravel_06.wav",
@@ -86,14 +86,14 @@
    0.856,
    1.166
   ],
-  "use": "passo su ghiaia croccante (scarponi da trekking)",
-  "edits": "mono, attacco a 0.861 s (clip da 5 ms prima), passa-alto 70 Hz, fine quando il passo si spegne, dissolvenze 3/60 ms, poi -1.1 dB per uniformare il volume del gruppo",
+  "use": "step on gravel crunchy (trekking boots)",
+  "edits": "mono, attack at 0.861 s (clip starts 5 ms before), high-pass 70 Hz, ends when the step dies out, fades 3/60 ms, then -1.1 dB to even out the group loudness",
   "dur": 0.31,
   "channels": 1,
   "peak_dbfs": -4.1,
   "lufs": -28.3,
-  "attacco_ms": 5.0,
-  "passo_successivo_s": 1.549
+  "attack_ms": 5.0,
+  "next_step_s": 1.549
  },
  {
   "file": "step_gravel_07.wav",
@@ -102,14 +102,14 @@
    1.561,
    1.871
   ],
-  "use": "passo su ghiaia croccante (scarponi da trekking)",
-  "edits": "mono, attacco a 1.566 s (clip da 5 ms prima), passa-alto 70 Hz, fine quando il passo si spegne, dissolvenze 3/60 ms, poi -4.3 dB per uniformare il volume del gruppo",
+  "use": "step on gravel crunchy (trekking boots)",
+  "edits": "mono, attack at 1.566 s (clip starts 5 ms before), high-pass 70 Hz, ends when the step dies out, fades 3/60 ms, then -4.3 dB to even out the group loudness",
   "dur": 0.31,
   "channels": 1,
   "peak_dbfs": -7.3,
   "lufs": -28.3,
-  "attacco_ms": 5.0,
-  "passo_successivo_s": 2.209
+  "attack_ms": 5.0,
+  "next_step_s": 2.209
  },
  {
   "file": "step_gravel_08.wav",
@@ -118,14 +118,14 @@
    0.258,
    0.558
   ],
-  "use": "passo su ghiaia grossa (strada sterrata)",
-  "edits": "mono, attacco a 0.263 s (clip da 5 ms prima), passa-alto 70 Hz, fine quando il passo si spegne, dissolvenze 3/60 ms, poi -2.0 dB per uniformare il volume del gruppo",
+  "use": "step on gravel coarse (dirt road)",
+  "edits": "mono, attack at 0.263 s (clip starts 5 ms before), high-pass 70 Hz, ends when the step dies out, fades 3/60 ms, then -2.0 dB to even out the group loudness",
   "dur": 0.3,
   "channels": 1,
   "peak_dbfs": -5.0,
   "lufs": -28.3,
-  "attacco_ms": 5.0,
-  "passo_successivo_s": 0.812
+  "attack_ms": 5.0,
+  "next_step_s": 0.812
  },
  {
   "file": "step_gravel_09.wav",
@@ -134,14 +134,14 @@
    5.875,
    6.175
   ],
-  "use": "passo su ghiaia grossa (strada sterrata)",
-  "edits": "mono, attacco a 5.880 s (clip da 5 ms prima), passa-alto 70 Hz, fine quando il passo si spegne, dissolvenze 3/60 ms, poi -1.7 dB per uniformare il volume del gruppo",
+  "use": "step on gravel coarse (dirt road)",
+  "edits": "mono, attack at 5.880 s (clip starts 5 ms before), high-pass 70 Hz, ends when the step dies out, fades 3/60 ms, then -1.7 dB to even out the group loudness",
   "dur": 0.3,
   "channels": 1,
   "peak_dbfs": -4.7,
   "lufs": -28.3,
-  "attacco_ms": 5.0,
-  "passo_successivo_s": 6.359
+  "attack_ms": 5.0,
+  "next_step_s": 6.359
  },
  {
   "file": "step_gravel_10.wav",
@@ -150,14 +150,14 @@
    11.697,
    12.017
   ],
-  "use": "passo su ghiaia grossa (strada sterrata)",
-  "edits": "mono, attacco a 11.702 s (clip da 5 ms prima), passa-alto 70 Hz, fine quando il passo si spegne, dissolvenze 3/60 ms, poi -2.8 dB per uniformare il volume del gruppo",
+  "use": "step on gravel coarse (dirt road)",
+  "edits": "mono, attack at 11.702 s (clip starts 5 ms before), high-pass 70 Hz, ends when the step dies out, fades 3/60 ms, then -2.8 dB to even out the group loudness",
   "dur": 0.32,
   "channels": 1,
   "peak_dbfs": -5.8,
   "lufs": -28.3,
-  "attacco_ms": 5.0,
-  "passo_successivo_s": 12.355
+  "attack_ms": 5.0,
+  "next_step_s": 12.355
  },
  {
   "file": "step_mud_01.wav",
@@ -166,14 +166,14 @@
    1.006,
    1.536
   ],
-  "use": "passo nel fango (scarponi da montagna)",
-  "edits": "mono, attacco a 1.011 s (clip da 5 ms prima), passa-alto 70 Hz, fine quando il passo si spegne, dissolvenze 3/60 ms, poi -2.6 dB per uniformare il volume del gruppo",
+  "use": "step in mud (mountain boots)",
+  "edits": "mono, attack at 1.011 s (clip starts 5 ms before), high-pass 70 Hz, ends when the step dies out, fades 3/60 ms, then -2.6 dB to even out the group loudness",
   "dur": 0.53,
   "channels": 1,
   "peak_dbfs": -5.6,
   "lufs": -26.4,
-  "attacco_ms": 6.0,
-  "passo_successivo_s": 2.211
+  "attack_ms": 6.0,
+  "next_step_s": 2.211
  },
  {
   "file": "step_mud_02.wav",
@@ -182,14 +182,14 @@
    2.109,
    2.539
   ],
-  "use": "passo nel fango (scarponi da montagna)",
-  "edits": "mono, attacco a 2.114 s (clip da 5 ms prima), passa-alto 70 Hz, fine quando il passo si spegne, dissolvenze 3/60 ms, poi -5.4 dB per uniformare il volume del gruppo",
+  "use": "step in mud (mountain boots)",
+  "edits": "mono, attack at 2.114 s (clip starts 5 ms before), high-pass 70 Hz, ends when the step dies out, fades 3/60 ms, then -5.4 dB to even out the group loudness",
   "dur": 0.43,
   "channels": 1,
   "peak_dbfs": -8.4,
   "lufs": -26.3,
-  "attacco_ms": 5.0,
-  "passo_successivo_s": 3.042
+  "attack_ms": 5.0,
+  "next_step_s": 3.042
  },
  {
   "file": "step_mud_03.wav",
@@ -198,14 +198,14 @@
    3.076,
    3.676
   ],
-  "use": "passo nel fango (scarponi da montagna)",
-  "edits": "mono, attacco a 3.081 s (clip da 5 ms prima), passa-alto 70 Hz, fine quando il passo si spegne, dissolvenze 3/60 ms, poi -3.7 dB per uniformare il volume del gruppo",
+  "use": "step in mud (mountain boots)",
+  "edits": "mono, attack at 3.081 s (clip starts 5 ms before), high-pass 70 Hz, ends when the step dies out, fades 3/60 ms, then -3.7 dB to even out the group loudness",
   "dur": 0.6,
   "channels": 1,
   "peak_dbfs": -6.7,
   "lufs": -26.3,
-  "attacco_ms": 5.0,
-  "passo_successivo_s": 4.188
+  "attack_ms": 5.0,
+  "next_step_s": 4.188
  },
  {
   "file": "step_mud_04.wav",
@@ -214,14 +214,14 @@
    4.236,
    4.566
   ],
-  "use": "passo nel fango (scarponi da montagna)",
-  "edits": "mono, attacco a 4.241 s (clip da 5 ms prima), passa-alto 70 Hz, fine quando il passo si spegne, dissolvenze 3/60 ms",
+  "use": "step in mud (mountain boots)",
+  "edits": "mono, attack at 4.241 s (clip starts 5 ms before), high-pass 70 Hz, ends when the step dies out, fades 3/60 ms",
   "dur": 0.33,
   "channels": 1,
   "peak_dbfs": -3.0,
   "lufs": -27.8,
-  "attacco_ms": 5.0,
-  "passo_successivo_s": 5.441
+  "attack_ms": 5.0,
+  "next_step_s": 5.441
  },
  {
   "file": "step_mud_05.wav",
@@ -230,14 +230,14 @@
    0.202,
    0.802
   ],
-  "use": "passo nel fango molle (risucchio)",
-  "edits": "mono, attacco a 0.207 s (clip da 5 ms prima), passa-alto 90 Hz, coda smorzata dopo il picco (tau 120 ms), fine quando il passo si spegne, dissolvenze 3/60 ms, poi -0.5 dB per uniformare il volume del gruppo",
+  "use": "step in mud soft (suction)",
+  "edits": "mono, attack at 0.207 s (clip starts 5 ms before), high-pass 90 Hz, tail damped after the peak (tau 120 ms), ends when the step dies out, fades 3/60 ms, then -0.5 dB to even out the group loudness",
   "dur": 0.6,
   "channels": 1,
   "peak_dbfs": -3.5,
   "lufs": -26.3,
-  "attacco_ms": 6.0,
-  "passo_successivo_s": 1.407
+  "attack_ms": 6.0,
+  "next_step_s": 1.407
  },
  {
   "file": "step_mud_06.wav",
@@ -246,14 +246,14 @@
    1.896,
    2.316
   ],
-  "use": "passo nel fango molle (risucchio)",
-  "edits": "mono, attacco a 1.901 s (clip da 5 ms prima), passa-alto 90 Hz, coda smorzata dopo il picco (tau 120 ms), fine quando il passo si spegne, dissolvenze 3/60 ms, poi -1.8 dB per uniformare il volume del gruppo",
+  "use": "step in mud soft (suction)",
+  "edits": "mono, attack at 1.901 s (clip starts 5 ms before), high-pass 90 Hz, tail damped after the peak (tau 120 ms), ends when the step dies out, fades 3/60 ms, then -1.8 dB to even out the group loudness",
   "dur": 0.42,
   "channels": 1,
   "peak_dbfs": -4.7,
   "lufs": -26.4,
-  "attacco_ms": 5.0,
-  "passo_successivo_s": 3.101
+  "attack_ms": 5.0,
+  "next_step_s": 3.101
  },
  {
   "file": "step_mud_07.wav",
@@ -262,14 +262,14 @@
    0.389,
    0.689
   ],
-  "use": "passo nel fango misto a neve sciolta e acqua",
-  "edits": "mono, attacco a 0.394 s (clip da 5 ms prima), passa-alto 70 Hz, fine quando il passo si spegne, dissolvenze 3/60 ms, poi -2.2 dB per uniformare il volume del gruppo",
+  "use": "step in mud mixed with slush and water",
+  "edits": "mono, attack at 0.394 s (clip starts 5 ms before), high-pass 70 Hz, ends when the step dies out, fades 3/60 ms, then -2.2 dB to even out the group loudness",
   "dur": 0.3,
   "channels": 1,
   "peak_dbfs": -5.3,
   "lufs": -26.4,
-  "attacco_ms": 5.0,
-  "passo_successivo_s": 1.594
+  "attack_ms": 5.0,
+  "next_step_s": 1.594
  },
  {
   "file": "step_mud_08.wav",
@@ -278,14 +278,14 @@
    13.64,
    13.94
   ],
-  "use": "passo nel fango misto a neve sciolta e acqua",
-  "edits": "mono, attacco a 13.645 s (clip da 5 ms prima), passa-alto 70 Hz, fine quando il passo si spegne, dissolvenze 3/60 ms, poi -1.0 dB per uniformare il volume del gruppo",
+  "use": "step in mud mixed with slush and water",
+  "edits": "mono, attack at 13.645 s (clip starts 5 ms before), high-pass 70 Hz, ends when the step dies out, fades 3/60 ms, then -1.0 dB to even out the group loudness",
   "dur": 0.3,
   "channels": 1,
   "peak_dbfs": -4.0,
   "lufs": -26.4,
-  "attacco_ms": 6.0,
-  "passo_successivo_s": 14.845
+  "attack_ms": 6.0,
+  "next_step_s": 14.845
  },
  {
   "file": "step_rock_01.wav",
@@ -294,14 +294,14 @@
    0.096,
    0.296
   ],
-  "use": "passo su roccia (scarponi da trekking)",
-  "edits": "mono, attacco a 0.101 s (clip da 5 ms prima), passa-alto 70 Hz, fine quando il passo si spegne, dissolvenze 3/60 ms, poi -1.9 dB per uniformare il volume del gruppo",
+  "use": "step on rock (trekking boots)",
+  "edits": "mono, attack at 0.101 s (clip starts 5 ms before), high-pass 70 Hz, ends when the step dies out, fades 3/60 ms, then -1.9 dB to even out the group loudness",
   "dur": 0.2,
   "channels": 1,
   "peak_dbfs": -4.9,
   "lufs": -29.1,
-  "attacco_ms": 5.0,
-  "passo_successivo_s": 0.675
+  "attack_ms": 5.0,
+  "next_step_s": 0.675
  },
  {
   "file": "step_rock_02.wav",
@@ -310,14 +310,14 @@
    0.693,
    0.893
   ],
-  "use": "passo su roccia (scarponi da trekking)",
-  "edits": "mono, attacco a 0.698 s (clip da 5 ms prima), passa-alto 70 Hz, fine quando il passo si spegne, dissolvenze 3/60 ms, poi -1.0 dB per uniformare il volume del gruppo",
+  "use": "step on rock (trekking boots)",
+  "edits": "mono, attack at 0.698 s (clip starts 5 ms before), high-pass 70 Hz, ends when the step dies out, fades 3/60 ms, then -1.0 dB to even out the group loudness",
   "dur": 0.2,
   "channels": 1,
   "peak_dbfs": -4.0,
   "lufs": -29.1,
-  "attacco_ms": 5.0,
-  "passo_successivo_s": 1.222
+  "attack_ms": 5.0,
+  "next_step_s": 1.222
  },
  {
   "file": "step_rock_03.wav",
@@ -326,14 +326,14 @@
    1.256,
    1.456
   ],
-  "use": "passo su roccia (scarponi da trekking)",
-  "edits": "mono, attacco a 1.261 s (clip da 5 ms prima), passa-alto 70 Hz, fine quando il passo si spegne, dissolvenze 3/60 ms, poi -1.7 dB per uniformare il volume del gruppo",
+  "use": "step on rock (trekking boots)",
+  "edits": "mono, attack at 1.261 s (clip starts 5 ms before), high-pass 70 Hz, ends when the step dies out, fades 3/60 ms, then -1.7 dB to even out the group loudness",
   "dur": 0.2,
   "channels": 1,
   "peak_dbfs": -4.7,
   "lufs": -29.1,
-  "attacco_ms": 5.0,
-  "passo_successivo_s": 1.775
+  "attack_ms": 5.0,
+  "next_step_s": 1.775
  },
  {
   "file": "step_rock_04.wav",
@@ -342,14 +342,14 @@
    2.396,
    2.596
   ],
-  "use": "passo su roccia (scarponi da trekking)",
-  "edits": "mono, attacco a 2.401 s (clip da 5 ms prima), passa-alto 70 Hz, fine quando il passo si spegne, dissolvenze 3/60 ms",
+  "use": "step on rock (trekking boots)",
+  "edits": "mono, attack at 2.401 s (clip starts 5 ms before), high-pass 70 Hz, ends when the step dies out, fades 3/60 ms",
   "dur": 0.2,
   "channels": 1,
   "peak_dbfs": -3.0,
   "lufs": -30.7,
-  "attacco_ms": 5.0,
-  "passo_successivo_s": 2.985
+  "attack_ms": 5.0,
+  "next_step_s": 2.985
  },
  {
   "file": "step_rock_05.wav",
@@ -358,14 +358,14 @@
    0.476,
    0.676
   ],
-  "use": "passo su roccia (scarpe bagnate su terreno roccioso)",
-  "edits": "mono, attacco a 0.481 s (clip da 5 ms prima), passa-alto 70 Hz, fine quando il passo si spegne, dissolvenze 3/60 ms, poi -4.6 dB per uniformare il volume del gruppo",
+  "use": "step on rock (wet shoes on rocky ground)",
+  "edits": "mono, attack at 0.481 s (clip starts 5 ms before), high-pass 70 Hz, ends when the step dies out, fades 3/60 ms, then -4.6 dB to even out the group loudness",
   "dur": 0.2,
   "channels": 1,
   "peak_dbfs": -7.6,
   "lufs": -29.1,
-  "attacco_ms": 5.0,
-  "passo_successivo_s": 1.558
+  "attack_ms": 5.0,
+  "next_step_s": 1.558
  },
  {
   "file": "step_rock_06.wav",
@@ -374,14 +374,14 @@
    2.676,
    2.876
   ],
-  "use": "passo su roccia (scarpe bagnate su terreno roccioso)",
-  "edits": "mono, attacco a 2.681 s (clip da 5 ms prima), passa-alto 70 Hz, fine quando il passo si spegne, dissolvenze 3/60 ms, poi -2.1 dB per uniformare il volume del gruppo",
+  "use": "step on rock (wet shoes on rocky ground)",
+  "edits": "mono, attack at 2.681 s (clip starts 5 ms before), high-pass 70 Hz, ends when the step dies out, fades 3/60 ms, then -2.1 dB to even out the group loudness",
   "dur": 0.2,
   "channels": 1,
   "peak_dbfs": -5.1,
   "lufs": -29.1,
-  "attacco_ms": 5.0,
-  "passo_successivo_s": 3.881
+  "attack_ms": 5.0,
+  "next_step_s": 3.881
  },
  {
   "file": "step_rock_07.wav",
@@ -390,14 +390,14 @@
    3.752,
    4.022
   ],
-  "use": "passo su roccia (scarpe bagnate su terreno roccioso)",
-  "edits": "mono, attacco a 3.757 s (clip da 5 ms prima), passa-alto 70 Hz, fine quando il passo si spegne, dissolvenze 3/60 ms, poi -2.6 dB per uniformare il volume del gruppo",
+  "use": "step on rock (wet shoes on rocky ground)",
+  "edits": "mono, attack at 3.757 s (clip starts 5 ms before), high-pass 70 Hz, ends when the step dies out, fades 3/60 ms, then -2.6 dB to even out the group loudness",
   "dur": 0.27,
   "channels": 1,
   "peak_dbfs": -5.6,
   "lufs": -29.1,
-  "attacco_ms": 5.0,
-  "passo_successivo_s": 4.759
+  "attack_ms": 5.0,
+  "next_step_s": 4.759
  },
  {
   "file": "step_rock_08.wav",
@@ -406,14 +406,14 @@
    5.95,
    6.15
   ],
-  "use": "passo su roccia (scarpe bagnate su terreno roccioso)",
-  "edits": "mono, attacco a 5.955 s (clip da 5 ms prima), passa-alto 70 Hz, fine quando il passo si spegne, dissolvenze 3/60 ms, poi -2.5 dB per uniformare il volume del gruppo",
+  "use": "step on rock (wet shoes on rocky ground)",
+  "edits": "mono, attack at 5.955 s (clip starts 5 ms before), high-pass 70 Hz, ends when the step dies out, fades 3/60 ms, then -2.5 dB to even out the group loudness",
   "dur": 0.2,
   "channels": 1,
   "peak_dbfs": -5.5,
   "lufs": -29.1,
-  "attacco_ms": 5.0,
-  "passo_successivo_s": 7.155
+  "attack_ms": 5.0,
+  "next_step_s": 7.155
  },
  {
   "file": "step_water_01.wav",
@@ -422,14 +422,14 @@
    3.768,
    4.068
   ],
-  "use": "passo nell'acqua bassa di un ruscello fermo",
-  "edits": "mono, attacco a 3.773 s (clip da 5 ms prima), passa-alto 70 Hz, fine quando il passo si spegne, dissolvenze 3/60 ms, poi -2.6 dB per uniformare il volume del gruppo",
+  "use": "step in shallow water of a still stream",
+  "edits": "mono, attack at 3.773 s (clip starts 5 ms before), high-pass 70 Hz, ends when the step dies out, fades 3/60 ms, then -2.6 dB to even out the group loudness",
   "dur": 0.3,
   "channels": 1,
   "peak_dbfs": -5.6,
   "lufs": -28.9,
-  "attacco_ms": 5.0,
-  "passo_successivo_s": 4.387
+  "attack_ms": 5.0,
+  "next_step_s": 4.387
  },
  {
   "file": "step_water_02.wav",
@@ -438,14 +438,14 @@
    6.077,
    6.377
   ],
-  "use": "passo nell'acqua bassa di un ruscello fermo",
-  "edits": "mono, attacco a 6.082 s (clip da 5 ms prima), passa-alto 70 Hz, fine quando il passo si spegne, dissolvenze 3/60 ms",
+  "use": "step in shallow water of a still stream",
+  "edits": "mono, attack at 6.082 s (clip starts 5 ms before), high-pass 70 Hz, ends when the step dies out, fades 3/60 ms",
   "dur": 0.3,
   "channels": 1,
   "peak_dbfs": -3.0,
   "lufs": -30.6,
-  "attacco_ms": 5.0,
-  "passo_successivo_s": 7.134
+  "attack_ms": 5.0,
+  "next_step_s": 7.134
  },
  {
   "file": "step_water_03.wav",
@@ -454,14 +454,14 @@
    8.327,
    8.627
   ],
-  "use": "passo nell'acqua bassa di un ruscello fermo",
-  "edits": "mono, attacco a 8.332 s (clip da 5 ms prima), passa-alto 70 Hz, fine quando il passo si spegne, dissolvenze 3/60 ms, poi -1.9 dB per uniformare il volume del gruppo",
+  "use": "step in shallow water of a still stream",
+  "edits": "mono, attack at 8.332 s (clip starts 5 ms before), high-pass 70 Hz, ends when the step dies out, fades 3/60 ms, then -1.9 dB to even out the group loudness",
   "dur": 0.3,
   "channels": 1,
   "peak_dbfs": -4.9,
   "lufs": -28.9,
-  "attacco_ms": 5.0,
-  "passo_successivo_s": 9.532
+  "attack_ms": 5.0,
+  "next_step_s": 9.532
  },
  {
   "file": "step_water_04.wav",
@@ -470,14 +470,14 @@
    10.417,
    10.717
   ],
-  "use": "passo nell'acqua bassa di un ruscello fermo",
-  "edits": "mono, attacco a 10.422 s (clip da 5 ms prima), passa-alto 70 Hz, fine quando il passo si spegne, dissolvenze 3/60 ms, poi -1.5 dB per uniformare il volume del gruppo",
+  "use": "step in shallow water of a still stream",
+  "edits": "mono, attack at 10.422 s (clip starts 5 ms before), high-pass 70 Hz, ends when the step dies out, fades 3/60 ms, then -1.5 dB to even out the group loudness",
   "dur": 0.3,
   "channels": 1,
   "peak_dbfs": -4.5,
   "lufs": -29.0,
-  "attacco_ms": 5.0,
-  "passo_successivo_s": 11.622
+  "attack_ms": 5.0,
+  "next_step_s": 11.622
  },
  {
   "file": "step_water_05.wav",
@@ -486,14 +486,14 @@
    12.495,
    12.795
   ],
-  "use": "passo nell'acqua bassa di un ruscello fermo",
-  "edits": "mono, attacco a 12.500 s (clip da 5 ms prima), passa-alto 70 Hz, fine quando il passo si spegne, dissolvenze 3/60 ms, poi -2.6 dB per uniformare il volume del gruppo",
+  "use": "step in shallow water of a still stream",
+  "edits": "mono, attack at 12.500 s (clip starts 5 ms before), high-pass 70 Hz, ends when the step dies out, fades 3/60 ms, then -2.6 dB to even out the group loudness",
   "dur": 0.3,
   "channels": 1,
   "peak_dbfs": -5.6,
   "lufs": -28.9,
-  "attacco_ms": 6.0,
-  "passo_successivo_s": 13.7
+  "attack_ms": 6.0,
+  "next_step_s": 13.7
  },
  {
   "file": "step_water_06.wav",
@@ -502,13 +502,13 @@
    3.833,
    4.133
   ],
-  "use": "passo nell'acqua bassa (pozzanghera)",
-  "edits": "mono, attacco a 3.838 s (clip da 5 ms prima), passa-alto 70 Hz, fine quando il passo si spegne, dissolvenze 3/60 ms, poi -2.2 dB per uniformare il volume del gruppo",
+  "use": "step in shallow water (puddle)",
+  "edits": "mono, attack at 3.838 s (clip starts 5 ms before), high-pass 70 Hz, ends when the step dies out, fades 3/60 ms, then -2.2 dB to even out the group loudness",
   "dur": 0.3,
   "channels": 1,
   "peak_dbfs": -5.2,
   "lufs": -29.0,
-  "attacco_ms": 5.0,
-  "passo_successivo_s": 5.038
+  "attack_ms": 5.0,
+  "next_step_s": 5.038
  }
 ]

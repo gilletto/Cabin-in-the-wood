@@ -1,8 +1,8 @@
-// Muratura di pietre (basamento e comignolo della casetta, lastra della
-// soglia): corsi irregolari di pietre squadrate a mano, malta arretrata,
-// muschio in basso, fuliggine in cima al comignolo. Coordinate del mondo:
-// funziona su qualunque parallelepipedo senza UV.
-// Facoltative: foto di roccia (photo_albedo, photo_normal) per la grana.
+// Stone masonry (plinth and chimney of the cabin, threshold
+// slab): irregular courses of hand-squared stones, recessed mortar,
+// moss at the bottom, soot at the top of the chimney. World coordinates:
+// works on any box without UVs.
+// Optional: rock photos (photo_albedo, photo_normal) for the grain.
 shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx;
 
@@ -14,7 +14,7 @@ uniform vec3 mortar : source_color = vec3(0.36, 0.34, 0.31);
 uniform vec3 moss_color : source_color = vec3(0.22, 0.27, 0.12);
 uniform float course = 0.2;
 uniform float moss_amount = 0.6;
-uniform float moss_top_y = 0.3;    // il muschio sale fino a qui
+uniform float moss_top_y = 0.3;    // the moss rises up to here
 uniform float soot_top = 0.0;
 uniform float soot_from_y = 5.2;
 uniform sampler2D photo_albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -65,9 +65,9 @@ void vertex() {
 
 void fragment() {
 	vec3 an = abs(v_wn);
-	vec2 q; // (lungo il corso, su)
+	vec2 q; // (along the course, up)
 	if (an.y > 0.7) {
-		q = v_wp.xz; // facce in alto: lastre
+		q = v_wp.xz; // upward faces: slabs
 	} else if (an.x > an.z) {
 		q = vec2(v_wp.z, v_wp.y);
 	} else {
@@ -79,7 +79,7 @@ void fragment() {
 	float xs = (q.x + hash11(row * 1.3) * 2.0) / len;
 	float cell = floor(xs);
 	float fu = fract(xs);
-	// distanza dal bordo della pietra in metri
+	// distance from the stone's edge in meters
 	float du = min(fu, 1.0 - fu) * len;
 	float dv = min(fv, 1.0 - fv) * course;
 	float wob = (vnoise2(q * 18.0) - 0.5) * 0.018;
@@ -99,13 +99,13 @@ void fragment() {
 	float bulge = smoothstep(0.0, 0.06, edge);
 	vec3 mcol = mortar * (0.85 + 0.3 * vnoise2(q * 60.0));
 	col = mix(col, mcol, is_mortar);
-	// muschio: in basso e nelle fughe, chiazze
+	// moss: at the bottom and in the joints, patches
 	float m = vnoise2(q * 2.5 + 3.0) * 0.7 + vnoise2(q * 11.0) * 0.3;
 	float low = 1.0 - smoothstep(moss_top_y - 0.5, moss_top_y + 0.2, v_wp.y);
 	float moss = smoothstep(0.55, 0.75, m + 0.25 * is_mortar) * low * moss_amount;
 	moss = max(moss, smoothstep(0.7, 0.9, m) * smoothstep(0.6, 0.95, v_wn.y) * moss_amount);
 	col = mix(col, moss_color * (0.75 + 0.5 * vnoise2(q * 50.0)), moss * 0.85);
-	// fuliggine in cima al comignolo
+	// soot at the top of the chimney
 	float soot = smoothstep(soot_from_y, soot_from_y + 0.9, v_wp.y) * soot_top;
 	col *= 1.0 - 0.75 * soot * (0.7 + 0.3 * vnoise2(q * 6.0));
 	float h = bulge * 0.012 + (vnoise2(q * 30.0) - 0.5) * 0.004 * (1.0 - is_mortar) - is_mortar * 0.006;

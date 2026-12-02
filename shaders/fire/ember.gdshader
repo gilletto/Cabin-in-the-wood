@@ -1,29 +1,29 @@
-// Pezzi di brace del letto sotto la griglia (MultiMesh di ember_bed.gd).
-// Carbone di legna: nero satinato, spaccato a cubetti lungo la fibra, crepe
-// che pulsano rosso cupo → arancio col calore, crosta di cenere grigia.
-// Per istanza (MultiMesh use_custom_data): INSTANCE_CUSTOM.r = calore 0..1
-// (0 = freddo, 1 ≈ 950 °C), .g = cenere 0..1, .b = seme casuale.
+// Ember pieces of the bed under the grate (MultiMesh of ember_bed.gd).
+// Charcoal: satin black, split into cubes along the grain, cracks
+// that pulse dark red → orange with the heat, crust of grey ash.
+// Per instance (MultiMesh use_custom_data): INSTANCE_CUSTOM.r = heat 0..1
+// (0 = cold, 1 ≈ 950 °C), .g = ash 0..1, .b = random seed.
 shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx;
 
 #include "res://shaders/fire/wood_common.gdshaderinc"
 
 uniform float emission_strength = 1.0;
-uniform float cell_size = 0.012;          // cubetti di ~12 mm
+uniform float cell_size = 0.012;          // cubes of ~12 mm
 uniform vec3 ash_color : source_color = vec3(0.38, 0.37, 0.35);
-// per usarlo su una mesh singola (non MultiMesh): >= 0 forza calore/cenere
+// to use it on a single mesh (not MultiMesh): >= 0 forces heat/ash
 uniform float heat_override = -1.0;
 uniform float ash_override = -1.0;
 
 varying vec3 v_pos;
 varying vec3 v_nrm;
 varying vec3 v_custom;
-varying float v_up; // componente verticale della normale nel mondo
+varying float v_up; // vertical component of the normal in the world
 
 void vertex() {
 	v_custom = INSTANCE_CUSTOM.rgb;
-	// in metri anche se la mesh del pezzo è unitaria e scalata per istanza
-	// (MODEL_MATRIX comprende la trasformazione dell'istanza)
+	// in metres even if the piece's mesh is unit and scaled per instance
+	// (MODEL_MATRIX includes the instance transform)
 	float sc = length(MODEL_MATRIX[0].xyz);
 	v_pos = VERTEX * sc + vec3(13.1, 7.7, 3.3) * v_custom.b;
 	v_nrm = NORMAL;
@@ -38,7 +38,7 @@ void fragment() {
 	vec3 n = normalize(v_nrm);
 	float px = max(length(fwidth(p)), 1e-5);
 
-	// cubetti del carbone (un po' allungati: la fibra si vede ancora)
+	// charcoal cubes (slightly elongated: the grain is still visible)
 	vec3 S = vec3(0.8, 1.0, 1.0) / cell_size;
 	vec3 g;
 	float cell;
@@ -54,7 +54,7 @@ void fragment() {
 	col = mix(col, vec3(0.006), crack);
 	float rough = mix(0.5, 1.0, crack);
 
-	// bagliore: respira lento, ogni pezzo e ogni cubetto col suo ritmo
+	// glow: breathes slowly, every piece and every cube at its own rhythm
 	vec3 emis = vec3(0.0);
 	if (heat > 0.003) {
 		float t = 450.0 + 500.0 * heat;
@@ -63,30 +63,30 @@ void fragment() {
 		float pulse = smoothstep(0.82, 1.0, wc_vnoise(vec3(sd * 31.0, TIME * 0.3, cell * 5.0)));
 		float te = t + 45.0 * breath + 110.0 * (air - 0.5) + 90.0 * pulse;
 		te *= smoothstep(0.0, 0.05, heat);
-		// le facce in basso (verso il letto) sono più calde di quelle in alto
+		// the faces at the bottom (toward the bed) are hotter than those on top
 		te -= 40.0 * v_up;
-		// arancio vivo, non bianco: oltre ~1050 °C il tono andrebbe al bianco
+		// bright orange, not white: beyond ~1050 °C the tone would go to white
 		te = min(te, 1050.0);
 		float spot = wc_vnoise(p * 140.0 + vec3(TIME * 0.2, -TIME * 0.5, sd * 9.0));
 		float t_crack = te + 35.0;
 		float spot2 = wc_vnoise(p * 60.0 + vec3(-TIME * 0.15, TIME * 0.1, sd * 5.0));
-		// (niente legame col rilievo: i dorsi non devono fare un guscio di tartaruga)
+		// (no link with the relief: the backs must not make a tortoise shell)
 		float t_top = te - 60.0 + 200.0 * (spot - 0.5) + 160.0 * (spot2 - 0.5) + 60.0 * (cell - 0.5);
 		emis = wc_ember_emission(t_crack) * crack + wc_ember_emission(t_top) * (1.0 - crack);
 		rough = mix(rough, 1.0, heat);
 	}
 
-	// crosta di cenere: prima sulle facce rivolte in alto e sui dorsi
-	// a chiazze larghe (non per cubetto: niente guscio di tartaruga).
-	// La brace viva la perde (il tiraggio la soffia via, il pezzo si ritira
-	// e la crepa) o la lascia trasparire: la crosta spessa è delle braci che muoiono.
+	// ash crust: first on the upward-facing faces and on the backs
+	// in wide patches (not per cube: no tortoise shell).
+	// The live ember loses it (the draft blows it away, the piece shrinks
+	// and cracks) or lets it show through: the thick crust belongs to the dying embers.
 	float an = wc_fbm2(p * 90.0 + sd * 9.0);
 	float a = ash + (an - 0.5) * 0.5 + 0.08 * v_up - 0.15 * crack;
 	float am = smoothstep(0.4, 0.75, a) * smoothstep(0.0, 0.1, ash);
 	am *= 1.0 - 0.6 * smoothstep(0.5, 0.9, heat);
 	col = mix(col, ash_color * (0.6 + 0.5 * wc_vnoise(p * 900.0)), am);
 	rough = mix(rough, 1.0, am);
-	// velo sottile: il bagliore passa ancora, rosato
+	// thin veil: the glow still passes through, pinkish
 	emis *= mix(1.0, 0.2, am);
 	hgrad *= 1.0 - 0.7 * am;
 

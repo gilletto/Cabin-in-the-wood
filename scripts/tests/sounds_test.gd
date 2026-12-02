@@ -1,10 +1,10 @@
 extends SceneTree
-## Prova dei suoni registrati (banco, oggetti del camino, passi).
-##   godot --headless --path . -s res://scripts/tests/suoni_test.gd
-## 1) sfx.gd: ogni nome usato nel codice trova un gruppo con file veri.
-## 2) passi: il giocatore cammina in casa e nel bosco su ogni texture del terreno,
-##    sui sassi e nel torrente; per ogni prova stampa le superfici sentite.
-## Esce con codice 1 se qualcosa non va.
+## Test of the recorded sounds (bench, fireplace objects, footsteps).
+##   godot --headless --path . -s res://scripts/tests/sounds_test.gd
+## 1) sfx.gd: every name used in the code finds a group with real files.
+## 2) footsteps: the player walks in the cabin and in the forest on every terrain
+##    texture, on the rocks and in the stream; for each test it prints the surfaces heard.
+## Exits with code 1 if something is wrong.
 
 const Sfx := preload("res://scripts/fx/sfx.gd")
 const SoundBank := preload("res://scripts/fx/sound_bank.gd")
@@ -33,20 +33,20 @@ func _run() -> void:
 	root.add_child(sfx)
 	for nm: String in SFX_NAMES:
 		var g := sfx.call("_resolve", nm) as String
-		_check(g != "" and g == String(Sfx.ALIAS.get(nm, nm)), "%s -> %s (%d file)" % [nm, g,
+		_check(g != "" and g == String(Sfx.ALIAS.get(nm, nm)), "%s -> %s (%d files)" % [nm, g,
 				(sfx.get("_groups") as Dictionary).get(g, []).size()])
 		sfx.play(nm, -60.0)
 	var extra := SoundBank.load_dir("res://assets/audio/fire/")
-	_check(extra.has("fire_puff"), "camino_soffio: %d file" % extra.get("fire_puff", []).size())
+	_check(extra.has("fire_puff"), "fireplace_puff: %d files" % extra.get("fire_puff", []).size())
 	extra = SoundBank.load_dir("res://assets/audio/forest/")
-	_check(extra.has("axe_swish"), "ascia_fruscio: %d file" % extra.get("axe_swish", []).size())
+	_check(extra.has("axe_swish"), "axe_swish: %d files" % extra.get("axe_swish", []).size())
 
-	print("== passi: file")
+	print("== footsteps: files")
 	var steps := SoundBank.load_dir("res://assets/audio/footsteps/")
 	for g: String in STEP_GROUPS:
-		_check(steps.has(g), "%s: %d file" % [g, steps.get(g, []).size()])
+		_check(steps.has(g), "%s: %d files" % [g, steps.get(g, []).size()])
 
-	print("== passi: superfici")
+	print("== footsteps: surfaces")
 	var cabin := (load("res://scenes/cabin.tscn") as PackedScene).instantiate()
 	root.add_child(cabin)
 	for i in 30:
@@ -54,28 +54,28 @@ func _run() -> void:
 	var player := cabin.get("player") as CharacterBody3D
 	var forest := cabin.get("forest") as Node3D
 	if player == null:
-		_check(false, "giocatore trovato")
+		_check(false, "player found")
 		_finish()
 		return
 	player.call("set_active", true)
-	# in casa
-	await _walk(player, Vector3(0.0, 0.05, 3.0), 0.0, "casa", ["step_wood"])
+	# in the cabin
+	await _walk(player, Vector3(0.0, 0.05, 3.0), 0.0, "cabin", ["step_wood"])
 	if forest == null or forest.get("terrain") == null:
-		_check(false, "bosco con Terrain3D caricato (serve il DLL di Terrain3D)")
+		_check(false, "forest with Terrain3D loaded (needs the Terrain3D DLL)")
 		_finish()
 		return
 	var terrain := forest.get("terrain") as Node
 	var data: Object = terrain.get("data")
-	var names := ["foglie", "aghi", "fango", "sentiero", "erba", "roccia", "ghiaia"]
+	var names := ["leaves", "needles", "mud", "path", "grass", "rock", "gravel"]
 	var want := ["step_leaves", "step_dirt", "step_mud", "step_dirt", "step_grass", "step_rock", "step_gravel"]
 	var found := {}
-	# punti dove una texture domina per tutta la camminata di prova (1 s, ~1,7 m):
-	# si controlla qualche metro in più verso -z, la direzione in cui si cammina
+	# points where one texture dominates for the whole test walk (1 s, ~1.7 m):
+	# a few extra meters toward -z are checked, the direction of walking
 	for gz in range(-120, 121, 1):
 		for gx in range(-120, 121, 1):
 			var p := Vector3(gx, 0.0, gz)
 			if absf(p.x) < 10.0 and p.z > -6.0 and p.z < 16.0:
-				continue # casetta e portico
+				continue # cabin and porch
 			var ok := true
 			var id := -1
 			for k in 6:
@@ -100,8 +100,8 @@ func _run() -> void:
 		await _walk(player, p, 0.0, names[id], [want[id]], 1.0)
 	for id in names.size():
 		if not found.has(id):
-			print("  --   nessun tratto di %s abbastanza largo per la prova" % names[id])
-	# nel torrente, lontano dal guado
+			print("  --   no stretch of %s wide enough for the test" % names[id])
+	# in the stream, far from the ford
 	var sc2: Object = forest.get("scatter")
 	var lay: Object = sc2.get("layout") if sc2 != null else null
 	if lay != null:
@@ -121,14 +121,14 @@ func _run() -> void:
 
 func _walk(player: CharacterBody3D, pos: Vector3, yaw: float, label: String, expect: Array, secs := 2.0) -> void:
 	player.call("place", pos, yaw)
-	# place() non scende sotto quota 0: si aspetta di toccare terra prima di camminare
+	# place() does not go below height 0: wait to touch the ground before walking
 	for i in 120:
 		await physics_frame
 		if player.is_on_floor():
 			break
-	player.set("_step_dist", 0.3) # primo passo dopo ~0,4 m, uguale per ogni prova
+	player.set("_step_dist", 0.3) # first step after ~0.4 m, the same for every test
 	player.set("scripted_input", Vector2(0.0, 1.0))
-	player.set("_surface", "") # si legge solo quello deciso dai passi di questa prova
+	player.set("_surface", "") # only what is decided by the steps of this test is read
 	var heard := {}
 	for i in int(secs * 60.0):
 		await physics_frame
@@ -137,7 +137,7 @@ func _walk(player: CharacterBody3D, pos: Vector3, yaw: float, label: String, exp
 			heard[s] = true
 	player.set("scripted_input", Vector2.ZERO)
 	if heard.is_empty():
-		print("       (fine prova: pos %s, a terra %s, velocità %s)" % [player.global_position.snapped(Vector3.ONE * 0.01),
+		print("       (end of test: pos %s, on floor %s, velocity %s)" % [player.global_position.snapped(Vector3.ONE * 0.01),
 				player.is_on_floor(), player.velocity.snapped(Vector3.ONE * 0.01)])
 	for i in 10:
 		await physics_frame
@@ -145,9 +145,9 @@ func _walk(player: CharacterBody3D, pos: Vector3, yaw: float, label: String, exp
 	for s: String in heard:
 		if not expect.has(s):
 			ok = false
-	_check(ok, "%s a %s: %s" % [label, pos.snapped(Vector3.ONE * 0.1), ", ".join(heard.keys())])
+	_check(ok, "%s at %s: %s" % [label, pos.snapped(Vector3.ONE * 0.1), ", ".join(heard.keys())])
 
 
 func _finish() -> void:
-	print("== %s" % ("TUTTO OK" if _fails == 0 else "%d problemi" % _fails))
+	print("== %s" % ("ALL OK" if _fails == 0 else "%d problems" % _fails))
 	quit(1 if _fails > 0 else 0)

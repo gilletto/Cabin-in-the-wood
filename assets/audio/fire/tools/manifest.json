@@ -6,8 +6,8 @@
    8.0,
    100.0
   ],
-  "use": "letto in loop: fiamma piccola che crepita (fuoco calmo/che cala)",
-  "edits": "mono, passa-alto 35 Hz, tratto 8-100 s, anello con dissolvenza incrociata di 2 s, volume percepito -32 dB(A) FS, limitatore a -1 dBFS",
+  "use": "looping bed: small crackling flame (calm/dying fire)",
+  "edits": "mono, high-pass 35 Hz, section 8-100 s, loop with 2 s crossfade, perceived volume -32 dB(A) FS, limiter at -1 dBFS",
   "dur": 90.0
  },
  {
@@ -17,8 +17,8 @@
    20.0,
    112.0
   ],
-  "use": "letto in loop: crepitio dentro il camino (fuoco calmo)",
-  "edits": "mono, passa-alto 40 Hz, tratto 20-112 s, anello con dissolvenza incrociata di 2 s, volume percepito -32 dB(A) FS, limitatore a -1 dBFS",
+  "use": "looping bed: crackling inside the fireplace (calm fire)",
+  "edits": "mono, high-pass 40 Hz, section 20-112 s, loop with 2 s crossfade, perceived volume -32 dB(A) FS, limiter at -1 dBFS",
   "dur": 90.0
  },
  {
@@ -28,8 +28,8 @@
    30.0,
    122.0
   ],
-  "use": "letto in loop: fuoco vivo con il rombo del tiraggio",
-  "edits": "mono, passa-alto 30 Hz, tratto 30-122 s, anello con dissolvenza incrociata di 2 s, volume percepito -31 dB(A) FS, limitatore a -1 dBFS",
+  "use": "looping bed: lively fire with the draught rumble",
+  "edits": "mono, high-pass 30 Hz, section 30-122 s, loop with 2 s crossfade, perceived volume -31 dB(A) FS, limiter at -1 dBFS",
   "dur": 90.0
  },
  {
@@ -39,8 +39,8 @@
    0.0,
    12.5
   ],
-  "use": "loop del vapore (legna umida che sfrigola)",
-  "edits": "mono, passa-alto 900 Hz (tolto il rombo), anello con dissolvenza di 1,5 s, volume percepito -30 dB(A) FS",
+  "use": "steam loop (damp wood sizzling)",
+  "edits": "mono, high-pass 900 Hz (rumble removed), loop with 1.5 s crossfade, perceived volume -30 dB(A) FS",
   "dur": 11.0
  },
  {
@@ -50,8 +50,8 @@
    0.15,
    4.9
   ],
-  "use": "sfrigolio forte (vapore)",
-  "edits": "mono, tratto 0,15-4,9 s, passa-alto 250 Hz, dissolvenza finale 0,6 s, picco -3 dBFS",
+  "use": "strong sizzle (steam)",
+  "edits": "mono, section 0.15-4.9 s, high-pass 250 Hz, 0.6 s final fade, peak -3 dBFS",
   "dur": 4.75
  },
  {
@@ -61,8 +61,8 @@
    15.35,
    17.55
   ],
-  "use": "sfrigolio breve (aria e vapore che escono dal legno umido)",
-  "edits": "mono, tratto 15.35-17.55 s, passa-alto 1 kHz, dissolvenze 150/500 ms, picco -3 dBFS",
+  "use": "short sizzle (air and steam escaping from the damp wood)",
+  "edits": "mono, section 15.35-17.55 s, high-pass 1 kHz, fades 150/500 ms, peak -3 dBFS",
   "dur": 2.2
  },
  {
@@ -72,8 +72,8 @@
    18.5,
    20.7
   ],
-  "use": "sfrigolio breve (aria e vapore che escono dal legno umido)",
-  "edits": "mono, tratto 18.50-20.70 s, passa-alto 1 kHz, dissolvenze 150/500 ms, picco -3 dBFS",
+  "use": "short sizzle (air and steam escaping from the damp wood)",
+  "edits": "mono, section 18.50-20.70 s, high-pass 1 kHz, fades 150/500 ms, peak -3 dBFS",
   "dur": 2.2
  },
  {
@@ -83,8 +83,8 @@
    28.47,
    28.92
   ],
-  "use": "scoppio (evento 'pop' della combustione, crolli)",
-  "edits": "mono, colpo a 28.476 s, finestra 450 ms, passa-alto 120 Hz, decadimento dopo 30 ms (tau 110 ms), picco -3 dBFS",
+  "use": "pop (combustion 'pop' event, collapses)",
+  "edits": "mono, hit at 28.476 s, 450 ms window, high-pass 120 Hz, decay after 30 ms (tau 110 ms), peak -3 dBFS",
   "dur": 0.45
  },
  {
@@ -94,8 +94,8 @@
    14.935,
    15.385
   ],
-  "use": "scoppio (evento 'pop' della combustione, crolli)",
-  "edits": "mono, colpo a 14.941 s, finestra 450 ms, passa-alto 150 Hz, decadimento dopo 30 ms (tau 110 ms), picco -3 dBFS",
+  "use": "pop (combustion 'pop' event, collapses)",
+  "edits": "mono, hit at 14.941 s, 450 ms window, high-pass 150 Hz, decay after 30 ms (tau 110 ms), peak -3 dBFS",
   "dur": 0.45
  },
  {
@@ -105,8 +105,8 @@
    91.643,
    92.093
   ],
-  "use": "scoppio (evento 'pop' della combustione, crolli)",
-  "edits": "mono, colpo a 91.649 s, finestra 450 ms, passa-alto 150 Hz, decadimento dopo 30 ms (tau 110 ms), picco -3 dBFS",
+  "use": "pop (combustion 'pop' event, collapses)",
+  "edits": "mono, hit at 91.649 s, 450 ms window, high-pass 150 Hz, decay after 30 ms (tau 110 ms), peak -3 dBFS",
   "dur": 0.45
  },
  {
@@ -116,8 +116,8 @@
    16.002,
    16.452
   ],
-  "use": "scoppio (evento 'pop' della combustione, crolli)",
-  "edits": "mono, colpo a 16.008 s, finestra 450 ms, passa-alto 150 Hz, decadimento dopo 30 ms (tau 110 ms), picco -3 dBFS",
+  "use": "pop (combustion 'pop' event, collapses)",
+  "edits": "mono, hit at 16.008 s, 450 ms window, high-pass 150 Hz, decay after 30 ms (tau 110 ms), peak -3 dBFS",
   "dur": 0.45
  },
  {
@@ -127,8 +127,8 @@
    32.16,
    32.61
   ],
-  "use": "scoppio (evento 'pop' della combustione, crolli)",
-  "edits": "mono, colpo a 32.166 s, finestra 450 ms, passa-alto 150 Hz, decadimento dopo 30 ms (tau 110 ms), picco -3 dBFS",
+  "use": "pop (combustion 'pop' event, collapses)",
+  "edits": "mono, hit at 32.166 s, 450 ms window, high-pass 150 Hz, decay after 30 ms (tau 110 ms), peak -3 dBFS",
   "dur": 0.45
  },
  {
@@ -138,8 +138,8 @@
    8.055,
    8.505
   ],
-  "use": "scoppio (evento 'pop' della combustione, crolli)",
-  "edits": "mono, colpo a 8.061 s, finestra 450 ms, passa-alto 120 Hz, decadimento dopo 30 ms (tau 110 ms), picco -3 dBFS",
+  "use": "pop (combustion 'pop' event, collapses)",
+  "edits": "mono, hit at 8.061 s, 450 ms window, high-pass 120 Hz, decay after 30 ms (tau 110 ms), peak -3 dBFS",
   "dur": 0.45
  },
  {
@@ -149,8 +149,8 @@
    0.549,
    0.999
   ],
-  "use": "scoppio (evento 'pop' della combustione, crolli)",
-  "edits": "mono, colpo a 0.555 s, finestra 450 ms, passa-alto 150 Hz, decadimento dopo 30 ms (tau 110 ms), picco -3 dBFS",
+  "use": "pop (combustion 'pop' event, collapses)",
+  "edits": "mono, hit at 0.555 s, 450 ms window, high-pass 150 Hz, decay after 30 ms (tau 110 ms), peak -3 dBFS",
   "dur": 0.45
  },
  {
@@ -160,8 +160,8 @@
    84.902,
    85.352
   ],
-  "use": "scoppio (evento 'pop' della combustione, crolli)",
-  "edits": "mono, colpo a 84.908 s, finestra 450 ms, passa-alto 150 Hz, decadimento dopo 30 ms (tau 110 ms), picco -3 dBFS",
+  "use": "pop (combustion 'pop' event, collapses)",
+  "edits": "mono, hit at 84.908 s, 450 ms window, high-pass 150 Hz, decay after 30 ms (tau 110 ms), peak -3 dBFS",
   "dur": 0.45
  },
  {
@@ -171,8 +171,8 @@
    22.884,
    23.334
   ],
-  "use": "scoppio (evento 'pop' della combustione, crolli)",
-  "edits": "mono, colpo a 22.890 s, finestra 450 ms, passa-alto 150 Hz, decadimento dopo 30 ms (tau 110 ms), picco -3 dBFS",
+  "use": "pop (combustion 'pop' event, collapses)",
+  "edits": "mono, hit at 22.890 s, 450 ms window, high-pass 150 Hz, decay after 30 ms (tau 110 ms), peak -3 dBFS",
   "dur": 0.45
  },
  {
@@ -182,8 +182,8 @@
    2.161,
    2.341
   ],
-  "use": "crepitio breve (scoppiettio di fondo)",
-  "edits": "mono, colpo a 2.167 s, finestra 180 ms, passa-alto 120 Hz, decadimento dopo 12 ms (tau 35 ms), picco -3 dBFS",
+  "use": "short crackle (background popping)",
+  "edits": "mono, hit at 2.167 s, 180 ms window, high-pass 120 Hz, decay after 12 ms (tau 35 ms), peak -3 dBFS",
   "dur": 0.18
  },
  {
@@ -193,8 +193,8 @@
    9.914,
    10.094
   ],
-  "use": "crepitio breve (scoppiettio di fondo)",
-  "edits": "mono, colpo a 9.920 s, finestra 180 ms, passa-alto 150 Hz, decadimento dopo 12 ms (tau 35 ms), picco -3 dBFS",
+  "use": "short crackle (background popping)",
+  "edits": "mono, hit at 9.920 s, 180 ms window, high-pass 150 Hz, decay after 12 ms (tau 35 ms), peak -3 dBFS",
   "dur": 0.18
  },
  {
@@ -204,8 +204,8 @@
    98.992,
    99.172
   ],
-  "use": "crepitio breve (scoppiettio di fondo)",
-  "edits": "mono, colpo a 98.998 s, finestra 180 ms, passa-alto 150 Hz, decadimento dopo 12 ms (tau 35 ms), picco -3 dBFS",
+  "use": "short crackle (background popping)",
+  "edits": "mono, hit at 98.998 s, 180 ms window, high-pass 150 Hz, decay after 12 ms (tau 35 ms), peak -3 dBFS",
   "dur": 0.18
  },
  {
@@ -215,8 +215,8 @@
    107.97,
    108.15
   ],
-  "use": "crepitio breve (scoppiettio di fondo)",
-  "edits": "mono, colpo a 107.976 s, finestra 180 ms, passa-alto 150 Hz, decadimento dopo 12 ms (tau 35 ms), picco -3 dBFS",
+  "use": "short crackle (background popping)",
+  "edits": "mono, hit at 107.976 s, 180 ms window, high-pass 150 Hz, decay after 12 ms (tau 35 ms), peak -3 dBFS",
   "dur": 0.18
  },
  {
@@ -226,8 +226,8 @@
    18.652,
    18.832
   ],
-  "use": "crepitio breve (scoppiettio di fondo)",
-  "edits": "mono, colpo a 18.658 s, finestra 180 ms, passa-alto 150 Hz, decadimento dopo 12 ms (tau 35 ms), picco -3 dBFS",
+  "use": "short crackle (background popping)",
+  "edits": "mono, hit at 18.658 s, 180 ms window, high-pass 150 Hz, decay after 12 ms (tau 35 ms), peak -3 dBFS",
   "dur": 0.18
  },
  {
@@ -237,8 +237,8 @@
    38.054,
    38.234
   ],
-  "use": "crepitio breve (scoppiettio di fondo)",
-  "edits": "mono, colpo a 38.060 s, finestra 180 ms, passa-alto 150 Hz, decadimento dopo 12 ms (tau 35 ms), picco -3 dBFS",
+  "use": "short crackle (background popping)",
+  "edits": "mono, hit at 38.060 s, 180 ms window, high-pass 150 Hz, decay after 12 ms (tau 35 ms), peak -3 dBFS",
   "dur": 0.18
  },
  {
@@ -248,8 +248,8 @@
    32.342,
    32.522
   ],
-  "use": "crepitio breve (scoppiettio di fondo)",
-  "edits": "mono, colpo a 32.348 s, finestra 180 ms, passa-alto 120 Hz, decadimento dopo 12 ms (tau 35 ms), picco -3 dBFS",
+  "use": "short crackle (background popping)",
+  "edits": "mono, hit at 32.348 s, 180 ms window, high-pass 120 Hz, decay after 12 ms (tau 35 ms), peak -3 dBFS",
   "dur": 0.18
  },
  {
@@ -259,8 +259,8 @@
    10.67,
    10.85
   ],
-  "use": "crepitio breve (scoppiettio di fondo)",
-  "edits": "mono, colpo a 10.676 s, finestra 180 ms, passa-alto 150 Hz, decadimento dopo 12 ms (tau 35 ms), picco -3 dBFS",
+  "use": "short crackle (background popping)",
+  "edits": "mono, hit at 10.676 s, 180 ms window, high-pass 150 Hz, decay after 12 ms (tau 35 ms), peak -3 dBFS",
   "dur": 0.18
  },
  {
@@ -270,8 +270,8 @@
    95.722,
    95.902
   ],
-  "use": "crepitio breve (scoppiettio di fondo)",
-  "edits": "mono, colpo a 95.728 s, finestra 180 ms, passa-alto 150 Hz, decadimento dopo 12 ms (tau 35 ms), picco -3 dBFS",
+  "use": "short crackle (background popping)",
+  "edits": "mono, hit at 95.728 s, 180 ms window, high-pass 150 Hz, decay after 12 ms (tau 35 ms), peak -3 dBFS",
   "dur": 0.18
  },
  {
@@ -281,8 +281,8 @@
    99.306,
    99.486
   ],
-  "use": "crepitio breve (scoppiettio di fondo)",
-  "edits": "mono, colpo a 99.312 s, finestra 180 ms, passa-alto 150 Hz, decadimento dopo 12 ms (tau 35 ms), picco -3 dBFS",
+  "use": "short crackle (background popping)",
+  "edits": "mono, hit at 99.312 s, 180 ms window, high-pass 150 Hz, decay after 12 ms (tau 35 ms), peak -3 dBFS",
   "dur": 0.18
  },
  {
@@ -292,8 +292,8 @@
    6.283,
    6.463
   ],
-  "use": "crepitio breve (scoppiettio di fondo)",
-  "edits": "mono, colpo a 6.289 s, finestra 180 ms, passa-alto 120 Hz, decadimento dopo 12 ms (tau 35 ms), picco -3 dBFS",
+  "use": "short crackle (background popping)",
+  "edits": "mono, hit at 6.289 s, 180 ms window, high-pass 120 Hz, decay after 12 ms (tau 35 ms), peak -3 dBFS",
   "dur": 0.18
  },
  {
@@ -303,8 +303,8 @@
    80.466,
    80.646
   ],
-  "use": "crepitio breve (scoppiettio di fondo)",
-  "edits": "mono, colpo a 80.472 s, finestra 180 ms, passa-alto 150 Hz, decadimento dopo 12 ms (tau 35 ms), picco -3 dBFS",
+  "use": "short crackle (background popping)",
+  "edits": "mono, hit at 80.472 s, 180 ms window, high-pass 150 Hz, decay after 12 ms (tau 35 ms), peak -3 dBFS",
   "dur": 0.18
  },
  {
@@ -314,8 +314,8 @@
    68.857,
    68.907
   ],
-  "use": "ticchettio delle braci che si raffreddano",
-  "edits": "mono, colpo a 68.860 s, passa-alto 2,5 kHz, dissolvenze 2/20 ms, picco -3 dBFS",
+  "use": "ticking of the cooling embers",
+  "edits": "mono, hit at 68.860 s, high-pass 2.5 kHz, fades 2/20 ms, peak -3 dBFS",
   "dur": 0.05
  },
  {
@@ -325,8 +325,8 @@
    88.058,
    88.108
   ],
-  "use": "ticchettio delle braci che si raffreddano",
-  "edits": "mono, colpo a 88.061 s, passa-alto 2,5 kHz, dissolvenze 2/20 ms, picco -3 dBFS",
+  "use": "ticking of the cooling embers",
+  "edits": "mono, hit at 88.061 s, high-pass 2.5 kHz, fades 2/20 ms, peak -3 dBFS",
   "dur": 0.05
  },
  {
@@ -336,8 +336,8 @@
    102.554,
    102.604
   ],
-  "use": "ticchettio delle braci che si raffreddano",
-  "edits": "mono, colpo a 102.557 s, passa-alto 2,5 kHz, dissolvenze 2/20 ms, picco -3 dBFS",
+  "use": "ticking of the cooling embers",
+  "edits": "mono, hit at 102.557 s, high-pass 2.5 kHz, fades 2/20 ms, peak -3 dBFS",
   "dur": 0.05
  },
  {
@@ -347,8 +347,8 @@
    81.226,
    81.301
   ],
-  "use": "ticchettio delle braci che si raffreddano",
-  "edits": "mono, colpo a 81.229 s, passa-alto 2,5 kHz, dissolvenze 2/20 ms, picco -3 dBFS",
+  "use": "ticking of the cooling embers",
+  "edits": "mono, hit at 81.229 s, high-pass 2.5 kHz, fades 2/20 ms, peak -3 dBFS",
   "dur": 0.075
  },
  {
@@ -358,8 +358,8 @@
    107.267,
    107.337
   ],
-  "use": "ticchettio delle braci che si raffreddano",
-  "edits": "mono, colpo a 107.270 s, passa-alto 2,5 kHz, dissolvenze 2/20 ms, picco -3 dBFS",
+  "use": "ticking of the cooling embers",
+  "edits": "mono, hit at 107.270 s, high-pass 2.5 kHz, fades 2/20 ms, peak -3 dBFS",
   "dur": 0.07
  },
  {
@@ -369,8 +369,8 @@
    75.131,
    75.181
   ],
-  "use": "ticchettio delle braci che si raffreddano",
-  "edits": "mono, colpo a 75.134 s, passa-alto 2,5 kHz, dissolvenze 2/20 ms, picco -3 dBFS",
+  "use": "ticking of the cooling embers",
+  "edits": "mono, hit at 75.134 s, high-pass 2.5 kHz, fades 2/20 ms, peak -3 dBFS",
   "dur": 0.05
  },
  {
@@ -380,8 +380,8 @@
    6.524,
    7.524
   ],
-  "use": "tonfo di un ciocco che crolla (evento 'collapse')",
-  "edits": "mono, colpo a 6.532 s, passa-alto 45 Hz, dissolvenza finale 250 ms, picco -2 dBFS",
+  "use": "thud of a log collapsing ('collapse' event)",
+  "edits": "mono, hit at 6.532 s, high-pass 45 Hz, 250 ms final fade, peak -2 dBFS",
   "dur": 1.0
  },
  {
@@ -391,8 +391,8 @@
    3.202,
    4.202
   ],
-  "use": "tonfo di un ciocco che crolla (evento 'collapse')",
-  "edits": "mono, colpo a 3.210 s, passa-alto 45 Hz, dissolvenza finale 250 ms, picco -2 dBFS",
+  "use": "thud of a log collapsing ('collapse' event)",
+  "edits": "mono, hit at 3.210 s, high-pass 45 Hz, 250 ms final fade, peak -2 dBFS",
   "dur": 1.0
  },
  {
@@ -402,8 +402,8 @@
    10.028,
    11.435
   ],
-  "use": "tonfo di legna che si assesta (evento 'collapse')",
-  "edits": "mono, colpo a 10.036 s, passa-alto 45 Hz, dissolvenza finale 250 ms, picco -2 dBFS",
+  "use": "thud of wood settling ('collapse' event)",
+  "edits": "mono, hit at 10.036 s, high-pass 45 Hz, 250 ms final fade, peak -2 dBFS",
   "dur": 1.407
  },
  {
@@ -413,8 +413,8 @@
    8.17,
    9.577
   ],
-  "use": "tonfo di legna che si assesta (evento 'collapse')",
-  "edits": "mono, colpo a 8.178 s, passa-alto 45 Hz, dissolvenza finale 250 ms, picco -2 dBFS",
+  "use": "thud of wood settling ('collapse' event)",
+  "edits": "mono, hit at 8.178 s, high-pass 45 Hz, 250 ms final fade, peak -2 dBFS",
   "dur": 1.407
  },
  {
@@ -424,8 +424,8 @@
    10.15,
    11.45
   ],
-  "use": "attizzatoio che smuove i ciocchi carbonizzati (evento 'stir')",
-  "edits": "mono, tratto 10.15-11.45 s, passa-alto 80 Hz, dissolvenze 10/150 ms, picco -3 dBFS",
+  "use": "poker stirring the charred logs ('stir' event)",
+  "edits": "mono, section 10.15-11.45 s, high-pass 80 Hz, fades 10/150 ms, peak -3 dBFS",
   "dur": 1.3
  },
  {
@@ -435,8 +435,8 @@
    21.1,
    22.3
   ],
-  "use": "attizzatoio che smuove i ciocchi carbonizzati (evento 'stir')",
-  "edits": "mono, tratto 21.1-22.3 s, passa-alto 80 Hz, dissolvenze 10/150 ms, picco -3 dBFS",
+  "use": "poker stirring the charred logs ('stir' event)",
+  "edits": "mono, section 21.1-22.3 s, high-pass 80 Hz, fades 10/150 ms, peak -3 dBFS",
   "dur": 1.2
  },
  {
@@ -446,8 +446,8 @@
    32.85,
    34.2
   ],
-  "use": "attizzatoio che smuove i ciocchi carbonizzati (evento 'stir')",
-  "edits": "mono, tratto 32.85-34.2 s, passa-alto 80 Hz, dissolvenze 10/150 ms, picco -3 dBFS",
+  "use": "poker stirring the charred logs ('stir' event)",
+  "edits": "mono, section 32.85-34.2 s, high-pass 80 Hz, fades 10/150 ms, peak -3 dBFS",
   "dur": 1.35
  }
 ]

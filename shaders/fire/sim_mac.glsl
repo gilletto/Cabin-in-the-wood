@@ -1,8 +1,8 @@
 #[compute]
 #version 450
-// Correzione MacCormack degli scalari (Selle et al. 2008), limitata al min/max degli
-// 8 vicini del punto ritracciato: fiamme più nitide senza oscillazioni.
-// hat = risultato semi-lagrangiano (sim_advect), scal_n = campo prima dell'avvezione.
+// MacCormack correction of the scalars (Selle et al. 2008), limited to the min/max of the
+// 8 neighbours of the traced-back point: sharper flames without oscillations.
+// hat = semi-Lagrangian result (sim_advect), scal_n = field before the advection.
 
 #include "sim_common.glsli"
 
@@ -18,7 +18,7 @@ void main() {
 	if (any(greaterThanEqual(id, N))) return;
 	uint flags = uint(imageLoad(obs_in, id).g + 0.5);
 	if ((flags & F_SOLID) != 0u) {
-		imageStore(scal_out, id, imageLoad(scal_n, id)); // estrapolati da sim_forces
+		imageStore(scal_out, id, imageLoad(scal_n, id)); // extrapolated by sim_forces
 		return;
 	}
 	float dt = pc.p0.x;
@@ -29,11 +29,11 @@ void main() {
 	vec3 back = pos - dt * vm;
 
 	vec4 hat1 = texelFetch(hat_tex, id, 0);
-	vec4 hat0 = texture(hat_tex, (pos + dt * vm) * inv); // ritorno all'indietro del risultato
+	vec4 hat0 = texture(hat_tex, (pos + dt * vm) * inv); // backward return of the result
 	vec4 phi = imageLoad(scal_n, id);
 	vec4 res = hat1 + 0.5 * (phi - hat0);
 
-	// Limitatore: dentro il min/max dei campioni usati dalla ritraccia.
+	// Limiter: inside the min/max of the samples used by the backtrace.
 	ivec3 i0 = clamp(ivec3(floor(back - 0.5)), ivec3(0), N - 1);
 	ivec3 i1 = min(i0 + 1, N - 1);
 	vec4 mn = vec4(1e9), mx = vec4(-1e9);

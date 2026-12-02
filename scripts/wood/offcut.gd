@@ -1,7 +1,7 @@
 extends RigidBody3D
-## Ritaglio staccato dal pezzo (per esempio dopo un taglio di sega): cade sul
-## tavolo. Tiene la sua piccola griglia SDF, così in futuro si potrà riprendere
-## e lavorare.
+## Offcut detached from the piece (for example after a saw cut): it falls onto
+## the table. It keeps its own small SDF grid, so in the future it can be picked
+## up and worked.
 
 const SurfaceNets := preload("res://scripts/wood/surface_nets.gd")
 
@@ -38,7 +38,7 @@ func setup(p_sdf: PackedFloat32Array, p_dims: Vector3i, p_voxel: float, mesh_ori
 	mi.material_override = mat
 	add_child(mi)
 	mi.set_instance_shader_parameter("grain_offset", grain_offset)
-	# collisione: inviluppo convesso di un campione dei vertici
+	# collision: convex hull of a sample of the vertices
 	var pts := PackedVector3Array()
 	var stride := maxi(1, pos.size() / 240)
 	for i in range(0, pos.size(), stride):

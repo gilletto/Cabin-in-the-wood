@@ -1,4 +1,4 @@
-"""Strumenti di taglio/loop/esportazione per i suoni del camino."""
+"""Cutting/loop/export tools for the fireplace sounds."""
 import subprocess, os, sys
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -6,7 +6,7 @@ from analyze import load, SR, FF, db
 
 
 def fft_filter(x, hp=None, lp=None, slope_hz=None):
-    """Filtro a fase zero con bordi morbidi (coseno) nel dominio della frequenza."""
+    """Zero-phase filter with soft (cosine) edges in the frequency domain."""
     n = len(x)
     X = np.fft.rfft(x)
     f = np.fft.rfftfreq(n, 1 / SR)
@@ -29,7 +29,7 @@ def envelope(x, win_ms=1.0):
 
 
 def moving_median(e, half):
-    # mediana mobile grezza a passi (abbastanza per lo sfondo)
+    # coarse stepped moving median (good enough for the background)
     out = np.empty_like(e)
     step = max(1, half // 4)
     idx = np.arange(0, len(e), step)
@@ -39,7 +39,7 @@ def moving_median(e, half):
 
 
 def find_hits(x, hf=1500.0, prom_db=18.0, min_gap_ms=250.0):
-    """Transienti netti: inviluppo del passa-alto sopra lo sfondo locale."""
+    """Sharp transients: high-pass envelope above the local background."""
     h = fft_filter(x, hp=hf)
     e, w = envelope(h, 1.0)
     bg = moving_median(e, 200) + 1e-7
@@ -53,7 +53,7 @@ def find_hits(x, hf=1500.0, prom_db=18.0, min_gap_ms=250.0):
         lo, hi = max(0, c - gap // 2), min(len(r), c + gap // 2)
         if r[c] == r[lo:hi].max():
             hits.append((c * w, float(e[c]), float(r[c]), float(bg[c])))
-    # tieni i massimi locali distanziati
+    # keep the spaced local maxima
     hits.sort(key=lambda t: -t[2])
     kept = []
     for hpos in hits:
@@ -63,8 +63,8 @@ def find_hits(x, hf=1500.0, prom_db=18.0, min_gap_ms=250.0):
 
 
 def cut_hit(x, pos, pre_ms=6.0, max_ms=500.0, min_ms=120.0, tail_db=-30.0, fade_out_ms=40.0):
-    """Taglia un colpo: parte poco prima, finisce quando l'energia cala di tail_db
-    sotto il picco (o torna allo sfondo), con dissolvenze."""
+    """Cuts a hit: starts shortly before it, ends when the energy drops tail_db
+    below the peak (or returns to the background), with fades."""
     a = max(0, pos - int(pre_ms * SR / 1000))
     b = min(len(x), pos + int(max_ms * SR / 1000))
     seg = x[a:b].copy()
@@ -101,7 +101,7 @@ def normalize_rms(x, rms_db=-23.0, peak_max_db=-1.0):
     p = np.max(np.abs(x)) * g
     lim = 10 ** (peak_max_db / 20)
     if p > lim:
-        # schiaccia solo i picchi rari (limitatore morbido)
+        # squash only the rare peaks (soft limiter)
         y = x * g
         y = soft_limit(y, lim)
         return y.astype(np.float32)
@@ -109,13 +109,13 @@ def normalize_rms(x, rms_db=-23.0, peak_max_db=-1.0):
 
 
 def soft_limit(y, lim):
-    """Limitatore con attacco istantaneo a sguardo avanti e rilascio 50 ms."""
+    """Limiter with instant look-ahead attack and 50 ms release."""
     a = np.abs(y)
     need = np.minimum(1.0, lim / np.maximum(a, 1e-9))
-    la = int(0.002 * SR)
-    # minimo in avanti su 2 ms (sguardo avanti) poi rilascio esponenziale
+    lookahead = int(0.002 * SR)
+    # forward minimum over 2 ms (look-ahead) then exponential release
     g = need.copy()
-    for k in range(1, la):
+    for k in range(1, lookahead):
         g[:-k] = np.minimum(g[:-k], need[k:])
     rel = np.exp(-1.0 / (0.05 * SR))
     out = np.empty_like(g)
@@ -127,8 +127,8 @@ def soft_limit(y, lim):
 
 
 def make_loop(x, xfade_s=2.0):
-    """Anello senza giunture: la coda (xfade_s) si dissolve a potenza costante
-    nella testa. Il risultato è lungo len(x) - xfade."""
+    """Seamless loop: the tail (xfade_s) is crossfaded at constant power
+    into the head. The result is len(x) - xfade long."""
     n = int(xfade_s * SR)
     body = x[: len(x) - n].copy()
     tail = x[len(x) - n:]
@@ -152,7 +152,7 @@ def export(x, path, q=6):
 
 
 def a_weight_rms(x):
-    """RMS pesato A (approssima quanto forte si sente, il rombo conta poco)."""
+    """A-weighted RMS (approximates how loud it sounds; the rumble counts little)."""
     n = len(x)
     X = np.fft.rfft(x)
     f = np.fft.rfftfreq(n, 1 / SR)
@@ -164,8 +164,8 @@ def a_weight_rms(x):
 
 
 def normalize_loud(x, a_db=-30.0, peak_max_db=-1.0):
-    """Porta il volume percepito (RMS pesato A) a a_db; i picchi rari sopra
-    peak_max_db passano dal limitatore. Ritorna (segnale, dB tolti dal limitatore)."""
+    """Brings the perceived volume (A-weighted RMS) to a_db; the rare peaks above
+    peak_max_db go through the limiter. Returns (signal, dB removed by the limiter)."""
     g = 10 ** (a_db / 20) / (a_weight_rms(x) + 1e-12)
     y = x * g
     lim = 10 ** (peak_max_db / 20)

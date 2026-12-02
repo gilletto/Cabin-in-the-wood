@@ -1,10 +1,10 @@
 extends RefCounted
-## Sagome guida, descritte come campi di distanza (negativo = dentro la forma).
-## Cucchiaio (la coppa verso la faccia spaccata, il dorso verso la corteccia),
-## uovo e coniglietto, pensati per il mezzo tronco del banco.
+## Guide shapes, described as distance fields (negative = inside the shape).
+## Spoon (bowl towards the split face, back towards the bark),
+## egg and bunny, designed for the half-log on the bench.
 ##
-## Con la protezione attiva un attrezzo toglie solo la parte del taglio fuori
-## dalla sagoma: legno = max(legno, min(-taglio, sagoma)).
+## With protection on, a tool removes only the part of the cut outside
+## the shape: wood = max(wood, min(-cut, shape)).
 
 
 static func smin(a: float, b: float, k: float) -> float:
@@ -12,15 +12,15 @@ static func smin(a: float, b: float, k: float) -> float:
 	return lerpf(b, a, h) - k * h * (1.0 - h)
 
 
-## Distanza (metri, approssimata) dal cucchiaio, in coordinate locali del pezzo.
+## Distance (metres, approximate) from the spoon, in the piece's local coordinates.
 static func spoon(p: Vector3) -> float:
-	# coppa: mezzo ellissoide con il bordo piatto in alto...
+	# bowl: half an ellipsoid with a flat rim on top...
 	var q := (p - Vector3(0.052, 0.017, 0.0)) / Vector3(0.038, 0.02, 0.025)
 	var bowl := maxf((q.length() - 1.0) * 0.02, p.y - 0.017)
-	# ...scavata dentro
+	# ...hollowed out inside
 	var qc := (p - Vector3(0.052, 0.024, 0.0)) / Vector3(0.032, 0.02, 0.0205)
 	bowl = maxf(bowl, -(qc.length() - 1.0) * 0.018)
-	# manico: sezione ovale che si assottiglia verso la punta
+	# handle: oval section that thins towards the tip
 	var a := Vector3(0.018, 0.012, 0.0)
 	var ba := Vector3(-0.12, 0.005, 0.0)
 	var h := clampf((p - a).dot(ba) / ba.dot(ba), 0.0, 1.0)
@@ -30,13 +30,13 @@ static func spoon(p: Vector3) -> float:
 	return smin(bowl, handle, 0.008)
 
 
-## Forme disponibili (tasto M). Il pezzo grezzo è un mezzo tronco lungo x
-## (220 mm), alto y (57 mm, faccia spaccata in alto) e largo z (129 mm).
-const NAMES := ["cucchiaio", "uovo", "coniglietto"]
+## Available shapes (M key). The raw piece is a half-log, long along x
+## (220 mm), high along y (57 mm, split face on top) and wide along z (129 mm).
+const NAMES := ["spoon", "egg", "bunny"]
 enum { SPOON, EGG, BUNNY }
 
 
-## Distanza dalla forma scelta (metri, negativa dentro), coordinate locali del pezzo.
+## Distance from the chosen shape (metres, negative inside), piece local coordinates.
 static func dist(shape: int, p: Vector3) -> float:
 	match shape:
 		EGG:
@@ -46,7 +46,7 @@ static func dist(shape: int, p: Vector3) -> float:
 	return spoon(p)
 
 
-## Riquadro che contiene la forma (senza margini).
+## Box that contains the shape (no margins).
 static func bounds(shape: int) -> AABB:
 	match shape:
 		EGG:
@@ -56,7 +56,7 @@ static func bounds(shape: int) -> AABB:
 	return AABB(Vector3(-0.115, -0.012, -0.032), Vector3(0.211, 0.038, 0.064))
 
 
-# Ellissoide (distanza approssimata, buona vicino alla superficie).
+# Ellipsoid (approximate distance, good near the surface).
 static func _ellipsoid(p: Vector3, c: Vector3, r: Vector3) -> float:
 	var q := (p - c) / r
 	return (q.length() - 1.0) * minf(r.x, minf(r.y, r.z))
@@ -68,48 +68,48 @@ static func _capsule(p: Vector3, a: Vector3, b: Vector3, r: float) -> float:
 	return (p - (a + ba * h)).length() - r
 
 
-## Uovo sdraiato lungo il pezzo: 60 mm, diametro 40 mm, più largo verso +x.
+## Egg lying along the piece: 60 mm, diameter 40 mm, wider towards +x.
 static func egg(p: Vector3) -> float:
 	var q := p - Vector3(0.0, -0.0005, 0.0)
 	var t := clampf(q.x / 0.03, -1.0, 1.0)
-	# il raggio della sezione cresce verso la punta larga (+x)
+	# the section radius grows towards the wide end (+x)
 	var s := 1.0 + 0.11 * t
 	var e := Vector3(q.x / 0.03, q.y / (0.0195 * s), q.z / (0.0195 * s))
 	return (e.length() - 1.0) * 0.0185
 
 
-## Coniglietto seduto, alto 85 mm lungo il pezzo (+x = in alto, +y = il muso,
-## che guarda verso la faccia spaccata). Si lavora con il pezzo in piedi.
+## Sitting bunny, 85 mm tall along the piece (+x = up, +y = the muzzle,
+## which faces the split face). It is worked with the piece standing.
 static func bunny(p: Vector3) -> float:
-	# corpo a pera e testa
+	# pear-shaped body and head
 	var body := _ellipsoid(p, Vector3(-0.017, -0.003, 0.0), Vector3(0.023, 0.019, 0.0185))
 	var head := _ellipsoid(p, Vector3(0.015, 0.004, 0.0), Vector3(0.0135, 0.0135, 0.0125))
 	var d := smin(body, head, 0.006)
-	# orecchie: lunghe, un po' schiacciate e aperte a V
+	# ears: long, a bit flattened and opened in a V
 	for side: float in [-1.0, 1.0]:
 		var a := Vector3(0.024, 0.001, side * 0.005)
 		var b := Vector3(0.047, -0.003, side * 0.0105)
 		var q := p
-		q.y = a.y + (p.y - a.y) * 1.6 # più sottili nel senso del muso
+		q.y = a.y + (p.y - a.y) * 1.6 # thinner along the muzzle direction
 		var ear := _capsule(q, a, b, 0.0048) / 1.3
 		d = smin(d, ear, 0.003)
-		# zampe davanti e zampone dietro, appena accennate
+		# front paws and big hind foot, barely hinted
 		d = smin(d, _ellipsoid(p, Vector3(-0.034, 0.013, side * 0.008), Vector3(0.0065, 0.0075, 0.0055)), 0.004)
 		d = smin(d, _ellipsoid(p, Vector3(-0.033, -0.004, side * 0.0135), Vector3(0.0075, 0.012, 0.0055)), 0.004)
-	# coda a pompon
+	# pompom tail
 	d = smin(d, _ellipsoid(p, Vector3(-0.028, -0.0175, 0.0), Vector3(0.0055, 0.005, 0.0055)), 0.003)
-	# base piatta, così sta in piedi
+	# flat base, so it stands up
 	return maxf(d, -(p.x + 0.04))
 
 
-## Campo della sagoma sulla griglia del pezzo, in voxel e limitato a ±band.
-## Pensato per girare su un thread separato.
+## Shape field on the piece's grid, in voxels and clamped to ±band.
+## Meant to run on a separate thread.
 static func build_grid(nx: int, ny: int, nz: int, origin: Vector3, voxel: float, band: float, shape := SPOON) -> PackedFloat32Array:
 	var g := PackedFloat32Array()
 	g.resize(nx * ny * nz)
 	g.fill(band)
 	var inv := 1.0 / voxel
-	# fuori da questo riquadro la forma non c'è: si salta il calcolo
+	# outside this box the shape is absent: the computation is skipped
 	var bb := bounds(shape)
 	var lo := bb.position - Vector3.ONE * band * voxel
 	var hi := bb.end + Vector3.ONE * band * voxel

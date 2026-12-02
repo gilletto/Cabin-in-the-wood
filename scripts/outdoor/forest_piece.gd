@@ -1,36 +1,36 @@
 @tool
 extends Node3D
-## Un pezzo di bosco messo a mano nell'editor (scene in scenes/forest/pieces/):
-## un albero, un sasso, un ceppo, una pianta. Si trascina nella scena del bosco
-## (sotto "AMano"), si sposta, si ruota, si model_scale.
-## In gioco il bosco (forest.gd) lo "assorbe": diventa uguale a quelli sparsi da
-## solo (disegnato insieme agli altri, foto da lontano, abbattibile con l'ascia se
-## è un albero adulto) e lo spargimento automatico gli lascia posto attorno.
-## Qui nell'editor si vede il model vero; il nodo stesso in gioco sparisce.
+## A piece of forest placed by hand in the editor (scenes in scenes/forest/pieces/):
+## a tree, a rock, a stump, a plant. It is dragged into the forest scene
+## (under "HandPlaced"), moved, rotated, scaled.
+## In game the forest (forest.gd) "absorbs" it: it becomes identical to the ones scattered
+## automatically (drawn together with the others, photographed from afar, fellable with the axe if
+## it is an adult tree) and the automatic scattering leaves room around it.
+## Here in the editor the real model is visible; the node itself disappears in game.
 
 enum Kind { TREE, SOLID, PLANT }
 
-## TREE: un albero (EZ-Tree). SOLID: sasso, ceppo, tronco (ci si sbatte contro).
-## PLANT: felce, cespuglio, erba (ci si passa attraverso).
+## TREE: a tree (EZ-Tree). SOLID: rock, stump, trunk (you bump into it).
+## PLANT: fern, bush, grass (you walk through it).
 @export var kind := Kind.TREE
-## Albero: "beech/beech_1.glb" (in assets/nature/trees/). Altro: nome del
-## model Poly Haven (in assets/nature/models/), con "mesh_index" per i set.
+## Tree: "beech/beech_1.glb" (in assets/nature/trees/). Other: name of the
+## Poly Haven model (in assets/nature/models/), with "mesh_index" for the sets.
 @export var model := ""
 @export var mesh_index := 0
-## Scala del model dentro al pezzo (gli abetini sono abeti piccoli).
+## Scale of the model inside the piece (the saplings are small spruces).
 @export var model_scale := 1.0
-## In gioco si appoggia da solo sul terreno (consigliato: il terreno vero si vede
-## solo quando gira il gioco).
+## In game it rests on the terrain by itself (recommended: the real terrain is only
+## visible when the game runs).
 @export var snap_to_ground := true
-## Quanto sink nel terreno (metri), per i sassi mezzi interrati.
+## How far it sinks into the terrain (metres), for half-buried rocks.
 @export var sink := 0.0
-## Spazio attorno che il bosco automatico lascia libero (metri, 0 = da solo).
+## Space around it that the automatic forest leaves free (metres, 0 = automatic).
 @export var clearance := 0.0
-## Piante: quanto prende i colori d'autumn (0..1). Distanza di vista (metri, 0 = da solo).
+## Plants: how much they take on the autumn colours (0..1). View distance (metres, 0 = automatic).
 @export_range(0.0, 1.0) var autumn := 0.5
 @export var view_distance := 0.0
 
-## Nell'editor non si disegnano i pezzi lontani (sono centinaia lungo il bordo).
+## In the editor the far pieces are not drawn (there are hundreds along the border).
 const EDITOR_RANGE := 120.0
 
 
@@ -40,8 +40,8 @@ func _ready() -> void:
 			(mi as GeometryInstance3D).visibility_range_end = EDITOR_RANGE
 
 
-## Il zone_radius "solido" del pezzo nel piano (per lo spargimento): il tronco per gli
-## alberi, l'impronta per sassi e piante.
+## The "solid" radius of the piece in the plane (for the scattering): the trunk for
+## trees, the footprint for rocks and plants.
 func footprint() -> float:
 	if clearance > 0.0:
 		return clearance

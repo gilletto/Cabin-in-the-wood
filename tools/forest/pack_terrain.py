@@ -1,15 +1,15 @@
-"""Impacchetta le texture del terreno per Terrain3D (una volta sola, poi si committano).
+"""Packs the terrain textures for Terrain3D (once only, then they are committed).
 
-Per ogni strato in assets/nature/terrain/<nome>/ (foto Poly Haven 1K) scrive in
+For each layer in assets/nature/terrain/<folder>/ (Poly Haven 1K photos) writes into
 assets/nature/terrain/_packed/:
-  <nome>_albedo_altezza.png   RGB = colore, A = altezza (displacement, normalizzata)
-  <nome>_normal_rugosita.png  RGB = normal OpenGL, A = rugosità
-e il file .import accanto (compressione VRAM, mipmap, niente "normal map":
-Terrain3D legge i canali così come sono).
-Poi mette un .gdignore nelle cartelle delle foto originali, così Godot non le
-importa (restano sul disco come sorgente).
+  <name>_albedo_height.png     RGB = colour, A = height (displacement, normalised)
+  <name>_normal_roughness.png  RGB = OpenGL normal, A = roughness
+and the .import file next to it (VRAM compression, mipmaps, no "normal map":
+Terrain3D reads the channels as they are).
+Then it puts a .gdignore in the folders of the original photos, so Godot does not
+import them (they stay on disk as the source).
 
-Uso (dalla cartella del progetto):  python -I tools/forest/pack_terrain.py
+Usage (from the project folder):  python -I tools/forest/pack_terrain.py
 """
 from pathlib import Path
 import sys
@@ -17,9 +17,11 @@ import sys
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[2]
-SRC = ROOT / "assets" / "nature" / "terreno"
-OUT = SRC / "_impacchettate"
-LAYERS = ["foglie", "aghi", "fango", "sentiero", "erba", "roccia", "ghiaia"]
+SRC = ROOT / "assets" / "nature" / "terrain"
+OUT = SRC / "_packed"
+# (output name, source folder on disk)
+LAYERS = [("leaves", "leaves"), ("needles", "needles"), ("mud", "mud"), ("path", "path"),
+          ("grass", "grass"), ("rock", "rock"), ("gravel", "gravel")]
 
 IMPORT_TEMPLATE = """[remap]
 
@@ -62,7 +64,7 @@ def find(folder: Path, key: str) -> Path:
     for f in sorted(folder.iterdir()):
         if key in f.name.lower() and f.suffix.lower() == ".png":
             return f
-    sys.exit(f"manca *{key}* in {folder}")
+    sys.exit(f"missing *{key}* in {folder}")
 
 
 def gray8(path: Path, normalize: bool) -> Image.Image:
@@ -84,8 +86,8 @@ def gray8(path: Path, normalize: bool) -> Image.Image:
 
 def main() -> None:
     OUT.mkdir(exist_ok=True)
-    for name in LAYERS:
-        folder = SRC / name
+    for name, src_folder in LAYERS:
+        folder = SRC / src_folder
         diff = Image.open(find(folder, "_diff_")).convert("RGB")
         nor = Image.open(find(folder, "_nor_gl_")).convert("RGB")
         height = gray8(find(folder, "_disp_"), True)
@@ -93,10 +95,10 @@ def main() -> None:
         size = diff.size
         for im in (nor, height, rough):
             if im.size != size:
-                sys.exit(f"{name}: dimensioni diverse")
+                sys.exit(f"{name}: different sizes")
         alb = Image.merge("RGBA", (*diff.split(), height))
         nrm = Image.merge("RGBA", (*nor.split(), rough))
-        for img, suffix in ((alb, "albedo_altezza"), (nrm, "normal_rugosita")):
+        for img, suffix in ((alb, "albedo_height"), (nrm, "normal_roughness")):
             fname = f"{name}_{suffix}.png"
             img.save(OUT / fname, optimize=True)
             (OUT / (fname + ".import")).write_text(IMPORT_TEMPLATE.format(name=fname), encoding="utf-8")

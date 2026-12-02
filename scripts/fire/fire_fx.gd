@@ -1,10 +1,10 @@
 extends Node3D
-## Effetti attorno al fuoco, tutti guidati dai numeri della combustione (non da
-## animazioni a giro): la luce che respira con la potenza del fuoco, la
-## luce bassa delle braci, le scintille (flusso continuo + scoppi sugli eventi),
-## le braci che salgono nella canna, sbuffi di vapore dalla legna umida, fumo
-## e cenere sui crolli, e il tremolio dell'aria calda (qualità alta).
-## Il nodo va messo con +Z locale verso la stanza (come il camino).
+## Effects around the fire, all driven by the combustion numbers (not by
+## looping animations): the light that breathes with the fire's power, the
+## low ember light, the sparks (continuous flow + bursts on events),
+## the embers rising in the flue, puffs of steam from damp wood, smoke
+## and ash on collapses, and the hot-air shimmer (high quality).
+## The node must be placed with local +Z toward the room (like the fireplace).
 
 const SPARK_SHADER := """
 shader_type spatial;
@@ -27,7 +27,7 @@ void fragment() {
 	float dot_ = exp(-dot(q, q) * 4.5);
 	float shape = mix(streak, dot_, round_dot);
 	float age = clamp(v_age, 0.0, 1.0);
-	// si raffredda volando: dal giallo-bianco al rosso cupo, poi si spegne
+	// it cools while flying: from yellow-white to dark red, then goes out
 	float tk = mix(t_hot, t_cold, pow(age, 0.6)) * (0.92 + 0.16 * v_rand);
 	float life = (1.0 - smoothstep(0.65, 1.0, age)) * smoothstep(0.0, 0.04, age);
 	float tw = 1.0 + twinkle * (0.6 * sin(TIME * (9.0 + 13.0 * v_rand) + v_rand * 40.0) - 0.2);
@@ -84,7 +84,7 @@ void fragment() {
 	ALPHA = a;
 	ROUGHNESS = 1.0;
 	BACKLIGHT = vec3(0.4);
-	// appena staccati sono ancora braci: si spengono in volo
+	// just detached they are still embers: they go out in flight
 	EMISSION = wc_ember_emission(mix(820.0, 380.0, smoothstep(0.0, 0.35, age))) * a * step(0.45, v_rand);
 }
 """
@@ -96,7 +96,7 @@ render_mode unshaded, depth_draw_never, cull_disabled, shadows_disabled, fog_dis
 uniform sampler2D screen_tex : hint_screen_texture, filter_linear, repeat_disable;
 uniform float strength = 0.0;
 void vertex() {
-	// rivolto sempre alla camera, ruota solo attorno all'asse verticale
+	// always facing the camera, rotates only around the vertical axis
 	vec3 up = vec3(0.0, 1.0, 0.0);
 	vec3 to_cam = normalize(INV_VIEW_MATRIX[3].xyz - MODEL_MATRIX[3].xyz);
 	vec3 right = normalize(cross(up, to_cam));
@@ -107,7 +107,7 @@ void vertex() {
 }
 void fragment() {
 	vec2 uv = UV;
-	// più forte in basso (sopra le fiamme), sfuma ai bordi e in alto
+	// stronger at the bottom (above the flames), fades at the edges and at the top
 	float fade = sin(uv.x * PI) * smoothstep(0.0, 0.45, uv.y) * (1.0 - smoothstep(0.85, 1.0, uv.y));
 	vec3 nq = vec3(uv.x * 7.0, uv.y * 5.0 + TIME * 2.2, TIME * 0.6);
 	vec2 off = vec2(wc_vnoise(nq), wc_vnoise(nq + 17.0)) - 0.5;
@@ -124,20 +124,20 @@ const EMBER_COLOR := Color(1.0, 0.38, 0.11)   # ~1500 K
 const BURST_POOL := 6
 const PUFF_POOL := 5
 
-## Guadagno complessivo delle luci (da tarare nella scena vera).
+## Overall gain of the lights (to be tuned in the real scene).
 @export var light_gain := 1.0
-## Dove sta il fuoco quando la combustione non dà ancora un centro (locale al
-## nodo, che il camino mette al centro del focolare).
+## Where the fire is when the combustion does not give a centre yet (local to
+## the node, which the fireplace puts at the centre of the firebox).
 @export var hearth_center_local := Vector3(0.0, 0.15, 0.0)
-## Quota massima della luce sopra il nodo: resta sotto l'architrave della bocca
-## (altrimenti la trave le fa ombra su tutta la stanza).
+## Maximum height of the light above the node: it stays under the lintel of the mouth
+## (otherwise the beam casts a shadow over the whole room).
 @export var light_max_height := 0.62
 
 var quality := 1
-## La luce segue il pennacchio di qualche cm (ombre che si muovono). Costa un
-## aggiornamento della mappa d'ombra a ogni fotogramma.
+## The light follows the plume by a few cm (moving shadows). It costs one
+## shadow map update every frame.
 var light_motion := true
-## Per i test senza combustione: se >= 0 sostituiscono i valori letti.
+## For tests without combustion: if >= 0 they replace the values read.
 var demo_hrr := -1.0
 var demo_glow := -1.0
 
@@ -177,8 +177,8 @@ func _ready() -> void:
 	set_quality(quality)
 
 
-## Collega la combustione (combustion.gd), la simulazione (fire_sim.gd) e il
-## letto di braci (ember_bed.gd). Tutti facoltativi.
+## Connects the combustion (combustion.gd), the simulation (fire_sim.gd) and the
+## ember bed (ember_bed.gd). All optional.
 func setup(combustion: Object, fire_sim: Object = null, ember_bed: Node3D = null) -> void:
 	_comb = combustion
 	_sim = fire_sim
@@ -199,15 +199,15 @@ func set_quality(q: int) -> void:
 	quality = clampi(q, 0, 2)
 	if light == null:
 		return
-	# niente ombre PCSS (light_size): misurate ~4 ms sull'iGPU da vicino;
-	# la sfocatura del filtro basta. In bassa la luce sta ferma (la mappa
-	# d'ombra non va ridisegnata a ogni fotogramma).
+	# no PCSS shadows (light_size): measured ~4 ms on the iGPU up close;
+	# the filter blur is enough. At low quality the light stays still (the shadow
+	# map must not be redrawn every frame).
 	light.shadow_enabled = true
-	# sempre il cubo: il doppio paraboloide deforma i quadrilateri grandi
-	# (pareti, lastra, gola del camino) e disegna strisce di luce sulle pareti,
-	# un arco falso sul focolare e macchie sul soffitto. In Bassa la luce si
-	# sposta solo a scatti (vedi _update_lights): la mappa d'ombra si ridisegna
-	# di rado e il cubo costa quasi come il paraboloide.
+	# always the cube: the dual paraboloid deforms large quads
+	# (walls, slab, fireplace throat) and draws stripes of light on the walls,
+	# a false arc on the hearth and spots on the ceiling. At Low the light
+	# moves only in steps (see _update_lights): the shadow map is redrawn
+	# rarely and the cube costs almost as much as the paraboloid.
 	light.omni_shadow_mode = OmniLight3D.SHADOW_CUBE
 	light.light_size = 0.0
 	light.shadow_blur = 2.0 if quality > 0 else 1.2
@@ -219,7 +219,7 @@ func set_quality(q: int) -> void:
 	_shimmer.visible = quality == 2
 
 
-## Scoppio di scintille in un punto (forza 0..1). kind: "pop", "collapse", "stir".
+## Burst of sparks at a point (strength 0..1). kind: "pop", "collapse", "stir".
 func burst(pos: Vector3, strength := 0.5, kind := "pop") -> void:
 	if _burst_budget < 1.0:
 		return
@@ -236,7 +236,7 @@ func burst(pos: Vector3, strength := 0.5, kind := "pop") -> void:
 		_spawn_flakes(pos, strength)
 
 
-## Sbuffo di vapore (legna umida che sfrigola).
+## Puff of steam (damp wood sizzling).
 func steam(pos: Vector3, strength := 0.5) -> void:
 	if _puff_budget < 1.0:
 		return
@@ -248,7 +248,7 @@ func steam(pos: Vector3, strength := 0.5) -> void:
 	s.restart()
 
 
-## Sbuffo di fumo grigio-azzurro (accensione, crollo, fuoco che si spegne).
+## Puff of grey-blue smoke (ignition, collapse, fire going out).
 func smoke(pos: Vector3, strength := 0.5) -> void:
 	var s := _smoke[_next_smoke]
 	_next_smoke = (_next_smoke + 1) % _smoke.size()
@@ -257,7 +257,7 @@ func smoke(pos: Vector3, strength := 0.5) -> void:
 	s.restart()
 
 
-## Valori correnti (smorzati) per chi vuole usarli: HUD, audio, ambiente.
+## Current (smoothed) values for whoever wants them: HUD, audio, environment.
 func flame_level() -> float:
 	return clampf(sqrt(_hrr / 20.0), 0.0, 1.5)
 
@@ -266,8 +266,8 @@ func ember_level() -> float:
 	return _glow
 
 
-## Aspetto "fresco" consigliato per specie (colori sRGB per burning_wood.gdshader).
-## Chiavi = nomi degli uniform. Specie: faggio, quercia, betulla, abete.
+## Recommended "fresh" look per species (sRGB colours for burning_wood.gdshader).
+## Keys = uniform names. Species: beech, oak, birch, spruce.
 static func wood_look(species: String) -> Dictionary:
 	match species:
 		"oak":
@@ -303,7 +303,7 @@ func _process(delta: float) -> void:
 	if is_nan(hrr) or is_nan(glow):
 		hrr = 0.0
 		glow = 0.0
-	# la combustione aggiorna a 10 Hz: qui si smorza, niente scatti
+	# the combustion updates at 10 Hz: here it is smoothed, no jerks
 	_hrr = lerpf(_hrr, maxf(hrr, 0.0), 1.0 - exp(-delta / 0.35))
 	_glow = lerpf(_glow, clampf(glow, 0.0, 1.5), 1.0 - exp(-delta / 0.8))
 	_update_centroid(delta)
@@ -318,7 +318,7 @@ func _update_centroid(delta: float) -> void:
 		var v: Variant = _comb.call("flame_centroid")
 		if v is Vector3 and (v as Vector3).is_finite() and (v as Vector3) != Vector3.ZERO:
 			c = v
-	# sommità dei ciocchi vicini: la luce deve stare sopra, mai sotto la legna
+	# top of the nearby logs: the light must be above, never under the wood
 	var top := c.y
 	if _comb != null and _comb.has_method("obstacles"):
 		for ob in _comb.call("obstacles"):
@@ -349,8 +349,8 @@ func _update_lights() -> void:
 	glow_light.visible = _glow > 0.01
 	if not lit:
 		return
-	# respiro lento alla frequenza di pulsazione delle fiamme (~2-3 Hz) + guizzi
-	# veloci; il tremolio vale solo per la parte di fiamma, la brace è calma
+	# slow breathing at the flame pulsation frequency (~2-3 Hz) + fast
+	# flickers; the flicker applies only to the flame part, the ember is calm
 	var fl := clampf(flame / (flame + ember + 1e-4), 0.0, 1.0)
 	var slow := _noise.get_noise_2d(_t * 2.4, 0.0)
 	var fast := _noise.get_noise_2d(_t * 11.0, 50.0)
@@ -358,10 +358,10 @@ func _update_lights() -> void:
 	var e := flame * (1.0 + 0.17 * slow + 0.06 * fast + 0.06 * wob) + ember
 	light.light_energy = maxf(e, 0.0)
 	light.light_color = EMBER_COLOR.lerp(FLAME_COLOR, fl * (0.9 + 0.1 * slow))
-	# la fiamma è una sorgente estesa: la luce sta nel suo corpo, ben sopra la
-	# legna e un po' verso il fondo, così le superfici a pochi cm (cime dei
-	# ciocchi, fondo del focolare) non si bruciano di luce e la fuliggine del
-	# vano resta leggibile; davanti ai ciocchi niente ombre nere
+	# the flame is an extended source: the light sits in its body, well above the
+	# wood and a bit toward the back, so surfaces a few cm away (log tops,
+	# firebox floor) don't burn out with light and the soot of the
+	# firebox stays readable; no black shadows in front of the logs
 	var h := 0.16 + 0.14 * clampf(_hrr / 25.0, 0.0, 1.0)
 	var pos := Vector3(_centroid.x, maxf(_centroid.y + h, _top + 0.30), _centroid.z) - front * 0.02
 	pos.y = minf(pos.y, global_position.y + light_max_height)
@@ -370,13 +370,13 @@ func _update_lights() -> void:
 	if light_motion:
 		light.global_position = pos + j
 	elif light.global_position.distance_squared_to(pos) > 0.04 * 0.04:
-		# Bassa: la luce si sposta solo quando il fuoco si è spostato davvero
+		# Low: the light moves only when the fire has really moved
 		light.global_position = pos
-	# (anche la portata cambia la mappa d'ombra: in Bassa solo a scatti)
+	# (the range also changes the shadow map: at Low only in steps)
 	var rng := 4.0 + 3.0 * clampf(e / 3.0, 0.0, 1.0)
 	if light_motion or absf(light.omni_range - rng) > 0.35:
 		light.omni_range = rng
-	# luce bassa delle braci, senza ombre, appena davanti al letto
+	# low ember light, no shadows, just in front of the bed
 	var gp := Vector3(_centroid.x, _top, _centroid.z)
 	if _bed != null:
 		gp = _bed.global_position
@@ -420,21 +420,21 @@ func _on_event(kind: String, pos: Vector3, strength: float) -> void:
 
 
 func _on_bed_signal(a: Variant = null, b: Variant = null, c: Variant = null) -> void:
-	# ember_bed può segnalare la rimestata come stirred(pos) o event(kind, pos, s)
+	# ember_bed can signal the stirring as stirred(pos) or event(kind, pos, s)
 	if a is Vector3:
 		burst(a, 0.7, "stir")
 	elif a is String and b is Vector3:
 		_on_event(a, b, float(c) if c != null else 0.5)
 
 
-# ---------------------------------------------------------------- costruzione
+# ---------------------------------------------------------------- construction
 
 func _build() -> void:
 	light = OmniLight3D.new()
 	light.name = "FireLight"
 	light.light_color = FLAME_COLOR
 	light.omni_range = 6.0
-	# fiamma = sorgente estesa: decadimento più dolce di un punto vicino
+	# flame = extended source: gentler falloff than a nearby point
 	light.omni_attenuation = 0.85
 	light.shadow_enabled = true
 	light.shadow_bias = 0.04
@@ -451,7 +451,7 @@ func _build() -> void:
 	glow_light.shadow_enabled = false
 	glow_light.light_specular = 0.2
 	glow_light.light_volumetric_fog_energy = 0.3
-	# non illumina i pezzi di brace (strato 19, vedi ember_bed.gd): li sbiancherebbe
+	# does not light the ember pieces (layer 19, see ember_bed.gd): it would bleach them
 	glow_light.light_cull_mask = 0xFFFFF & ~(1 << 18)
 	glow_light.visible = false
 	add_child(glow_light)
@@ -467,7 +467,7 @@ func _build() -> void:
 	pm.spread = 22.0
 	pm.initial_velocity_min = 0.7
 	pm.initial_velocity_max = 2.1
-	pm.gravity = Vector3(0.0, 0.7, 0.0)   # spinta del pennacchio caldo
+	pm.gravity = Vector3(0.0, 0.7, 0.0)   # push of the hot plume
 	pm.damping_min = 0.4
 	pm.damping_max = 1.2
 	pm.lifetime_randomness = 0.6
@@ -513,7 +513,7 @@ func _build() -> void:
 		pm.initial_velocity_max = 2.0
 		pm.gravity = Vector3(0.0, 0.5, 0.0)
 		pm.damping_min = 1.0
-		pm.damping_max = 2.5   # resistenza dell'aria: volano veloci e frenano
+		pm.damping_max = 2.5   # air drag: they fly fast and slow down
 		pm.lifetime_randomness = 0.55
 		pm.scale_min = 0.6
 		pm.scale_max = 1.4

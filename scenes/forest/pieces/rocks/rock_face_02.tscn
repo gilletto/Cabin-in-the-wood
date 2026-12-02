@@ -10,6 +10,6 @@ model = "rock_face_02"
 sink = 0.7415900945663452
 autumn = 0.0
 
-[node name="Modello" type="MeshInstance3D" parent="." unique_id=1735367789]
+[node name="Model" type="MeshInstance3D" parent="." unique_id=1735367789]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.90550435, 0.1396193, 0.12483537)
 mesh = ExtResource("2_u4cds")

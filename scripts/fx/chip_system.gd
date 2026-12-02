@@ -1,16 +1,16 @@
 extends Node3D
-## Trucioli, schegge e segatura.
+## Shavings, splinters and sawdust.
 ##
-## Schegge e riccioli cadono con la fisica; quando si fermano sul tavolo (o a
-## terra) diventano istanze di una MultiMesh: migliaia di trucioli fermi costano
-## quasi niente. La segatura è fatta di particelle GPU che si posano sul tavolo.
+## Splinters and curls fall with physics; when they stop on the table (or on the
+## ground) they become instances of a MultiMesh: thousands of resting shavings cost
+## almost nothing. The sawdust is made of GPU particles that settle on the table.
 
 const CHIP_SHADER := preload("res://shaders/chip.gdshader")
 const MAX_BAKED := 6000
-## Lunghezze dei riccioli "pronti": un ricciolo staccato usa la variante più vicina,
-## così tutti quelli fermi sul tavolo stanno in poche MultiMesh.
+## Lengths of the "ready-made" curls: a detached curl uses the closest variant,
+## so all the ones resting on the table fit in a few MultiMeshes.
 const CURL_LENGTHS := [0.012, 0.022, 0.035, 0.05, 0.07]
-const KNIFE_CURL := Vector2(0.009, 0.0045) ## larghezza, raggio del primo giro
+const KNIFE_CURL := Vector2(0.009, 0.0045) ## width, radius of the first turn
 const GOUGE_CURL := Vector2(0.008, 0.0038)
 const DRAWKNIFE_CURL := Vector2(0.024, 0.0065)
 const CURL_KINDS := {"k": KNIFE_CURL, "g": GOUGE_CURL, "d": DRAWKNIFE_CURL}
@@ -19,7 +19,7 @@ const CURL_KINDS := {"k": KNIFE_CURL, "g": GOUGE_CURL, "d": DRAWKNIFE_CURL}
 
 var dust: GPUParticles3D
 var baked_count := 0
-var max_bodies := 160 ## trucioli con la fisica attiva insieme (dipende dalla qualità grafica)
+var max_bodies := 160 ## shavings with physics active at the same time (depends on the graphics quality)
 var chip_material: ShaderMaterial
 
 var _mat: ShaderMaterial
@@ -46,8 +46,8 @@ func _ready() -> void:
 	_setup_dust()
 
 
-## Nastro di legno arrotolato: parte dal filo della lama (origine), sale lungo +Y
-## e si arrotola all'indietro verso +Z, stringendosi a ogni giro. Larghezza lungo X.
+## Curled wood ribbon: starts at the blade edge (origin), rises along +Y
+## and curls backward toward +Z, tightening with each turn. Width along X.
 static func curl_mesh(length: float, width: float, r0: float) -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -85,8 +85,8 @@ static func curl_mesh(length: float, width: float, r0: float) -> ArrayMesh:
 	return st.commit()
 
 
-## Stacca dalla lama un ricciolo lungo `length`, nella posa `xform`.
-## `kind`: "k" coltello, "g" sgorbia, "d" coltello a due manici.
+## Detaches from the blade a curl `length` long, in the pose `xform`.
+## `kind`: "k" knife, "g" gouge, "d" drawknife.
 func spawn_curl_at(length: float, kind: String, xform: Transform3D, color: Color, vel: Vector3) -> void:
 	var best := 0
 	for k in CURL_LENGTHS.size():
@@ -97,7 +97,7 @@ func spawn_curl_at(length: float, kind: String, xform: Transform3D, color: Color
 	_spawn(mesh, xform, Vector3.ONE, aabb.size, aabb.get_center(), color, vel, 1.6)
 
 
-## Schegge (ascia, scalpello): piccoli cunei che schizzano via dalla superficie.
+## Splinters (axe, chisel): small wedges that fly off the surface.
 func spawn_wedges(pos: Vector3, normal: Vector3, count: int, size_min: float, size_max: float,
 		color: Color, speed: float) -> void:
 	for i in count:
@@ -109,7 +109,7 @@ func spawn_wedges(pos: Vector3, normal: Vector3, count: int, size_min: float, si
 		_spawn(_wedge, Transform3D(rot, pos + dir * s * 0.5), sc, sc, Vector3.ZERO, c, dir * speed * randf_range(0.6, 1.3), 0.2)
 
 
-## Segatura: accende o spegne il getto di polvere nel punto indicato.
+## Sawdust: turns the dust jet on or off at the given point.
 func dust_at(pos: Vector3, on: bool) -> void:
 	if on:
 		dust.global_position = pos
@@ -121,7 +121,7 @@ func count() -> int:
 	return _bodies.size() + baked_count
 
 
-# Solo per le misure del test automatico.
+# Only for the automated test measurements.
 var debug_ignore_piece := false
 
 
@@ -147,10 +147,10 @@ func _spawn(mesh: Mesh, xform: Transform3D, scale3: Vector3, shape_size: Vector3
 			else:
 				old.queue_free()
 	var b := RigidBody3D.new()
-	# i trucioli urtano tavolo, pavimento e pezzo, ma non tra loro
+	# shavings hit the table, floor and piece, but not each other
 	b.collision_layer = 4
 	b.collision_mask = 1 if debug_ignore_piece else 1 | 2
-	# niente collisione continua (CCD): con centinaia di trucioli costava 45 ms per frame
+	# no continuous collision (CCD): with hundreds of shavings it cost 45 ms per frame
 	b.continuous_cd = false
 	b.physics_material_override = _phys
 	b.linear_damp = damp
@@ -160,7 +160,7 @@ func _spawn(mesh: Mesh, xform: Transform3D, scale3: Vector3, shape_size: Vector3
 	mi.mesh = mesh
 	mi.scale = scale3
 	mi.material_override = _mat
-	# ombre di oggetti così piccoli quasi non si vedono (ci pensa l'SSAO) e costano
+	# shadows of such small objects are barely visible (SSAO takes care of it) and they cost
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	b.add_child(mi)
 	var cs := CollisionShape3D.new()
@@ -202,7 +202,7 @@ func _physics_process(delta: float) -> void:
 		i += 1
 
 
-# Fermo sul tavolo o sul pavimento (non sul pezzo, che può ancora girare).
+# Resting on the table or on the floor (not on the piece, which can still turn).
 func _on_surface(b: RigidBody3D) -> bool:
 	var y := b.global_position.y
 	return y < table_top_y + 0.04 or y < 0.06
@@ -237,7 +237,7 @@ func _bake(b: RigidBody3D) -> void:
 	b.queue_free()
 
 
-## Colore in spazio lineare, come lo vuole lo shader dei trucioli.
+## Color in linear space, as the shavings shader wants it.
 static func lin(c: Color) -> Vector3:
 	var l := c.srgb_to_linear()
 	return Vector3(l.r, l.g, l.b)
@@ -280,7 +280,7 @@ func _setup_dust() -> void:
 	mesh.material = m
 	dust.draw_pass_1 = mesh
 	add_child(dust)
-	# la polvere si posa sul tavolo e sul pavimento
+	# the dust settles on the table and on the floor
 	var table_col := GPUParticlesCollisionBox3D.new()
 	table_col.size = Vector3(1.6, 0.06, 0.75)
 	table_col.position = Vector3(0.0, 0.9, 0.0)

@@ -1,41 +1,41 @@
 extends CharacterBody3D
-## Giocatore in prima persona nella casetta: WASD per camminare, Maiusc per
-## correre, mouse per guardarsi intorno. Accelerazione morbida, oscillazione
-## della testa leggera e passi registrati (assets/audio/footsteps/) che cambiano con
-## quello che c'è sotto i piedi: assi di legno in casa, fuori la texture del
-## terreno (foglie, erba, terra, fango, ghiaia, roccia), sassi e acqua del torrente.
-## Layer 8 (giocatore), collide solo con il mondo statico (layer 1).
+## First-person player in the cabin: WASD to walk, Shift to run, mouse to
+## look around. Soft acceleration, light head bob and recorded footsteps
+## (assets/audio/footsteps/) that change with what is under the feet: wooden
+## boards indoors, outside the terrain texture (leaves, grass, dirt, mud,
+## gravel, rock), rocks and the stream water.
+## Layer 8 (player), collides only with the static world (layer 1).
 
 const SoundBank := preload("res://scripts/fx/sound_bank.gd")
 const STEP_DIR := "res://assets/audio/footsteps/"
-## Texture del terreno (id di forest_layout.gd TEX) → gruppo di passi.
+## Terrain texture (id of forest_layout.gd TEX) → footstep group.
 const TERRAIN_STEPS := ["step_leaves", "step_dirt", "step_mud", "step_dirt", "step_grass",
 	"step_rock", "step_gravel"]
-## Se una superficie non ha file si usa la più simile.
+## If a surface has no files, the most similar one is used.
 const STEP_FALLBACK := {"step_leaves": "step_dirt", "step_grass": "step_dirt", "step_mud": "step_dirt",
 	"step_gravel": "step_dirt", "step_rock": "step_dirt", "step_water": "step_mud",
 	"step_dirt": "step_wood"}
-## Volume di ogni superficie (dB, camminando): pareggia registrazioni diverse
-## (misurate in LUFS) al volume dei vecchi passi; le foglie restano un filo più
-## forti e l'erba più piana, come nella realtà.
+## Volume of each surface (dB, walking): matches different recordings
+## (measured in LUFS) to the volume of the old footsteps; leaves stay a bit
+## louder and grass flatter, as in real life.
 const STEP_DB := {"step_wood": -16.0, "step_leaves": -20.0, "step_grass": -16.5, "step_dirt": -16.0,
 	"step_mud": -18.0, "step_gravel": -15.5, "step_rock": -15.5, "step_water": -14.5}
-## Distanza dal centro del torrente (m) entro cui si cammina nell'acqua.
+## Distance from the stream centre (m) within which you walk in the water.
 const WATER_REACH := 0.5
 
 @export var walk_speed := 1.9
 @export var run_speed := 3.5
-@export var accel := 9.0 ## quanto in fretta si raggiunge la velocità (1/s)
+@export var accel := 9.0 ## how quickly the speed is reached (1/s)
 @export var decel := 12.0
-@export var mouse_sensitivity := 0.0022 ## radianti per pixel
+@export var mouse_sensitivity := 0.0022 ## radians per pixel
 @export var eye_height := 1.65
-@export var bob_amount := 0.018 ## metri, su e giù a ogni passo
-@export var step_length := 0.68 ## metri tra un passo e l'altro (camminando)
+@export var bob_amount := 0.018 ## metres, up and down at every step
+@export var step_length := 0.68 ## metres between one step and the next (walking)
 @export var gravity := 9.8
 
-## Se falso il giocatore sta fermo e ignora tastiera e mouse (banco, camino, sedia).
+## If false the player stays still and ignores keyboard and mouse (workbench, fireplace, chair).
 var active := true
-## Per i test: direzione forzata (x = destra, y = avanti) al posto dei tasti.
+## For tests: forced direction (x = right, y = forward) instead of the keys.
 var scripted_input := Vector2.ZERO
 var scripted_run := false
 
@@ -65,7 +65,7 @@ func _ready() -> void:
 	rotation = Vector3(0.0, yaw, 0.0)
 	_apply_look()
 	_sounds = SoundBank.load_dir(STEP_DIR)
-	# due voci alternate: la coda di un passo non viene tagliata dal successivo
+	# two alternating voices: the tail of a step is not cut off by the next one
 	for i in 2:
 		var p := AudioStreamPlayer.new()
 		add_child(p)
@@ -80,7 +80,7 @@ func set_active(on: bool) -> void:
 		_apply_look()
 
 
-## Mette il giocatore in un punto (piedi a terra) con un orientamento.
+## Puts the player at a point (feet on the ground) with an orientation.
 func place(pos: Vector3, yaw_rad: float, pitch_rad := 0.0) -> void:
 	global_position = Vector3(pos.x, maxf(pos.y, 0.0), pos.z)
 	yaw = yaw_rad
@@ -91,7 +91,7 @@ func place(pos: Vector3, yaw_rad: float, pitch_rad := 0.0) -> void:
 	_apply_look()
 
 
-## Si gira verso un punto del mondo (per i test e quando ci si alza).
+## Turns towards a point in the world (for tests and when standing up).
 func look_toward(point: Vector3) -> void:
 	var eye := global_position + Vector3.UP * eye_height
 	var d := point - eye
@@ -101,20 +101,20 @@ func look_toward(point: Vector3) -> void:
 	place(global_position, atan2(-d.x, -d.z), atan2(d.y, flat))
 
 
-## Posa degli occhi (senza oscillazione) in coordinate del mondo: è il punto
-## d'arrivo delle transizioni della telecamera quando si torna a camminare.
+## Eye pose (without bob) in world coordinates: it is the end point of the
+## camera transitions when going back to walking.
 func eye_transform() -> Transform3D:
 	var b := Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, pitch)
 	return Transform3D(b, global_position + Vector3.UP * eye_height)
 
 
-## Posa degli occhi per un punto e un orientamento qualsiasi (senza spostarsi).
+## Eye pose for any point and orientation (without moving).
 static func eye_transform_at(pos: Vector3, yaw_rad: float, pitch_rad: float, height := 1.65) -> Transform3D:
 	var b := Basis(Vector3.UP, yaw_rad) * Basis(Vector3.RIGHT, pitch_rad)
 	return Transform3D(b, Vector3(pos.x, 0.0, pos.z) + Vector3.UP * height)
 
 
-## Ignora i movimenti del mouse per un attimo (subito dopo la cattura del cursore).
+## Ignores mouse movements for a moment (right after the cursor is captured).
 func ignore_motion(seconds: float) -> void:
 	_ignore_motion_until = Time.get_ticks_msec() + int(seconds * 1000.0)
 
@@ -141,7 +141,7 @@ func _physics_process(delta: float) -> void:
 		dir2 = scripted_input
 		run = scripted_run
 		if dir2 == Vector2.ZERO and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-			# tasti fisici: funziona anche con tastiere non QWERTY
+			# physical keys: works with non-QWERTY keyboards too
 			if Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP):
 				dir2.y += 1.0
 			if Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN):
@@ -155,7 +155,7 @@ func _physics_process(delta: float) -> void:
 		dir2 = dir2.normalized()
 	var fwd := Vector3(-sin(yaw), 0.0, -cos(yaw))
 	var right := Vector3(cos(yaw), 0.0, -sin(yaw))
-	# correre solo in avanti: all'indietro e di lato si resta al passo
+	# run only forward: backwards and sideways you keep walking pace
 	var speed := run_speed if run and dir2.y > 0.3 else walk_speed
 	var want := (fwd * dir2.y + right * dir2.x) * speed
 	var horiz := Vector3(velocity.x, 0.0, velocity.z)
@@ -173,8 +173,8 @@ func _physics_process(delta: float) -> void:
 	_head_bob(delta)
 
 
-# Oscillazione della testa legata alla distanza percorsa (non al tempo), così
-# i passi cadono sempre allo stesso punto del ciclo; si spegne dolcemente da fermi.
+# Head bob tied to the distance covered (not to time), so that the steps
+# always fall at the same point of the cycle; it fades out gently when standing still.
 func _head_bob(delta: float) -> void:
 	var v := Vector2(velocity.x, velocity.z).length()
 	if not active or not is_on_floor():
@@ -198,7 +198,7 @@ func _apply_look() -> void:
 	var bob_y := -absf(sin(_bob_phase)) * bob_amount * w + bob_amount * 0.5 * w
 	var bob_x := sin(_bob_phase) * bob_amount * 0.45 * w
 	eyes.position = Vector3(bob_x, eye_height + bob_y, 0.0)
-	# un filo di rollio col passo: si sente il peso senza dare la nausea
+	# a touch of roll with the step: you feel the weight without getting nauseous
 	eyes.rotation = Vector3(pitch, 0.0, -sin(_bob_phase) * 0.0035 * w)
 
 
@@ -218,7 +218,7 @@ func _play_step(speed: float) -> void:
 	p.pitch_scale = randf_range(0.96, 1.04) * (1.0 + 0.015 * _last_step_side)
 	p.volume_db = float(STEP_DB.get(group, -20.0)) + clampf(speed - walk_speed, 0.0, 2.0) * 2.5 			+ randf_range(-1.5, 0.5)
 	p.play()
-	# ogni tanto un'asse del pavimento scricchiola
+	# every now and then a floor board creaks
 	if group == "step_wood" and randf() < 0.07 and _sounds.has("board_creak"):
 		var c := AudioStreamPlayer.new()
 		c.stream = SoundBank.pick(_sounds["board_creak"], "board_creak", _last_variant)
@@ -229,14 +229,14 @@ func _play_step(speed: float) -> void:
 		c.finished.connect(c.queue_free)
 
 
-## Su cosa poggiano i piedi (gruppo di passi). Se non si tocca niente resta l'ultimo.
+## What the feet are on (footstep group). If nothing is touched, the last one stays.
 func _floor_surface(current: String) -> String:
 	for i in get_slide_collision_count():
 		var col := get_slide_collision(i)
 		if col.get_normal().y >= 0.5 and col.get_collider() != null:
 			return _surface_of(col.get_collider())
-	# in discesa l'aggancio al suolo tiene giù il giocatore senza un urto:
-	# allora si guarda con un raggio sotto i piedi
+	# going downhill the ground snap keeps the player down without a collision:
+	# so we look with a ray under the feet
 	var from := global_position + Vector3.UP * 0.3
 	var q := PhysicsRayQueryParameters3D.create(from, from + Vector3.DOWN * 0.7, collision_mask, [get_rid()])
 	var hit := get_world_3d().direct_space_state.intersect_ray(q)
@@ -248,14 +248,14 @@ func _floor_surface(current: String) -> String:
 func _surface_of(obj: Object) -> String:
 	if obj.is_class("Terrain3D"):
 		return _terrain_surface(obj as Node)
-	if obj is Node and (obj as Node).name == "Ostacoli":
-		return "step_rock" # massi e pietre del guado (forest_scatter.gd)
-	return "step_wood" # pavimento, portico, gradino, ceppi e tronchi
+	if obj is Node and (obj as Node).name == "Obstacles":
+		return "step_rock" # boulders and stones of the ford (forest_scatter.gd)
+	return "step_wood" # floor, porch, step, stumps and logs
 
 
 func _terrain_surface(terrain: Node) -> String:
 	var pos := global_position
-	# nel torrente: la distanza dal centro dell'acqua la sa il bosco
+	# in the stream: the forest knows the distance from the water centre
 	var forest := terrain.get_parent()
 	var scatter: Object = forest.get("scatter") if forest != null else null
 	if scatter != null and scatter.has_method("stream_d") 			and float(scatter.call("stream_d", pos.x, pos.z)) < WATER_REACH:

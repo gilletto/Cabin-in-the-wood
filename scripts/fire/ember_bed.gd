@@ -1,17 +1,17 @@
 extends Node3D
-## Letto di braci sul fondo del focolare: una griglia di celle (14 × 8) con
-## carbone (volume), temperatura e cenere.
+## Ember bed on the floor of the firebox: a grid of cells (14 × 8) with
+## charcoal (volume), temperature and ash.
 ##
-## Si riempie col carbone che cade dai ciocchi e coi pezzi che si sbriciolano.
-## Tiene il calore a lungo, irraggia verso l'alto (scalda il fondo dei ciocchi
-## e li riaccende se ce ne metti uno sopra), consuma lentamente il carbone
-## (1-3% al minuto a piena brace, in tempo "vero") e si copre di cenere, che
-## attenua il bagliore finché non la smuovi (stir).
+## It fills with the charcoal that falls from the logs and with the pieces that crumble.
+## It holds heat for a long time, radiates upward (warms the underside of the logs
+## and relights them if you put one on top), slowly consumes the charcoal
+## (1-3% per minute at full ember, in "real" time) and covers itself with ash, which
+## dims the glow until you move it (stir).
 ##
-## Riferimento locale: rettangolo centrato sull'origine, x in [-sx/2, sx/2],
-## z in [-sz/2, sz/2], superficie del letto a y = 0.
-## La simulazione avanza solo quando la combustione chiama step() (così segue
-## la velocità del tempo); la parte visiva si aggiorna da sola a ~4 Hz.
+## Local frame: rectangle centred on the origin, x in [-sx/2, sx/2],
+## z in [-sz/2, sz/2], bed surface at y = 0.
+## The simulation advances only when the combustion calls step() (so it follows
+## the time speed); the visual part updates by itself at ~4 Hz.
 
 signal stirred(pos: Vector3)
 
@@ -22,36 +22,36 @@ const NZ := 8
 const T_AMB := 20.0
 const SIG := 5.670e-8
 const EPS := 0.9
-const RHO_COAL := 250.0       # kg/m³ apparente del mucchio di brace
+const RHO_COAL := 250.0       # kg/m³ apparent density of the ember pile
 const C_COAL := 1000.0        # J/kgK
-const C_FLOOR := 400.0        # J/m²K: solo il velo di pietra e cenere a contatto (il resto via H_FLOOR)
-const H_FLOOR := 1.5          # W/m²K verso la pietra (sotto c'è cenere che isola)
-const H_TOP := 6.0            # W/m²K convezione verso l'alto (l'aria che passa è già calda)
-const LAYER_FULL := 0.012     # m di carbone per coprire tutta la cella
-const Q_OX_AREA := 55000.0    # W/m² della brace piena (aria limitata dalla superficie, tiraggio dal basso)
-const PILE := 0.6             # frazione dell'irraggiamento che esce davvero dal mucchio
+const C_FLOOR := 400.0        # J/m²K: only the film of stone and ash in contact (the rest via H_FLOOR)
+const H_FLOOR := 1.5          # W/m²K toward the stone (underneath there is insulating ash)
+const H_TOP := 6.0            # W/m²K convection upward (the passing air is already hot)
+const LAYER_FULL := 0.012     # m of charcoal to cover the whole cell
+const Q_OX_AREA := 55000.0    # W/m² of full ember (air limited by the surface, draft from below)
+const PILE := 0.6             # fraction of the radiation that really leaves the pile
 const DHC_CHAR := 30.0e6
-const OX_KEEP := 0.7          # parte del calore della brace che resta nel letto (il resto: CO che brucia sopra)
-const ISO_LOSS := 2.2         # una brace isolata irraggia da tutti i lati: perde così di più di un mucchio
-const HEAP_COV := 0.4         # copertura media del vicinato oltre la quale la brace fa "mucchio"
-const ASH_COAT := 0.0006      # m di carbone bruciato per un velo di cenere pieno
-const VOL_CHUNK := 3.5e-6     # m³ per pezzo di brace disegnato
+const OX_KEEP := 0.7          # part of the ember's heat that stays in the bed (the rest: CO burning above)
+const ISO_LOSS := 2.2         # an isolated ember radiates from all sides: so it loses more than a pile
+const HEAP_COV := 0.4         # average neighbourhood coverage above which the ember counts as a "pile"
+const ASH_COAT := 0.0006      # m of burnt charcoal for a full film of ash
+const VOL_CHUNK := 3.5e-6     # m³ per drawn ember piece
 const MAX_PER_CELL := 6
-## Strato di disegno delle braci: la luce bassa delle braci (fire_fx) non le
-## illumina (sta a pochi cm e le sbiancherebbe; brillano di luce propria).
+## Draw layer of the embers: the low ember light (fire_fx) does not
+## light them (it sits a few cm away and would bleach them; they shine with their own light).
 const COAL_LAYER := 1 << 18
 
 var size := Vector2(0.8, 0.4)
-var coal := PackedFloat32Array()      # m³ per cella
+var coal := PackedFloat32Array()      # m³ per cell
 var temp := PackedFloat32Array()      # °C
-var ash := PackedFloat32Array()       # 0..1 velo di cenere sulla brace
-var ash_floor := PackedFloat32Array() # m³ di cenere morta depositata
-var heat_in := PackedFloat32Array()   # W per cella in arrivo dall'alto (questo tick)
-var shield := PackedFloat32Array()    # 0..1 quanto è coperta da ciocchi
-var flux := PackedFloat32Array()      # W/m² verso l'alto (per i ciocchi)
-var hrr_w := 0.0                      # calore liberato dalla brace (W)
-var glow_cached := 0.0                # glow() dell'ultimo passo
-var t_env := T_AMB                    # temperatura vista dal letto (pareti del focolare)
+var ash := PackedFloat32Array()       # 0..1 film of ash on the ember
+var ash_floor := PackedFloat32Array() # m³ of dead ash deposited
+var heat_in := PackedFloat32Array()   # W per cell coming from above (this tick)
+var shield := PackedFloat32Array()    # 0..1 how much it is covered by logs
+var flux := PackedFloat32Array()      # W/m² upward (for the logs)
+var hrr_w := 0.0                      # heat released by the ember (W)
+var glow_cached := 0.0                # glow() of the last step
+var t_env := T_AMB                    # temperature seen by the bed (firebox walls)
 
 var _cell := Vector2(0.057, 0.05)
 var _cell_area := 0.00285
@@ -72,7 +72,7 @@ func _ready() -> void:
 		setup(size)
 
 
-## Rettangolo del letto (m) nel riferimento locale.
+## Rectangle of the bed (m) in the local frame.
 func setup(size_xz: Vector2) -> void:
 	size = size_xz
 	_cell = Vector2(size.x / NX, size.y / NZ)
@@ -91,7 +91,7 @@ func setup(size_xz: Vector2) -> void:
 		_seed_tab[i] = rng.randf()
 	_inv = global_transform.affine_inverse() if is_inside_tree() else transform.affine_inverse()
 	_build_visual()
-	# setup() chiamato di nuovo (dopo _ready) con un'altra misura: si adegua anche l'aspetto
+	# setup() called again (after _ready) with another size: the look adapts too
 	if _ash_mi != null:
 		(_ash_mi.mesh as PlaneMesh).size = size
 		_mmi.custom_aabb = AABB(Vector3(-size.x * 0.5 - 0.05, -0.02, -size.y * 0.5 - 0.05), Vector3(size.x + 0.1, 0.12, size.y + 0.1))
@@ -100,21 +100,21 @@ func setup(size_xz: Vector2) -> void:
 
 # ------------------------------------------------------------------ API
 
-## Aggiunge carbone (m³) alla temperatura data, vicino al punto (mondo).
+## Adds charcoal (m³) at the given temperature, near the point (world).
 func add_coals(world_pos: Vector3, volume_m3: float, temp_c: float) -> void:
 	if not (volume_m3 > 0.0) or not is_finite(volume_m3) or not is_finite(temp_c) or coal.is_empty():
 		return
 	var lp := _to_local(world_pos)
 	var fx := lp.x / _cell.x + NX * 0.5 - 0.5
 	var fz := lp.z / _cell.y + NZ * 0.5 - 0.5
-	# fuori dal letto: rotola verso il bordo più vicino (il fondo è un po' concavo)
+	# outside the bed: rolls toward the nearest edge (the floor is slightly concave)
 	fx = clampf(fx, 0.0, NX - 1.0)
 	fz = clampf(fz, 0.0, NZ - 1.0)
 	var x0 := int(fx)
 	var z0 := int(fz)
 	var tx := fx - x0
 	var tz := fz - z0
-	# il mucchio si sparge su 2×2 celle (pesi bilineari)
+	# the pile spreads over 2×2 cells (bilinear weights)
 	for dz in 2:
 		for dx in 2:
 			var cx := mini(x0 + dx, NX - 1)
@@ -128,26 +128,26 @@ func add_coals(world_pos: Vector3, volume_m3: float, temp_c: float) -> void:
 			var c_new := v * RHO_COAL * C_COAL
 			temp[c] = (temp[c] * c_old + temp_c * c_new) / (c_old + c_new)
 			coal[c] += v
-			# brace nuova: la cenere sopra si rompe
+			# new ember: the ash on top breaks up
 			ash[c] *= 1.0 - minf(v / (_cell_area * LAYER_FULL), 1.0) * 0.6
 	_dirty_vis = true
 
 
-## Flusso di calore (kW/m²) verso una superficie rivolta in giù in quel punto:
-## irraggiamento + gas caldi, cala con l'altezza sopra il letto (0-15 cm).
+## Heat flux (kW/m²) toward a downward-facing surface at that point:
+## radiation + hot gases, drops with height above the bed (0-15 cm).
 func heat_flux_at(world_pos: Vector3) -> float:
 	_inv = global_transform.affine_inverse() if is_inside_tree() else transform.affine_inverse()
 	return sample(world_pos).x * 0.001
 
 
-## (flusso W/m², fattore di vista 0..1) in quel punto.
+## (flux W/m², view factor 0..1) at that point.
 func sample(world_pos: Vector3) -> Vector2:
 	if coal.is_empty():
 		return Vector2.ZERO
 	var lp := _inv * world_pos
 	var fx := lp.x / _cell.x + NX * 0.5 - 0.5
 	var fz := lp.z / _cell.y + NZ * 0.5 - 0.5
-	# fuori dal rettangolo il letto si vede di sbieco: cala in fretta
+	# outside the rectangle the bed is seen at a slant: drops quickly
 	var out := 0.0
 	if fx < 0.0:
 		out += -fx * _cell.x
@@ -171,7 +171,7 @@ func sample(world_pos: Vector3) -> Vector2:
 	return Vector2(f * g, cv * g)
 
 
-## Come sample() per tanti punti in una chiamata (la combustione lo usa per tratto).
+## Like sample() for many points in one call (the combustion uses it per segment).
 func sample_many(points: PackedVector3Array) -> PackedVector2Array:
 	_inv = global_transform.affine_inverse() if is_inside_tree() else transform.affine_inverse()
 	var out := PackedVector2Array()
@@ -181,7 +181,7 @@ func sample_many(points: PackedVector3Array) -> PackedVector2Array:
 	return out
 
 
-## add_heat + add_shield per tutti i tratti di un ciocco.
+## add_heat + add_shield for all the segments of a log.
 func add_log_inputs(points: PackedVector3Array, watts: PackedFloat32Array, radii: PackedFloat32Array) -> void:
 	for i in points.size():
 		var p := points[i]
@@ -195,7 +195,7 @@ func add_log_inputs(points: PackedVector3Array, watts: PackedFloat32Array, radii
 			shield[c] = minf(shield[c] + w, 1.0)
 
 
-## Bagliore complessivo 0..1 (per luci e audio).
+## Overall glow 0..1 (for lights and audio).
 func glow() -> float:
 	var s := 0.0
 	for c in coal.size():
@@ -206,7 +206,7 @@ func glow() -> float:
 	return clampf(s / (NX * NZ) * 2.5, 0.0, 1.0)
 
 
-## Attizzare: la cenere cade, entra aria, la brace si ravviva.
+## Stir: the ash falls, air gets in, the ember revives.
 func stir(world_pos: Vector3, radius: float) -> void:
 	var lp := _to_local(world_pos)
 	var hit := false
@@ -224,7 +224,7 @@ func stir(world_pos: Vector3, radius: float) -> void:
 				ash[c] *= 1.0 - 0.8 * w
 				if temp[c] > 300.0:
 					temp[c] += 40.0 * w
-	# la brace si sparge un po' verso le celle vicine (mucchi spianati)
+	# the ember spreads a bit toward the neighbouring cells (flattened piles)
 	_smooth_coal(lp, radius)
 	_dirty_vis = true
 	if hit:
@@ -235,7 +235,7 @@ func grid_dims() -> Vector2i:
 	return Vector2i(NX, NZ)
 
 
-## Carbone totale (m³) e temperatura media pesata.
+## Total charcoal (m³) and weighted mean temperature.
 func total_coal() -> float:
 	var s := 0.0
 	for v in coal:
@@ -253,27 +253,27 @@ func mean_temp() -> float:
 
 
 func debug_text() -> String:
-	return "braci %.0f cm³ T%.0f°C cenere %.0f%% bagliore %.2f %.1f kW" % [
+	return "embers %.0f cm³ T%.0f°C ash %.0f%% glow %.2f %.1f kW" % [
 		total_coal() * 1e6, mean_temp(), _mean_ash() * 100.0, glow(), hrr_w * 0.001]
 
 
-# ------------------------------------------------------------- simulazione
+# ------------------------------------------------------------- simulation
 
-## Azzera gli apporti dall'alto (la combustione li riaggiunge a ogni tick).
+## Zeroes the inputs from above (the combustion adds them back every tick).
 func begin_inputs() -> void:
 	heat_in.fill(0.0)
 	shield.fill(0.0)
 	_inv = global_transform.affine_inverse() if is_inside_tree() else transform.affine_inverse()
 
 
-## Calore (W) che arriva dall'alto in quel punto (fiamme, ciocchi roventi).
+## Heat (W) arriving from above at that point (flames, glowing logs).
 func add_heat(world_pos: Vector3, watts: float) -> void:
 	var c := _cell_at(world_pos)
 	if c >= 0:
 		heat_in[c] += watts
 
 
-## Un ciocco sopra la cella (raggio r) trattiene l'irraggiamento del letto.
+## A log above the cell (radius r) holds back the bed's radiation.
 func add_shield(world_pos: Vector3, r: float) -> void:
 	var lp := _inv * world_pos
 	if lp.y > 0.3:
@@ -285,8 +285,8 @@ func add_shield(world_pos: Vector3, r: float) -> void:
 	shield[c] = minf(shield[c] + w, 1.0)
 
 
-## Un passo della brace (dt in secondi fisici). Un solo giro sulle celle: lo
-## scambio tra celle vicine usa le temperature di prima del passo.
+## One step of the ember (dt in physical seconds). A single pass over the cells: the
+## exchange between neighbouring cells uses the temperatures from before the step.
 @warning_ignore("integer_division")
 func step(dt: float) -> void:
 	if coal.is_empty():
@@ -321,9 +321,9 @@ func step(dt: float) -> void:
 		var cv := cvs[c]
 		var sh := AS[c]
 		var tk := t + 273.15
-		# brace: l'aria entra dalla superficie del mucchio, quindi il calore va con
-		# l'area coperta (non col volume); la cenere la soffoca un po'
-		# vicinato: quanta brace c'è attorno (la cella e le quattro vicine)
+		# ember: air enters from the surface of the pile, so the heat goes with
+		# the covered area (not with the volume); the ash smothers it a bit
+		# neighbourhood: how much ember is around (the cell and the four neighbours)
 		var cx := c % NX
 		@warning_ignore("integer_division")
 		var cz := c / NX
@@ -339,8 +339,8 @@ func step(dt: float) -> void:
 		var heap := nbc * 0.2 / HEAP_COV
 		if heap > 1.0:
 			heap = 1.0
-		# il calore va con l'area di brace esposta (la cella coperta in parte
-		# brucia in proporzione, come perde in proporzione)
+		# the heat goes with the exposed ember area (a partly covered cell
+		# burns in proportion, as it loses in proportion)
 		var q_ox := 0.0
 		if t > 350.0 and vol > 0.0:
 			var x := (t - 350.0) * (1.0 / 400.0)
@@ -350,21 +350,21 @@ func step(dt: float) -> void:
 		o_hrr += q_ox
 		var tk2 := tk * tk
 		var em := EPS * SIG * tk2 * tk2
-		# il mucchio si vede in parte da solo (cavità) e la crosta di cenere isola;
-		# i pezzi sparsi invece irraggiano da tutti i lati e si spengono presto
+		# the pile partly sees itself (cavity) and the ash crust insulates;
+		# scattered pieces instead radiate from all sides and go out soon
 		var keep := PILE * (1.0 - 0.6 * sh) * (1.0 - 0.25 * SH[c]) * lerpf(ISO_LOSS, 1.0, heap)
 		var loss := a * (cv * ((em - tenv4) * keep + H_TOP * (t - T_AMB)) + H_FLOOR * (t - T_AMB))
 		var dloss := a * (cv * (4.0 * em / tk * keep + H_TOP) + H_FLOOR)
 		var cth := vol * RHO_COAL * C_COAL + C_FLOOR * a
-		# il calore dall'alto lo assorbe la brace (dove non ce n'è va nella pietra);
-		# sopra ~900 °C le braci sotto le fiamme non assorbono più
+		# the heat from above is absorbed by the ember (where there is none it goes into the stone);
+		# above ~900 °C the embers under the flames no longer absorb
 		var sat := (1050.0 - t) * (1.0 / 200.0)
 		if sat < 0.0:
 			sat = 0.0
 		elif sat > 1.0:
 			sat = 1.0
 		var tn := t + (hin * cv * sat + q_ox * OX_KEEP - loss) * dt / (cth + dloss * dt)
-		# un po' di calore passa da una cella all'altra (contatto tra i pezzi)
+		# a bit of heat passes from one cell to another (contact between pieces)
 		if cv > 0.0 and mix > 0.0:
 			var s := 0.0
 			var w := 0.0
@@ -395,15 +395,15 @@ func step(dt: float) -> void:
 		if nv < 2e-8:
 			nv = 0.0
 		CO[c] = nv
-		# la cenere si forma bruciando e in parte scivola via tra i pezzi
-		# (il tiraggio sotto i ciocchi in fiamma porta via la cenere fine: sotto il
-		# fuoco vivo le braci restano scoperte, la crosta è delle braci lasciate sole)
+		# ash forms by burning and partly slips away between the pieces
+		# (the draft under the burning logs carries away the fine ash: under the
+		# live fire the embers stay uncovered, the crust belongs to embers left alone)
 		var draft := hin / (a * 20000.0)
 		if draft > 1.0:
 			draft = 1.0
 		AS[c] = clampf(sh + dv / (a * ASH_COAT) * (1.0 - sh) - sh * minf((0.002 + 0.02 * draft) * dt, 0.6), 0.0, 1.0)
 		ash_floor[c] += dv * 0.08
-		# flusso verso l'alto per i ciocchi
+		# upward flux for the logs
 		if cv > 0.0:
 			var tk3 := tn + 273.15
 			tk3 *= tk3
@@ -474,7 +474,7 @@ func _smooth_coal(lp: Vector3, radius: float) -> void:
 	coal = nc
 
 
-# ------------------------------------------------------------------ aspetto
+# ------------------------------------------------------------------ look
 
 func _process(delta: float) -> void:
 	_vis_t += delta
@@ -511,7 +511,7 @@ func _build_visual() -> void:
 		_mmi.material_override = m2
 	add_child(_mmi)
 	_mmi.custom_aabb = AABB(Vector3(-size.x * 0.5 - 0.05, -0.02, -size.y * 0.5 - 0.05), Vector3(size.x + 0.1, 0.12, size.y + 0.1))
-	# velo di cenere: un piano sottile con la cenere per cella in una texture
+	# film of ash: a thin plane with the ash per cell in a texture
 	_ash_bytes.resize(NX * NZ * 4)
 	_ash_img = Image.create_empty(NX, NZ, false, Image.FORMAT_RGBA8)
 	_ash_tex = ImageTexture.create_from_image(_ash_img)
@@ -575,7 +575,7 @@ func _update_visual() -> void:
 				buf[o + 9] = b.y.z
 				buf[o + 10] = b.z.z
 				buf[o + 11] = pz
-				# calore un po' diverso per pezzo: le braci non sono tutte uguali
+				# slightly different heat per piece: embers are not all alike
 				buf[o + 12] = clampf(heat * (0.8 + 0.4 * r0), 0.0, 1.0)
 				buf[o + 13] = ash[c]
 				buf[o + 14] = r3
@@ -595,7 +595,7 @@ func _update_visual() -> void:
 	_ash_tex.update(_ash_img)
 
 
-# Pezzo di carbone: una sfera bassa deformata, spigolosa.
+# Ember piece: a low deformed sphere, angular.
 func _coal_mesh() -> ArrayMesh:
 	var sm := SphereMesh.new()
 	sm.radius = 0.5
@@ -606,7 +606,7 @@ func _coal_mesh() -> ArrayMesh:
 	var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
 	for i in verts.size():
 		var p := verts[i]
-		# stesso spostamento per vertici nella stessa posizione (cuciture)
+		# same displacement for vertices at the same position (seams)
 		var h := fposmod(sin(p.x * 127.1 + p.y * 311.7 + p.z * 74.7) * 43758.5453, 1.0)
 		verts[i] = p * (0.78 + 0.4 * h)
 	var st := SurfaceTool.new()
@@ -647,7 +647,7 @@ void fragment() {
 	float cover = smoothstep(0.05, 0.9, s.r + (noise - 0.5) * 0.5);
 	ALBEDO = mix(vec3(0.42, 0.41, 0.39), vec3(0.72, 0.71, 0.68), noise);
 	ROUGHNESS = 1.0;
-	// tra i fiocchi di cenere traspare un po' di brace
+	// a bit of ember shows through between the ash flakes
 	EMISSION = vec3(1.0, 0.3, 0.06) * s.g * (1.0 - cover) * 0.6 * noise;
 	ALPHA = clamp(cover * 0.9 + s.g * 0.15 * (1.0 - cover), 0.0, 1.0);
 }

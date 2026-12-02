@@ -1,0 +1,230 @@
+keys,en,it
+     F — Light the fire,     F — Light the fire,     F — Accendi il fuoco
+   (trackpad: Alt + drag),   (trackpad: Alt + drag),   (trackpad: Alt + trascina)
+"   7 / 1 / 3 (Ctrl = opposite), 5 = 3/4 view","   7 / 1 / 3 (Ctrl = opposite), 5 = 3/4 view","   7 / 1 / 3 (Ctrl = opposta), 5 = vista 3/4"
+   Ctrl+arrows: 90°  Shift+←/→: roll,   Ctrl+arrows: 90°  Shift+←/→: roll,   Ctrl+frecce: 90°  Maiusc+←/→: gira
+%.1f mm missing,%.1f mm missing,mancano %.1f mm
+%d hits · %d:%02d,%d hits · %d:%02d,%d colpi · %d:%02d
+%s  (key %d),%s  (key %d),%s  (tasto %d)
+(preparing...),(preparing...),(in preparazione...)
+(with the tongs),(with the tongs),(con le molle)
+1-4 — time speed · right drag — look around,1-4 — time speed · right drag — look around,1-4 — velocità del tempo · tasto destro trascinato — guardati intorno
+1-8 or click the icons: change tool,1-8 or click the icons: change tool,1-8 o clic sulle icone: cambia attrezzo
+3/4,3/4,3/4
+A curious fox,A curious fox,Una volpe curiosa
+A firelighter is already lit,A firelighter is already lit,C'è già un accendifuoco acceso
+A great tit,A great tit,Una cinciallegra
+A hedgehog,A hedgehog,Un riccio
+A jay,A jay,Una ghiandaia
+A woodpecker,A woodpecker,Un picchio
+Afternoon,Afternoon,Pomeriggio
+Align the piece: %s face towards you,Align the piece: %s face towards you,Allinea il pezzo: faccia %s verso di te
+Alt+click or middle wheel — poke · F — light,Alt+click or middle wheel — poke · F — light,Alt+clic o rotella premuta — attizza · F — accendi
+Arranging the rocks,Arranging the rocks,Si sistemano le rocce
+Arrows: 15°  Ctrl: 90°,Arrows: 15°  Ctrl: 90°,Frecce: 15°  Ctrl: 90°
+Axe,Axe,Ascia
+Axe put back on the block,Axe put back on the block,Ascia posata sul ceppo
+"Axe: hold left + mouse back, then release = strike   ","Axe: hold left + mouse back, then release = strike   ","Ascia: sinistro tenuto + mouse indietro, poi lascia = colpo   "
+Back,Back,Dietro
+Beech,Beech,Faggio
+Birch,Birch,Betulla
+Blade: %s,Blade: %s,Lama: %s
+Bottom,Bottom,Sotto
+C: reference spoon on the bench,C: reference spoon on the bench,C: cucchiaio campione sul banco
+Chisel,Chisel,Scalpello
+Click in the window to resume,Click in the window to resume,Clic nella finestra per riprendere
+Click on the bag — take a log (Shift: kindling),Click on the bag — take a log (Shift: kindling),Clic sulla sacca — prendi un ciocco (Maiusc: legnetti)
+Click on the line and move the mouse. Right button or Alt: turn the piece while sawing. Click on the kerf: resume. V: vertical/horizontal,Click on the line and move the mouse. Right button or Alt: turn the piece while sawing. Click on the kerf: resume. V: vertical/horizontal,Clicca sulla linea e muovi il mouse. Tasto destro o Alt: gira il pezzo mentre seghi. Clic sul solco: riprendi. V: verticale/orizzontale
+Click to give a mallet blow,Click to give a mallet blow,Clicca per dare un colpo di mazzuolo
+Click: put down · Right: let go / into the bag · Space: throw,Click: put down · Right: let go / into the bag · Space: throw,Clic: posa · Destro: lascia / nella sacca · Spazio: lancia
+Click: take a log · Shift+click: kindling,Click: take a log · Shift+click: kindling,Clic: prendi un ciocco · Maiusc+clic: legnetti
+Current,Current,Attuale
+Drag a log — move it (short click: stays in hand),Drag a log — move it (short click: stays in hand),Trascina un ciocco — spostalo (clic breve: resta in mano)
+Drag in a straight line. In orthographic on the edge it cuts up to the cursor (max 5 mm): the line shows the new outline. Shift: thin pass,Drag in a straight line. In orthographic on the edge it cuts up to the cursor (max 5 mm): the line shows the new outline. Shift: thin pass,Trascina in linea retta. In ortogonale sul bordo taglia fino al cursore (max 5 mm): la linea mostra il nuovo contorno. Maiusc: passata sottile
+Drag to move it · Alt+click: poke,Drag to move it · Alt+click: poke,Trascina per spostarlo · Alt+clic: attizza
+Drag: digs the hollow following the surface. Shift: thin pass. Red = you would go past the shape,Drag: digs the hollow following the surface. Shift: thin pass. Red = you would go past the shape,Trascina: scava la conca seguendo la superficie. Maiusc: passata sottile. Rosso = andresti oltre la forma
+Drawknife,Drawknife,Due manici
+E — Close the door,E — Close the door,E — Chiudi la porta
+E — Fireplace,E — Fireplace,E — Camino
+E — Interact,E — Interact,E — Interagisci
+E — Open the door,E — Open the door,E — Apri la porta
+E — Put the axe down,E — Put the axe down,E — Posa l'ascia
+E — Sit down,E — Sit down,E — Siediti
+E — Take the axe,E — Take the axe,E — Prendi l'ascia
+E — Work at the workbench,E — Work at the workbench,E — Lavora al banco
+Esc: back to the room,Esc: back to the room,Esc: torna nella stanza
+Evening,Evening,Sera
+F — light · 1-4 — time speed · E / Esc — stand up,F — light · 1-4 — time speed · E / Esc — stand up,F — accendi · 1-4 — velocità del tempo · E / Esc — alzati
+F3: performance      F4: graphics quality,F3: performance      F4: graphics quality,F3: prestazioni      F4: qualità grafica
+F3: performance · F4: quality · F6: style,F3: performance · F4: quality · F6: style,F3: prestazioni · F4: qualità · F6: stile
+F4: graphics quality,F4: graphics quality,F4: qualità grafica
+F6: graphic style (comparison),F6: graphic style (comparison),F6: stile grafico (confronto)
+"F: light   1-4: time speed
+Esc: back to the room","F: light   1-4: time speed
+Esc: back to the room","F: accendi   1-4: velocità del tempo
+Esc: torna nella stanza"
+F: light the fire   1-4: time speed   E / Esc: stand up,F: light the fire   1-4: time speed   E / Esc: stand up,F: accendi il fuoco   1-4: velocità del tempo   E / Esc: alzati
+"Ferns, grass and shrubs","Ferns, grass and shrubs","Felci, erba e cespugli"
+Fire: %s,Fire: %s,Fuoco: %s
+Firewood bag,Firewood bag,Sacca della legna
+Front,Front,Davanti
+"G: guide shape (off, visible, protected)","G: guide shape (off, visible, protected)","G: sagoma guida (spenta, visibile, protetta)"
+Gathering the trees,Gathering the trees,Si radunano gli alberi
+Get closer,Get closer,Avvicinati
+Gouge,Gouge,Sgorbia
+Graphic style: %s,Graphic style: %s,Stile grafico: %s
+Graphics quality: %s,Graphics quality: %s,Qualità grafica: %s
+Graphics style: %s,Graphics style: %s,Stile grafico: %s
+Guide (G): %s    Saw (V): %s    Graphics quality (F4): %s    Style (F6): %s,Guide (G): %s    Saw (V): %s    Graphics quality (F4): %s    Style (F6): %s,Sagoma guida (G): %s    Sega (V): %s    Qualità grafica (F4): %s    Stile (F6): %s
+H — hide hints · Esc — back to the room,H — hide hints · Esc — back to the room,H — nascondi aiuti · Esc — torna nella stanza
+H — hints,H — hints,H — aiuti
+H: hide the help,H: hide the help,H: nascondi l'aiuto
+High,High,Alta
+Higher,Higher,Più in alto
+Hinge: %d%% %s · direction: %d° from the notch %s,Hinge: %d%% %s · direction: %d° from the notch %s,Cerniera: %d%% %s · direzione: %d° dalla tacca %s
+"Hold to charge the blow, release to strike","Hold to charge the blow, release to strike","Tieni premuto per caricare il colpo, rilascia per colpire"
+It's about to fall!,It's about to fall!,Sta per cadere!
+K: stopwatch (start/pause)   Ctrl+K: reset,K: stopwatch (start/pause)   Ctrl+K: reset,K: cronometro (avvia/pausa)   Ctrl+K: azzera
+Keypad 7/1/3,Keypad 7/1/3,Tastierino 7/1/3
+"Kindling below, two logs close together and one across on top: on their own they go out","Kindling below, two logs close together and one across on top: on their own they go out","Legnetti sotto, due ciocchi vicini e uno di traverso sopra: da soli si spengono"
+Knife,Knife,Coltello
+Laying the ford stones,Laying the ford stones,Si posano le pietre del guado
+Left,Left,Sinistra
+Left button: use the tool,Left button: use the tool,Tasto sinistro: usa l'attrezzo
+Low,Low,Bassa
+Lower,Lower,Più in basso
+"Marks: pencil = outline, blue lines = every 1.5 mm to the shape, red = too much","Marks: pencil = outline, blue lines = every 1.5 mm to the shape, red = too much","Segni: matita = contorno, linee blu = ogni 1,5 mm alla forma, rosso = troppo"
+Medium,Medium,Media
+Middle button or WASD: move the view,Middle button or WASD: move the view,Tasto centrale o WASD: sposta lo sguardo
+Mouse: look around   F6: style,Mouse: look around   F6: style,Mouse: guardati intorno   F6: stile
+N: new piece   M: another shape   Del: clear the table,N: new piece   M: another shape   Del: clear the table,N: nuovo pezzo   M: altra forma   Canc: pulisci il tavolo
+Neutral realistic,Neutral realistic,Realistico neutro
+Notch: %d%% of the diameter %s · opening %d° %s,Notch: %d%% of the diameter %s · opening %d° %s,Tacca: %d%% del diametro %s · apertura %d° %s
+Oak,Oak,Quercia
+P: orthographic,P: orthographic,P: ortogonale
+P: perspective / orthographic,P: perspective / orthographic,P: prospettiva / ortogonale
+Pause,Pause,Pausa
+Photographing the distant trees,Photographing the distant trees,Si fotografano gli alberi lontani
+Planting the trees,Planting the trees,Si piantano gli alberi
+Preparing the models for the axe,Preparing the models for the axe,Si preparano i modelli per l'ascia
+Q / E: turn the piece    Arrows: 15° steps,Q / E: turn the piece    Arrows: 15° steps,Q / E: gira il pezzo    Frecce: scatti di 15°
+Reset,Reset,Azzera
+Resume,Resume,Riprendi
+Right,Right,Destra
+Right button + drag: rotate the piece,Right button + drag: rotate the piece,Tasto destro + trascina: ruota il pezzo
+Right button — let go or put back in the bag · Space — light throw,Right button — let go or put back in the bag · Space — light throw,Tasto destro — lascia o rimetti nella sacca · Spazio — lancia piano
+Rotate the piece by 90° %s (standing / lying),Rotate the piece by 90° %s (standing / lying),Gira il pezzo di 90° %s (in piedi / sdraiato)
+Rub to smooth. T changes grit: coarse (flattens) / fine (smooths),Rub to smooth. T changes grit: coarse (flattens) / fine (smooths),Strofina per levigare. T cambia grana: grossa (spiana) / fine (liscia)
+"Rub: removes a 0.4 mm veil following the curve, to finish. Shift: 0.15 mm. Red = here you wear down the shape","Rub: removes a 0.4 mm veil following the curve, to finish. Shift: 0.15 mm. Red = here you wear down the shape","Strofina: toglie un velo di 0,4 mm seguendo la curva, per rifinire. Maiusc: 0,15 mm. Rosso = qui consumi la forma"
+Sandpaper,Sandpaper,Carta vetrata
+Saw,Saw,Sega
+Scraper,Scraper,Raschietto
+Scroll wheel: zoom in / out,Scroll wheel: zoom in / out,Rotellina: avvicinati / allontanati
+Shape (M): %s    Rewind (hold Z): %d steps    Sandpaper (T): grit %s    View (P): %s,Shape (M): %s    Rewind (hold Z): %d steps    Sandpaper (T): grit %s    View (P): %s,Forma (M): %s    Riavvolgi (tieni Z): %d passi    Carta vetrata (T): grana %s    Visuale (P): %s
+Shift (held): thin pass,Shift (held): thin pass,Maiusc (tenuto): passata sottile
+Shift + %s,Shift + %s,Maiusc + %s
+Shift + right button: move the piece,Shift + right button: move the piece,Maiusc + tasto destro: sposta il pezzo
+Shift+←/→: roll,Shift+←/→: roll,Maiusc+←/→: gira
+Solid trunks and rocks,Solid trunks and rocks,Tronchi e sassi solidi
+Spruce,Spruce,Abete rosso
+Start,Start,Avvia
+Stopwatch: reset (Ctrl+K),Stopwatch: reset (Ctrl+K),Cronometro: azzera (Ctrl+K)
+Stopwatch: start / pause (K),Stopwatch: start / pause (K),Cronometro: avvia / pausa (K)
+Stumps and fallen trunks,Stumps and fallen trunks,Ceppi e tronchi caduti
+Stylized,Stylized,Stilizzato
+Sunset,Sunset,Tramonto
+T: sandpaper grit,T: sandpaper grit,T: grana della carta vetrata
+The biggest oak,The biggest oak,La quercia più grande
+The chimney smoke,The chimney smoke,Il fumo del camino
+The edges of the forest,The edges of the forest,I confini del bosco
+The forest goes on beyond the hill,The forest goes on beyond the hill,Il bosco continua oltre la collina
+The forest is too dense here: you can't go any further.,The forest is too dense here: you can't go any further.,Il bosco qui è troppo fitto: non si può andare oltre.
+The frost,The frost,La brina
+The morning mist,The morning mist,La nebbia del mattino
+The moss,The moss,Il muschio
+The old beech,The old beech,Il vecchio faggio
+The path,The path,Il sentiero
+The squirrel,The squirrel,Lo scoiattolo
+The stream,The stream,Il torrente
+The stream flows,The stream flows,Scorre il torrente
+The tree creaks…,The tree creaks…,L'albero scricchiola…
+The trees near the cabin are getting ready for the axe,The trees near the cabin are getting ready for the axe,Gli alberi vicini alla casetta si preparano all'ascia
+The trees near the cabin are getting ready for the axe (%d/%d),The trees near the cabin are getting ready for the axe (%d/%d),Gli alberi vicini alla casetta si preparano all'ascia (%d/%d)
+The wind,The wind,Il vento
+The young trees grow,The young trees grow,Crescono i giovani alberi
+Timber!,Timber!,Cade!
+Time x%d,Time x%d,Tempo x%d
+Time: %s,Time: %s,Ora: %s
+"Tip: F7 changes the time of day, F6 the style, F4 the graphics quality.","Tip: F7 changes the time of day, F6 the style, F4 the graphics quality.","Consiglio: F7 cambia l'ora del giorno, F6 lo stile, F4 la qualità grafica."
+"Tip: leave a whole strip of wood, the hinge: it is what guides the tree.","Tip: leave a whole strip of wood, the hinge: it is what guides the tree.","Consiglio: lascia una striscia di legno intera, la cerniera: è lei che guida l'albero."
+Tip: pull the mouse back to the green of the bar for the best strike.,Tip: pull the mouse back to the green of the bar for the best strike.,Consiglio: tira indietro il mouse fino al verde della barra per il colpo migliore.
+Tip: straight cuts below and slanted ones above open the notch on the side where you want it to fall.,Tip: straight cuts below and slanted ones above open the notch on the side where you want it to fall.,Consiglio: colpi dritti sotto e inclinati sopra aprono la tacca dal lato dove vuoi farlo cadere.
+Tip: the cut on the other side goes a little higher than the base of the notch.,Tip: the cut on the other side goes a little higher than the base of the notch.,Consiglio: il taglio dall'altra parte va un filo più in alto della base della tacca.
+Tip: the mouse wheel tilts the blade; right click switches from straight to 45°.,Tip: the mouse wheel tilts the blade; right click switches from straight to 45°.,Consiglio: con la rotellina inclini la lama; il clic destro passa da dritta a 45°.
+"Tip: when the tree creaks, move away from the notch side.","Tip: when the tree creaks, move away from the notch side.","Consiglio: quando l'albero scricchiola, allontanati dal lato della tacca."
+Top,Top,Sopra
+"Tree felled! (%s, Ø %d cm)","Tree felled! (%s, Ø %d cm)","Albero abbattuto! (%s, Ø %d cm)"
+"Two-handled knife: pull in a straight line, removes wide, long slices. Shift: thin pass","Two-handled knife: pull in a straight line, removes wide, long slices. Shift: thin pass","Coltello a due manici: tira in linea retta, toglie fette larghe e lunghe. Maiusc: passata sottile"
+V: vertical / horizontal saw,V: vertical / horizontal saw,V: sega verticale / orizzontale
+View,View,Vista
+Views: panel on the left or numeric keypad,Views: panel on the left or numeric keypad,Viste: pannello a sinistra o tastierino
+"WASD: walk   Shift: run   Mouse: look around
+E: interact   Esc: release the mouse   F3: performance   F4: quality   F6: style   F7: time","WASD: walk   Shift: run   Mouse: look around
+E: interact   Esc: release the mouse   F3: performance   F4: quality   F6: style   F7: time","WASD: cammina   Maiusc: corri   Mouse: guardati intorno
+E: interagisci   Esc: libera il mouse   F3: prestazioni   F4: qualità   F6: stile   F7: ora"
+Warm semi-realistic,Warm semi-realistic,Semi-realistico caldo
+Wheel / Q E — rotate · Shift+wheel — tilt · R — straighten,Wheel / Q E — rotate · Shift+wheel — tilt · R — straighten,Rotella / Q E — gira · Maiusc+rotella — inclina · R — raddrizza
+Wheel / right click: tilt (%d°),Wheel / right click: tilt (%d°),Rotellina / destro: inclinazione (%d°)
+You took the axe,You took the axe,Hai preso l'ascia
+Z (hold): rewind    R: put back in place,Z (hold): rewind    R: put back in place,Z (tieni premuto): riavvolgi    R: rimetti a posto
+bunny,bunny,coniglietto
+burning,burning,acceso
+catching,catching,si accende
+clockwise,clockwise,in senso orario
+coarse (flattens),coarse (flattens),grossa (spiana)
+counter-clockwise,counter-clockwise,in senso antiorario
+counts the fallen leaves,counts the fallen leaves,conta le foglie cadute
+damp,damp,umido
+egg,egg,uovo
+embers,embers,braci
+fine (smooths),fine (smooths),fine (liscia)
+follows the tracks to the cabin,follows the tracks to the cabin,segue le orme fino alla casetta
+glowing,glowing,brace
+half,half,mezzo
+here you wear down the shape,here you wear down the shape,qui consumi la forma
+hides acorns for the winter,hides acorns for the winter,nasconde le ghiande per l'inverno
+horizontal,horizontal,orizzontale
+kindling,kindling,legnetto
+knotty,knotty,nodoso
+last pass,last pass,ultima passata
+listens to the sound of the axe,listens to the sound of the axe,ascolta il rumore dell'ascia
+lively,lively,vivace
+looks for its way among the rocks,looks for its way among the rocks,cerca la sua strada tra i sassi
+more than 15 mm missing,more than 15 mm missing,mancano più di 15 mm
+off,off,spenta
+on fire,on fire,in fiamme
+on the shape,on the shape,sulla forma
+orthographic,orthographic,ortogonale
+out,out,spento
+perches on the woodpile,perches on the woodpile,si posa sulla catasta
+perspective,perspective,prospettiva
+quarter,quarter,quarto
+round,round,tondo
+sniffs the smell of resin,sniffs the smell of resin,annusa l'odore della resina
+spoon,spoon,cucchiaio
+straight,straight,dritta
+stretches among the beeches,stretches among the beeches,si stiracchia tra i faggi
+takes the long way round the ferns,takes the long way round the ferns,fa il giro largo attorno alle felci
+this pass overshoots by %.1f mm,this pass overshoots by %.1f mm,questa passata va oltre di %.1f mm
+tidies the dry branches,tidies the dry branches,sistema i rami secchi
+tilted %d°,tilted %d°,inclinata %d°
+too much: %.1f mm,too much: %.1f mm,troppo: %.1f mm
+tries to count the rings of a stump,tries to count the rings of a stump,prova a contare gli anelli di un ceppo
+vertical,vertical,verticale
+visible,visible,visibile
+visible and protected,visible and protected,visibile e protetta
+waits for the tea to be ready,waits for the tea to be ready,aspetta che il tè sia pronto
+walks the path again as far as the ford,walks the path again as far as the ford,ripassa il sentiero fino al guado
+warms up in the setting sun,warms up in the setting sun,si scalda al sole del tramonto
+watches the leaves come down,watches the leaves come down,guarda le foglie scendere
+weak,weak,debole

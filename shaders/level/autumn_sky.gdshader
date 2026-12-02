@@ -1,9 +1,9 @@
-// Cielo d'autunno per il bosco: azzurro che si scalda verso l'orizzonte dalla
-// parte del sole, disco e alone del sole (preso dalla prima luce direzionale),
-// velature di nuvole illuminate di taglio, colline lontane nella foschia.
-// Con il sole sotto l'orizzonte diventa un crepuscolo (blu profondo, ultimo
-// arancio e qualche stella), come il vecchio cielo della casetta.
-// Nella passata per la luce ambiente (cubemap) salta i dettagli piccoli.
+// Autumn sky for the forest: blue that warms toward the horizon on the
+// sun's side, sun disc and halo (taken from the first directional light),
+// cloud veils lit from the side, distant hills in the haze.
+// With the sun below the horizon it becomes a twilight (deep blue, last
+// orange and a few stars), like the cabin's old sky.
+// In the ambient light pass (cubemap) it skips the small details.
 shader_type sky;
 
 uniform vec3 zenith_day : source_color = vec3(0.16, 0.3, 0.62);
@@ -16,10 +16,10 @@ uniform vec3 hills_color : source_color = vec3(0.24, 0.27, 0.3);
 uniform vec3 cloud_lit : source_color = vec3(1.0, 0.8, 0.62);
 uniform vec3 cloud_shade : source_color = vec3(0.42, 0.43, 0.5);
 uniform float cloud_cover = 0.45;
-uniform float sun_size = 0.9;      // gradi (apparenti, un po' più grande del vero)
+uniform float sun_size = 0.9;      // degrees (apparent, a bit larger than the real one)
 uniform float energy = 1.0;
-uniform float night = 0.0;         // 0 giorno .. 1 crepuscolo inoltrato
-uniform vec3 fallback_sun = vec3(-0.85, 0.15, 0.5); // se non c'è una luce direzionale
+uniform float night = 0.0;         // 0 day .. 1 deep twilight
+uniform vec3 fallback_sun = vec3(-0.85, 0.15, 0.5); // if there is no directional light
 
 float hash11(float p) {
 	p = fract(p * 0.1031);
@@ -61,7 +61,7 @@ float fbm(vec2 p, int oct) {
 	return s;
 }
 
-// sagome di abeti lontani (elevazione in radianti per azimut)
+// silhouettes of distant firs (elevation in radians per azimuth)
 float tree_line(float az, float density, float base, float tall, float seed) {
 	float x = az * density;
 	float h = 0.0;
@@ -86,9 +86,9 @@ void sky() {
 	float sun_el = asin(clamp(sd.y, -1.0, 1.0));
 	vec2 hd = normalize(d.xz + vec2(1e-5));
 	vec2 hs = normalize(sd.xz + vec2(1e-5));
-	float toward = dot(hd, hs) * 0.5 + 0.5; // 1 dalla parte del sole
+	float toward = dot(hd, hs) * 0.5 + 0.5; // 1 on the sun's side
 	float mu = dot(d, sd);
-	// quanto è "basso" il sole: scalda l'orizzonte
+	// how "low" the sun is: it warms the horizon
 	float low = 1.0 - smoothstep(0.0, 0.5, sun_el);
 	float t = clamp(el / 0.9, 0.0, 1.0);
 	vec3 zen = mix(zenith_day, zenith_night, night);
@@ -96,16 +96,16 @@ void sky() {
 	vec3 warm = sun_glow * (0.35 + 0.65 * pow(toward, 3.0)) * low;
 	vec3 hz = mix(hor, hor * 0.5 + warm, 0.75 * low);
 	vec3 col = mix(hz, zen, pow(t, 0.55));
-	// fascia calda appena sopra l'orizzonte e alone del sole (Mie)
+	// warm band just above the horizon and sun halo (Mie)
 	col += sun_glow * pow(toward, 4.0) * low * 0.5 * exp(-max(el, 0.0) * 7.0) * (1.0 - night * 0.4);
 	float mie = pow(max(mu, 0.0), 12.0) * 0.6 + pow(max(mu, 0.0), 200.0) * 2.5;
 	col += sun_glow * mie * (1.0 - night) * (0.6 + 0.4 * low);
-	// disco del sole (solo sopra l'orizzonte)
+	// sun disc (only above the horizon)
 	if (!AT_CUBEMAP_PASS) {
 		float disk = smoothstep(cos(radians(sun_size)), cos(radians(sun_size * 0.8)), mu);
 		col += vec3(1.0, 0.85, 0.65) * disk * 18.0 * smoothstep(-0.01, 0.02, sun_el) * step(0.0, el);
 	}
-	// nuvole: velature su un piano alto, illuminate di taglio dal sole basso
+	// clouds: veils on a high plane, lit from the side by the low sun
 	if (el > 0.0) {
 		vec2 cp = d.xz / max(d.y, 0.06) * 1.3;
 		int oct = AT_CUBEMAP_PASS ? 3 : 5;
@@ -117,7 +117,7 @@ void sky() {
 		cc = mix(cc, cc * vec3(0.4, 0.35, 0.5), night);
 		col = mix(col, cc, cov * 0.85);
 	}
-	// stelle a crepuscolo inoltrato
+	// stars at deep twilight
 	if (night > 0.3 && el > 0.15 && !AT_CUBEMAP_PASS) {
 		vec2 g = vec2(az * 120.0, el * 120.0);
 		vec2 cell = floor(g);
@@ -126,7 +126,7 @@ void sky() {
 		float star = step(0.985, s) * smoothstep(0.08, 0.0, length(f)) * smoothstep(0.15, 0.6, el);
 		col += vec3(0.8, 0.85, 1.0) * star * (0.4 + 1.2 * hash12(cell + 3.0)) * (night - 0.3) / 0.7;
 	}
-	// colline e boschi lontani nella foschia (oltre il terreno del gioco)
+	// distant hills and woods in the haze (beyond the game's terrain)
 	float hills = 0.02 + 0.035 * noise1(az * 2.2 + 3.0) + 0.015 * noise1(az * 7.0);
 	vec3 haze = mix(haze_color * (0.75 + 0.5 * warm), hz, 0.35);
 	if (el < hills) {

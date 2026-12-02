@@ -1,5 +1,5 @@
-"""Mix offline di 60 s con la logica di fire_audio.gd (livelli, Poisson, eventi)
-per stimare picchi/RMS al Master. dist_db = guadagno 3D (max_db +4 da vicino)."""
+"""Offline 60 s mix using the logic of fire_audio.gd (levels, Poisson, events)
+to estimate peaks/RMS at the Master. dist_db = 3D gain (max_db +4 when close)."""
 import sys, os, glob
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -8,11 +8,11 @@ from audtools import load, SR, db
 D = sys.argv[1]
 OUT = sys.argv[2] if len(sys.argv) > 2 else None
 rng = np.random.default_rng(7)
-grp = lambda g: [load(p) for p in sorted(glob.glob(os.path.join(D, f"camino_{g}_[0-9]*.wav")))]
+grp = lambda g: [load(p) for p in sorted(glob.glob(os.path.join(D, f"fire_{g}_[0-9]*.wav")))]
 calm = load(os.path.join(D, "fire_loop_calm_01.wav"))
 live = load(os.path.join(D, "fire_loop_lively_01.wav"))
 hiss = load(os.path.join(D, "fire_sizzle_loop_01.wav"))
-cr, po, br, co = grp("crepitio"), grp("scoppio"), grp("brace"), grp("crollo")
+cr, po, br, co = grp("crackle"), grp("pop"), grp("embers"), grp("collapse")
 dur = 60.0
 n = int(dur * SR)
 mix = np.zeros(n, np.float32)
@@ -27,7 +27,7 @@ DIST = float(os.environ.get("DIST_DB", "4"))
 o_c, o_l, o_h = rng.integers(len(calm)), rng.integers(len(live)), rng.integers(len(hiss))
 def add(arr, at, gain):
     s = arr[rng.integers(len(arr))]
-    # pitch ±6% con ricampionamento lineare
+    # pitch ±6% with linear resampling
     r = 1 + rng.uniform(-0.06, 0.06)
     idx = np.arange(0, len(s) - 1, r)
     s2 = np.interp(idx, np.arange(len(s)), s)
@@ -52,7 +52,7 @@ for blk in range(0, n, step):
     rate = (0.08 + 1.3 * min(k, 1.3)) if hrr > 0.1 else 0
     if rng.random() < rate * 0.01:
         add(cr, blk, g(-16 + 7 * min(k, 1) + rng.uniform(-5, 2) + rng.uniform(-1.5, 1) + DIST))
-    if hrr > 2 and rng.random() < 0.6 * k * 0.01:  # ~0,6 pop/s a fuoco pieno
+    if hrr > 2 and rng.random() < 0.6 * k * 0.01:  # ~0.6 pops/s at full fire
         s = rng.random()
         add(po, blk, g(-14 + 9 * s + rng.uniform(-1.5, 1) + DIST))
     if abs(t - 40.0) < 0.005:
@@ -64,11 +64,11 @@ for blk in range(0, n, step):
 pk = float(np.max(np.abs(mix)))
 w = SR // 2
 rms = [db(float(np.sqrt(np.mean(mix[j:j + w] ** 2)))) for j in range(0, n - w, w)]
-print(f"dist {DIST:+.0f} dB: picco mix {db(pk):.1f} dBFS, campioni oltre 0 dBFS {int(np.sum(np.abs(mix) >= 1.0))}, "
-      f"RMS per 0,5 s: min {min(rms):.1f} / mediana {np.median(rms):.1f} / max {max(rms):.1f} dBFS")
-for a, b, lab in [(0, 5, "accensione"), (20, 38, "fuoco pieno"), (55, 60, "braci")]:
+print(f"dist {DIST:+.0f} dB: mix peak {db(pk):.1f} dBFS, samples over 0 dBFS {int(np.sum(np.abs(mix) >= 1.0))}, "
+      f"RMS per 0.5 s: min {min(rms):.1f} / median {np.median(rms):.1f} / max {max(rms):.1f} dBFS")
+for a, b, lab in [(0, 5, "ignition"), (20, 38, "full fire"), (55, 60, "embers")]:
     seg = mix[int(a * SR):int(b * SR)]
-    print(f"   {lab:12s} RMS {db(float(np.sqrt(np.mean(seg ** 2)))):6.1f}  picco {db(float(np.max(np.abs(seg)))):6.1f}")
+    print(f"   {lab:12s} RMS {db(float(np.sqrt(np.mean(seg ** 2)))):6.1f}  peak {db(float(np.max(np.abs(seg)))):6.1f}")
 if OUT:
     from audtools import export
     export(mix, OUT)

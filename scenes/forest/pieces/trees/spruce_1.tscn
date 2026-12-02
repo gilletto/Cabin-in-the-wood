@@ -7,4 +7,4 @@
 script = ExtResource("1_umft6")
 model = "spruce/spruce_1.glb"
 
-[node name="Modello" type="Node3D" parent="." unique_id=497639167 instance=ExtResource("2_1wq8e")]
+[node name="Model" type="Node3D" parent="." unique_id=497639167 instance=ExtResource("2_1wq8e")]

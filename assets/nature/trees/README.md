@@ -1,67 +1,67 @@
-# Alberi del bosco (autunno)
+# Forest trees (autumn)
 
-Modelli GLB generati con **EZ-Tree** di Dan Greenheck (libreria `@dgreenheck/ez-tree@1.1.0`,
-licenza MIT) da uno script Node in `tools/eztree/`, senza Godot e senza browser.
+GLB models generated with **EZ-Tree** by Dan Greenheck (library `@dgreenheck/ez-tree@1.1.0`,
+MIT licence) by a Node script in `tools/eztree/`, without Godot and without a browser.
 
-## Cosa c'è
+## What is here
 
-| Cartella | Specie | Adulti | Giovani |
+| Folder | Species | Adults | Young |
 |---|---|---|---|
-| `faggio/` | faggio (Fagus sylvatica): tronco dritto e liscio, primi rami a ~7 m, chioma a cupola | `faggio_1..3` (18.9–21.5 m) | `faggio_giovane_1..2` (4.4–5.6 m) |
-| `quercia/` | quercia (Quercus robur/petraea): tronco grosso, rami storti, chioma larga e irregolare | `quercia_1..3` (14.7–18.4 m) | `quercia_giovane_1..2` (3.5–4.4 m) |
-| `betulla/` | betulla (Betula pendula): sottile, leggermente inclinata, chioma ovale e leggera | `betulla_1..3` (14.2–17.7 m) | `betulla_giovane_1..2` (3.7–5.3 m) |
-| `abete/` | abete rosso (Picea abies): dritto, conico, rami a palchi fin quasi a terra | `abete_1..3` (19.8–24.2 m) | — |
+| `beech/` | beech (Fagus sylvatica): straight smooth trunk, first branches at ~7 m, domed crown | `beech_1..3` (18.9–21.5 m) | `beech_young_1..2` (4.4–5.6 m) |
+| `oak/` | oak (Quercus robur/petraea): thick trunk, crooked branches, wide irregular crown | `oak_1..3` (14.7–18.4 m) | `oak_young_1..2` (3.5–4.4 m) |
+| `birch/` | birch (Betula pendula): slender, slightly leaning, oval light crown | `birch_1..3` (14.2–17.7 m) | `birch_young_1..2` (3.7–5.3 m) |
+| `spruce/` | Norway spruce (Picea abies): straight, conical, branches in whorls almost down to the ground | `spruce_1..3` (19.8–24.2 m) | — |
 
-Ogni GLB ha **una mesh con due superfici**: la 0 con materiale `corteccia`, la 1 con materiale
-`foglie`. I materiali dentro il GLB sono solo colori segnaposto, senza texture: in Godot vanno
-sostituiti (Importa → Materiali → "Usa esterno", oppure `surface_set_material` / material override
-per superficie, o direttamente nella MultiMesh).
+Each GLB has **one mesh with two surfaces**: surface 0 with material `bark`, surface 1 with material
+`leaves`. The materials inside the GLB are only placeholder colours, without textures: in Godot they must
+be replaced (Import → Materials → "Use external", or `surface_set_material` / material override
+per surface, or directly in the MultiMesh).
 
-- **Unità**: metri, base del tronco nell'origine, +Y in alto.
-- **Il tronco continua sotto terra** di 0.5–0.6 m (y negativa), così sui terreni in pendenza non
-  si vede la base staccata. Alla base c'è una leggera svasatura con contrafforti.
-- **UV corteccia**: U gira attorno al ramo (da 0 a un numero intero di ripetizioni), V scorre lungo
-  il ramo, circa 1 m di corteccia per ripetizione → serve una texture **tileabile** con
-  ripetizione attiva. Le venature verticali della foto devono andare lungo V.
-- **UV foglie**: ogni card (quadrato, due card incrociate per rametto) ha UV complete 0..1, con il
-  gambo in basso (v = 1). Vanno con una texture di rametto con alfa (alpha scissor ~0.5),
-  materiale a doppia faccia.
-- **Triangoli**: corteccia 8.7k–11.4k e foglie 3.4k–6k per albero adulto; giovani 2.5k–3.2k + 1.9k–2.2k.
-  Dati precisi in `alberi.json`.
+- **Units**: metres, trunk base at the origin, +Y up.
+- **The trunk continues underground** by 0.5–0.6 m (negative y), so that on sloping terrain the
+  base does not look detached. At the base there is a slight flare with buttresses.
+- **Bark UVs**: U goes around the branch (from 0 to a whole number of repetitions), V runs along
+  the branch, about 1 m of bark per repetition → a **tileable** texture with
+  repeat enabled is needed. The vertical grain of the photo must run along V.
+- **Leaf UVs**: each card (a quad, two crossed cards per twig) has full 0..1 UVs, with the
+  stalk at the bottom (v = 1). They go with a twig texture with alpha (alpha scissor ~0.5),
+  double-sided material.
+- **Triangles**: bark 8.7k–11.4k and leaves 3.4k–6k per adult tree; young 2.5k–3.2k + 1.9k–2.2k.
+  Precise data in `trees.json`.
 
-`alberi.json` contiene, per ogni file: altezza, raggio della chioma (95° percentile e massimo),
-centro chioma, quota di inizio chioma, raggio del tronco a 0.3 m e a 1.3 m (diametro a petto
-d'uomo), inclinazione, bounds, triangoli, seed e **tutte le opzioni** EZ-Tree usate. Torna utile
-per le collisioni (capsula del tronco) e per distanziare gli alberi in modo naturale.
+`trees.json` contains, for each file: height, crown radius (95th percentile and maximum),
+crown centre, height where the crown starts, trunk radius at 0.3 m and at 1.3 m (diameter at breast
+height), lean, bounds, triangles, seed and **all the EZ-Tree options** used. Handy
+for collisions (trunk capsule) and for spacing the trees naturally.
 
-## Texture
+## Textures
 
-In `_texture_eztree/` ci sono le 4 texture di foglie di EZ-Tree (ash, aspen, oak, pine; MIT) e la
-nota sulle cortecce CC0 (ambientCG, Poly Haven). Le foglie di EZ-Tree sono verdi: per l'autunno
-vanno tinte o sostituite con quelle in `assets/nature/leaves/`.
+In `_texture_eztree/` there are the 4 EZ-Tree leaf textures (ash, aspen, oak, pine; MIT) and the
+note on the CC0 barks (ambientCG, Poly Haven). The EZ-Tree leaves are green: for autumn
+they must be tinted or replaced with the ones in `assets/nature/leaves/`.
 
-## Licenza
+## Licence
 
-- Il codice di EZ-Tree è MIT (© 2024 Daniel Greenheck, testo in `_texture_eztree/LICENSE_EZ-Tree_MIT.txt`).
-  La geometria generata è prodotta dal nostro script con quella libreria: si può usare liberamente
-  nel gioco, anche commerciale; conserviamo comunque l'avviso MIT.
-- Le PNG delle foglie vengono dal repository di EZ-Tree e ricadono sotto la stessa licenza MIT.
-- Lo script `tools/eztree/generate_trees.mjs` è nostro (contiene un pezzo adattato da EZ-Tree,
-  `generateChildBranches`, sotto MIT).
+- The EZ-Tree code is MIT (© 2024 Daniel Greenheck, text in `_texture_eztree/LICENSE_EZ-Tree_MIT.txt`).
+  The generated geometry is produced by our script with that library: it can be used freely
+  in the game, even commercially; we keep the MIT notice anyway.
+- The leaf PNGs come from the EZ-Tree repository and fall under the same MIT licence.
+- The script `tools/eztree/generate_trees.mjs` is ours (it contains a piece adapted from EZ-Tree,
+  `generateChildBranches`, under MIT).
 
-## Rigenerare
+## Regenerating
 
-Serve Node (v22) con npm:
+Node (v22) with npm is needed:
 
 ```sh
 cd tools/eztree
 npm install
-npm run genera     # riscrive questi GLB e alberi.json
-npm run valida     # controlla i GLB
+npm run generate     # rewrites these GLBs and trees.json
+npm run validate     # checks the GLBs
 ```
 
-Per cambiare forma, numero o dimensioni modifica l'oggetto `SPECIES` in `genera_alberi.mjs`
-(seed, scala delle varianti, opzioni EZ-Tree). Per vedere il risultato senza aprire Godot:
-`node genera_alberi.mjs --out ../../assets/nature/trees --previews <cartella fuori dal progetto>`
-scrive una silhouette PNG per albero. La cartella `tools/eztree/node_modules` non va copiata né
-committata.
+To change shape, number or size edit the `SPECIES` object in `generate_trees.mjs`
+(seed, variant scale, EZ-Tree options). To see the result without opening Godot:
+`node generate_trees.mjs --out ../../assets/nature/trees --previews <folder outside the project>`
+writes a PNG silhouette per tree. The `tools/eztree/node_modules` folder must not be copied nor
+committed.

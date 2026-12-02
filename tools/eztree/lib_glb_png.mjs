@@ -1,11 +1,11 @@
-// Woodland - helper senza dipendenze: scrittura/lettura GLB e PNG (decoder/encoder minimi).
-// Usato da genera_alberi.mjs e valida_glb.mjs.
+// Woodland - dependency-free helpers: GLB and PNG reading/writing (minimal decoder/encoder).
+// Used by generate_trees.mjs and validate_glb.mjs.
 import zlib from 'node:zlib';
 
 // ---------------------------------------------------------------- GLB writer
 /**
  * @param {object} p
- * @param {string} p.name nome nodo/mesh
+ * @param {string} p.name node/mesh name
  * @param {{name:string, positions:Float32Array, normals:Float32Array, uvs:Float32Array, indices:Uint32Array, material:object}[]} p.primitives
  * @param {object} [p.extras]
  * @returns {Buffer}
@@ -66,7 +66,7 @@ export function writeGLB({ name, primitives, extras }) {
     });
   }
   const json = {
-    asset: { version: '2.0', generator: 'Woodland genera_alberi.mjs (EZ-Tree by Dan Greenheck, MIT)' },
+    asset: { version: '2.0', generator: 'Woodland generate_trees.mjs (EZ-Tree by Dan Greenheck, MIT)' },
     scene: 0,
     scenes: [{ name, nodes: [0] }],
     nodes: [{ name, mesh: 0, ...(extras ? { extras } : {}) }],
@@ -96,15 +96,15 @@ export function writeGLB({ name, primitives, extras }) {
 
 // ---------------------------------------------------------------- GLB reader
 export function readGLB(buf) {
-  if (buf.readUInt32LE(0) !== 0x46546c67) throw new Error('magic GLB errato');
-  if (buf.readUInt32LE(4) !== 2) throw new Error('versione GLB != 2');
-  if (buf.readUInt32LE(8) !== buf.length) throw new Error('lunghezza GLB incoerente');
+  if (buf.readUInt32LE(0) !== 0x46546c67) throw new Error('wrong GLB magic');
+  if (buf.readUInt32LE(4) !== 2) throw new Error('GLB version != 2');
+  if (buf.readUInt32LE(8) !== buf.length) throw new Error('inconsistent GLB length');
   const jl = buf.readUInt32LE(12);
-  if (buf.readUInt32LE(16) !== 0x4e4f534a) throw new Error('chunk JSON mancante');
+  if (buf.readUInt32LE(16) !== 0x4e4f534a) throw new Error('missing JSON chunk');
   const json = JSON.parse(buf.subarray(20, 20 + jl).toString('utf8'));
   const bo = 20 + jl;
   const bl = buf.readUInt32LE(bo);
-  if (buf.readUInt32LE(bo + 4) !== 0x004e4942) throw new Error('chunk BIN mancante');
+  if (buf.readUInt32LE(bo + 4) !== 0x004e4942) throw new Error('missing BIN chunk');
   const bin = buf.subarray(bo + 8, bo + 8 + bl);
   const comps = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 };
   const getAccessor = (i) => {
@@ -122,7 +122,7 @@ export function readGLB(buf) {
 // ---------------------------------------------------------------- PNG
 export function decodePNG(buf) {
   const sig = '89504e470d0a1a0a';
-  if (buf.subarray(0, 8).toString('hex') !== sig) throw new Error('non PNG');
+  if (buf.subarray(0, 8).toString('hex') !== sig) throw new Error('not a PNG');
   let p = 8, w, h, depth, ctype, interlace, palette = null, trns = null;
   const idat = [];
   while (p < buf.length) {
@@ -138,7 +138,7 @@ export function decodePNG(buf) {
     else if (type === 'IEND') break;
     p += 12 + len;
   }
-  if (depth !== 8 || interlace) throw new Error(`PNG non supportato depth=${depth} interlace=${interlace}`);
+  if (depth !== 8 || interlace) throw new Error(`PNG not supported depth=${depth} interlace=${interlace}`);
   const ch = { 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 }[ctype];
   const raw = zlib.inflateSync(Buffer.concat(idat));
   const stride = w * ch;

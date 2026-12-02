@@ -1,116 +1,116 @@
-# La bottega del falegname · Camino e banco da intaglio in Godot 4.7
+# The Woodworker's Workshop · Fireplace and carving bench in Godot 4.7
 
-[Il camino](#come-cambia-il-fuoco) · [Il banco da intaglio](#il-banco-da-intaglio)
+[The fireplace](#how-the-fire-changes) · [The carving bench](#the-carving-bench)
 
-Il giocatore porta la legna nella casetta, appoggia un pezzo nel focolare e si siede a guardarlo bruciare. Dalla sedia deve poter riconoscere il ciocco appena aggiunto, vedere quale estremità prende fuoco e seguire il suo consumo fino alle braci. Un nodo o un segno di sgorbia lo rende riconoscibile anche quando comincia ad annerire.
+The player brings firewood into the cabin, places a piece in the hearth and sits down to watch it burn. From the chair they must be able to recognise the log just added, see which end catches fire and follow its consumption down to the embers. A knot or a gouge mark makes it recognisable even when it starts to blacken.
 
-## Come cambia il fuoco
+## How the fire changes
 
-Dividere idealmente ogni ciocco in tre zone, le due estremità e il centro. Per ciascuna conservare due valori distinti, **calore** e **combustibile residuo**. La vicinanza alla brace o a un altro pezzo acceso scalda la zona esposta. Durante la combustione quella zona perde materiale. Il calore scende più lentamente, così la brace rimane visibile anche dopo che la fiamma si è abbassata.
+Ideally divide each log into three zones, the two ends and the centre. For each one keep two distinct values, **heat** and **remaining fuel**. Proximity to an ember or to another burning piece heats the exposed zone. During combustion that zone loses material. The heat drops more slowly, so the ember stays visible even after the flame has lowered.
 
-| Momento | Cosa vede il giocatore | Come renderlo in Godot |
+| Moment | What the player sees | How to render it in Godot |
 |---|---|---|
-| Accensione | L’estremità appoggiata sulla brace scurisce per prima. Una piccola fiamma si fa strada nella fessura tra i ciocchi. | Posizionare pochi emettitori `GPUParticles3D` nelle zone calde. Un flipbook, una sequenza di fotogrammi su una texture, dà forma alle lingue di fuoco. Variare fase iniziale, altezza e durata. |
-| Carbonizzazione | Il nero avanza a chiazze. L’estremità più lontana conserva la sua venatura. | Usare uno `ShaderMaterial` che mescola legno e carbone in base al consumo locale. Ancorare la maschera al ciocco affinché le macchie ruotino insieme al pezzo. |
-| Brace e cenere | Sul fondo si alternano punti rossi, fenditure arancioni e croste grigie. Una scaglia si stacca e scopre una superficie più viva. | Creare un letto di piccoli volumi scuri. Una maschera delimita l’emissione nelle crepe. La cenere copre parte del bagliore e il suo distacco lo rivela. |
-| Consumo e cedimento | Un punto d’appoggio si assottiglia. Il ciocco sopra ruota di poco, apre un varco e cambia l’aspetto del fuoco. | Per la legna normale, deformare gradualmente la mesh verso una forma consumata. A soglie visibili, aggiornare le collisioni semplificate e risvegliare i `RigidBody3D` appoggiati. |
-| Spegnimento | Le fiamme diventano più basse. Sotto la cenere restano pochi punti rossi e la stanza si scurisce lentamente. | Ridurre le fiamme con l’esaurirsi del combustibile. Far decadere il bagliore delle braci e la luce ambientale del camino seguendo il calore residuo. |
+| Ignition | The end resting on the ember darkens first. A small flame works its way into the gap between the logs. | Place a few `GPUParticles3D` emitters in the hot zones. A flipbook, a sequence of frames on a texture, gives shape to the tongues of fire. Vary starting phase, height and duration. |
+| Charring | The black advances in patches. The farthest end keeps its grain. | Use a `ShaderMaterial` that blends wood and charcoal according to the local consumption. Anchor the mask to the log so the patches rotate together with the piece. |
+| Embers and ash | On the bottom, red points, orange cracks and grey crusts alternate. A flake comes off and uncovers a livelier surface. | Create a bed of small dark volumes. A mask limits the emission to the cracks. The ash covers part of the glow and its detachment reveals it. |
+| Consumption and collapse | A support point thins out. The log above turns slightly, opens a gap and changes the look of the fire. | For normal wood, gradually deform the mesh towards a consumed shape. At visible thresholds, update the simplified collisions and wake up the `RigidBody3D` resting on it. |
+| Dying out | The flames become lower. A few red points remain under the ash and the room slowly darkens. | Reduce the flames as the fuel runs out. Let the glow of the embers and the ambient light of the fireplace decay following the residual heat. |
 
-## Luce, aria e suono dalla sedia
+## Light, air and sound from the chair
 
-- **Luce.** Una `OmniLight3D` calda a breve raggio illumina la pietra interna, il pavimento e la gamba della sedia. Tenere stabile la componente dovuta alle braci. Le variazioni più ampie seguono una fiammata o un ciocco che si sposta, così la stanza resta riposante anche durante un’osservazione lunga.
-- **Faville e suono.** Un `AudioStreamPlayer3D` colloca il crepitio nel focolare. Quando cede un appoggio, lo stesso evento produce uno schiocco localizzato e un breve sbuffo di faville con un emettitore `one_shot`.
-- **Fumo.** All’aggiunta di legna fresca, far salire un filo di fumo dal punto di contatto. Tenerlo leggero per lasciare leggibili venatura, brace e movimento delle fiamme.
-- **Aria calda.** Come rifinitura, usare una piccola superficie con uno shader che campiona `hint_screen_texture` e deforma appena i mattoni sopra il fuoco. In 3D la copia dello schermo precede gli oggetti trasparenti. Verificare la sovrapposizione con fiamme e fumo dalla sedia e avvicinandosi al camino.
+- **Light.** A warm short-range `OmniLight3D` lights the inner stone, the floor and the chair leg. Keep the component due to the embers stable. The wider variations follow a flare-up or a log that shifts, so the room stays restful even during a long observation.
+- **Sparks and sound.** An `AudioStreamPlayer3D` places the crackle in the hearth. When a support gives way, the same event produces a localised snap and a short puff of sparks with a `one_shot` emitter.
+- **Smoke.** When fresh wood is added, let a thread of smoke rise from the contact point. Keep it light so that grain, embers and the movement of the flames stay readable.
+- **Hot air.** As a finishing touch, use a small surface with a shader that samples `hint_screen_texture` and slightly distorts the bricks above the fire. In 3D the screen copy precedes the transparent objects. Check the overlap with flames and smoke from the chair and when approaching the fireplace.
 
-## Bruciare gli scarti del banco
+## Burning the bench leftovers
 
-**Truciolo.** Il giocatore raccoglie un ricciolo di legno e lo posa sulla brace. Il bordo si accende, la fiamma segue per un istante la curva e il ricciolo si ripiega in una scaglia. Per la prima versione basta una breve animazione di forma e materiale.
+**Shaving.** The player picks up a curl of wood and places it on the ember. The edge catches, the flame follows the curve for an instant and the curl folds into a flake. For the first version a short animation of shape and material is enough.
 
-**Ritaglio intagliato.** Conservare la mesh lavorata dal giocatore. La zona esposta si annerisce mentre il solco della sgorbia resta visibile. In fase avanzata il ritaglio può cedere in pochi frammenti carbonizzati. Se si vuole vedere il fuoco erodere quel preciso solco, si può riutilizzare il volume modificabile dell’intaglio e aggiornare a intervalli solo le zone consumate. Il costo con più pezzi accesi va misurato sul prototipo.
+**Carved offcut.** Keep the mesh worked by the player. The exposed zone blackens while the gouge groove stays visible. At an advanced stage the offcut can give way into a few charred fragments. If you want to see the fire erode that exact groove, you can reuse the editable carving volume and update only the consumed zones at intervals. The cost with several burning pieces must be measured on the prototype.
 
-**Ciocco.** Accompagna una pausa di diversi minuti. Può usare forme di consumo preparate e collisioni semplici. Durante una prova accelerata deve comunque essere leggibile la sequenza fra annerimento, perdita di sostegno e scoperta della brace.
+**Log.** It accompanies a pause of several minutes. It can use prepared consumption shapes and simple collisions. During an accelerated test the sequence between blackening, loss of support and discovery of the ember must still be readable.
 
-## Prima prova in Godot
+## First test in Godot
 
-1. Sistemare due ciocchi incrociati sopra un letto di brace e scegliere l’inquadratura dalla sedia.
-2. Aggiungere fiamme in due punti con ritmi diversi e una luce calda sul bordo del camino.
-3. Accelerare il consumo del punto che sostiene il ciocco superiore. Al cedimento farlo assestare, scoprire la brace e produrre uno schiocco con poche faville.
-4. Riportare il consumo a un ritmo lento e osservare il camino per un minuto. Controllare che si capisca quale zona sta bruciando, che il ciocco poggi sulla geometria visibile e che le variazioni di luce siano gradevoli dalla sedia.
+1. Arrange two crossed logs on a bed of embers and choose the framing from the chair.
+2. Add flames at two points with different rhythms and a warm light on the edge of the fireplace.
+3. Speed up the consumption of the point that supports the upper log. At the collapse make it settle, uncover the ember and produce a snap with a few sparks.
+4. Bring the consumption back to a slow pace and watch the fireplace for a minute. Check that it is clear which zone is burning, that the log rests on the visible geometry and that the light variations are pleasant from the chair.
 
-Il primo traguardo è vedere **un pezzo perdere l’appoggio e rivelare brace già accesa**. Questo singolo evento permette di valutare insieme consumo del legno, luce, fisica e audio prima di investire nella distorsione dell’aria o nell’erosione volumetrica.
+The first milestone is to see **a piece lose its support and reveal an already burning ember**. This single event makes it possible to evaluate wood consumption, light, physics and audio together before investing in air distortion or volumetric erosion.
 
-## Documentazione Godot 4.7
+## Godot 4.7 documentation
 
-- [GPUParticles3D · fiamme, fumo e faville](https://docs.godotengine.org/en/4.7/classes/class_gpuparticles3d.html)
-- [BaseMaterial3D · emissione e materiali](https://docs.godotengine.org/en/4.7/classes/class_basematerial3d.html)
-- [OmniLight3D · illuminazione locale](https://docs.godotengine.org/en/4.7/classes/class_omnilight3d.html)
-- [RigidBody3D · assestamento della legna](https://docs.godotengine.org/en/4.7/classes/class_rigidbody3d.html)
-- [AudioStreamPlayer3D · audio posizionale](https://docs.godotengine.org/en/4.7/classes/class_audiostreamplayer3d.html)
-- [Screen-reading shaders · distorsione dell’aria](https://docs.godotengine.org/en/4.7/tutorials/shaders/screen-reading_shaders.html)
+- [GPUParticles3D · flames, smoke and sparks](https://docs.godotengine.org/en/4.7/classes/class_gpuparticles3d.html)
+- [BaseMaterial3D · emission and materials](https://docs.godotengine.org/en/4.7/classes/class_basematerial3d.html)
+- [OmniLight3D · local lighting](https://docs.godotengine.org/en/4.7/classes/class_omnilight3d.html)
+- [RigidBody3D · settling of the wood](https://docs.godotengine.org/en/4.7/classes/class_rigidbody3d.html)
+- [AudioStreamPlayer3D · positional audio](https://docs.godotengine.org/en/4.7/classes/class_audiostreamplayer3d.html)
+- [Screen-reading shaders · air distortion](https://docs.godotengine.org/en/4.7/tutorials/shaders/screen-reading_shaders.html)
 
-## Il banco da intaglio
+## The carving bench
 
-Il giocatore stringe nella morsa un blocco grezzo, si avvicina e appoggia la sgorbia a U. Spingendo il mouse scava un solco. Se esegue una seconda passata di fianco alla prima, tra i due solchi rimane una cresta. Può girare il pezzo e decidere se conservarla o portarla via con un taglio trasversale. Questa è la prima interazione da costruire, prima di una statuetta completa.
+The player clamps a raw block in the vise, steps closer and rests the U-shaped gouge on it. Pushing the mouse digs a groove. If they make a second pass beside the first, a ridge remains between the two grooves. They can turn the piece and decide whether to keep it or take it away with a transverse cut. This is the first interaction to build, before a complete figurine.
 
-### Scelta della tecnica
+### Choosing the technique
 
-| Tecnica | Dove la userei | Conseguenza per il giocatore |
+| Technique | Where I would use it | Consequence for the player |
 |---|---|---|
-| Griglia di altezze | Tavolette, incisioni e bassorilievi su una faccia | Permette di scavare una conca. A ogni posizione sulla tavola corrisponde una sola altezza, quindi un sottosquadro richiede un’altra rappresentazione. |
-| Volume di voxel lisci con campo di distanza (SDF) | Blocco nella morsa, statuette a tutto tondo | Due passate su facce diverse possono incontrarsi sullo stesso spigolo. La risoluzione del volume determina quanto può essere sottile una cresta. |
-| Forme preparate a stadi | Ricette con un esito prestabilito | Ogni zona può passare dal grezzo al finito. Occorre preparare le transizioni per ciascuna ricetta e la libertà di cambiare sagoma è limitata. |
+| Height grid | Tablets, engravings and bas-reliefs on one face | It allows digging a hollow. Each position on the board corresponds to a single height, so an undercut requires another representation. |
+| Smooth voxel volume with signed distance field (SDF) | Block in the vise, full-round figurines | Two passes on different faces can meet on the same edge. The resolution of the volume determines how thin a ridge can be. |
+| Shapes prepared in stages | Recipes with a predetermined outcome | Each zone can go from raw to finished. The transitions must be prepared for each recipe and the freedom to change shape is limited. |
 
-**Scelta per il prototipo:** un solo blocco volumetrico con guida attivabile. Proverei l’estensione Voxel Tools di Zylann. Un `VoxelBuffer` conserva il campo di distanza e un mesher per voxel lisci, come `VoxelMesherTransvoxel`, ne ricava la mesh. GDScript gestisce input, morsa e passata. Il profilo della sgorbia e la protezione della sagoma sono logica da sviluppare. [Release di Voxel Tools](https://github.com/Zylann/godot_voxel/releases) · [Generazione della mesh da un buffer](https://voxel-tools.readthedocs.io/en/latest/api/VoxelMesher/)
+**Choice for the prototype:** a single volumetric block with an optional guide. I would try Zylann's Voxel Tools extension. A `VoxelBuffer` holds the distance field and a smooth-voxel mesher, such as `VoxelMesherTransvoxel`, derives the mesh from it. GDScript handles input, vise and pass. The gouge profile and the protection of the shape are logic to be developed. [Voxel Tools releases](https://github.com/Zylann/godot_voxel/releases) · [Mesh generation from a buffer](https://voxel-tools.readthedocs.io/en/latest/api/VoxelMesher/)
 
-### Dal mouse al taglio
+### From the mouse to the cut
 
-1. **Impostare la scena.** Una `Camera3D` stabile guarda la morsa. Un `Node3D` funge da perno per il blocco e la sua `MeshInstance3D`. Il tasto sinistro guida la sgorbia, il destro ruota il pezzo a lama sollevata. La venatura e la sagoma guida condividono le coordinate locali del blocco.
-2. **Appoggiare il filo.** Dal cursore proiettare un raggio e cercare il primo incontro con la superficie del volume. Per un prototipo si può avanzare lungo il raggio entro i limiti del blocco e affinare il punto dove il campo cambia segno. Questo permette di toccare subito il fondo di un solco appena scavato anche se il collider fisico è ancora approssimativo.
-3. **Seguire il gesto.** All’inizio della passata fissare punto di appoggio, inclinazione e profondità massima. Durante la spinta collegare le posizioni successive del filo con un taglio continuo. Per il primo test basta un breve tratto rettilineo. Mantenere la quota lungo il tratto consente al filo di attraversare un solco vuoto e incontrare la cresta successiva. Da fermo il mouse non approfondisce il taglio.
-4. **Aggiornare il legno.** La sgorbia asporta un canale con fondo arrotondato. Per uno scalpello usare un profilo a fondo piatto. Aggiornare i campioni compresi nel volume percorso dal filo e poi ricostruire la superficie interessata. Con la convenzione “interno negativo”, la sottrazione nel campo si esprime come `max(legno, -taglio)`, dove `taglio` descrive il volume spazzato dalla lama.
-5. **Far nascere il truciolo.** Quando il taglio rimuove materiale, prolungare un nastro curvo lungo il filo e avviare il suono di raschiamento. Quando il filo esce o attraversa un vuoto, staccare il nastro e interrompere il suono. Per i trucioli raccoglibili bastano una mesh leggera e un collider semplice. La polvere minuta può usare particelle.
+1. **Set up the scene.** A stable `Camera3D` looks at the vise. A `Node3D` acts as the pivot for the block and its `MeshInstance3D`. The left button guides the gouge, the right one rotates the piece with the blade raised. The grain and the guide shape share the block's local coordinates.
+2. **Rest the edge.** Project a ray from the cursor and look for the first intersection with the surface of the volume. For a prototype you can advance along the ray within the limits of the block and refine the point where the field changes sign. This lets you touch the bottom of a freshly dug groove right away even if the physical collider is still approximate.
+3. **Follow the gesture.** At the start of the pass fix the resting point, inclination and maximum depth. During the push connect the successive positions of the edge with a continuous cut. For the first test a short straight stretch is enough. Keeping the height along the stretch lets the edge cross an empty groove and meet the next ridge. When the mouse is still it does not deepen the cut.
+4. **Update the wood.** The gouge removes a channel with a rounded bottom. For a chisel use a flat-bottomed profile. Update the samples inside the volume travelled by the edge and then rebuild the affected surface. With the "inside negative" convention, the subtraction in the field is expressed as `max(wood, -cut)`, where `cut` describes the volume swept by the blade.
+5. **Let the shaving appear.** When the cut removes material, extend a curved ribbon along the edge and start the scraping sound. When the edge exits or crosses a void, detach the ribbon and stop the sound. For collectable shavings a light mesh and a simple collider are enough. The fine dust can use particles.
 
-### Intaglio guidato con un modello
+### Guided carving with a model
 
-Per il primo esperimento userei un uovo matematico. Per un gufo scaricato online sceglierei una mesh chiusa, con becco e ali riconoscibili in silhouette e una licenza adatta al progetto. Si può mostrare una copia con materiale ligneo accanto al banco. Una seconda copia, convertita in SDF prima della partita, definisce il volume da proteggere. [Conversione delle mesh con VoxelMeshSDF](https://voxel-tools.readthedocs.io/en/latest/api/VoxelMeshSDF/)
+For the first experiment I would use a mathematical egg. For an owl downloaded online I would choose a closed mesh, with a beak and wings recognisable in silhouette and a license suitable for the project. A wood-material copy can be shown next to the bench. A second copy, converted to SDF before the game, defines the volume to protect. [Mesh conversion with VoxelMeshSDF](https://voxel-tools.readthedocs.io/en/latest/api/VoxelMeshSDF/)
 
-Con la guida attiva si sottrae soltanto la parte del taglio esterna alla sagoma. Con campi nello stesso spazio e interno negativo, il volume asportabile è `max(taglio, -sagoma)`. Poi si applica la sottrazione al legno attuale. Spegnendo la guida si può incidere una piuma più a fondo. Riaccenderla protegge le passate future senza riempire il solco già fatto. Un primo aiuto più leggero è mostrare la sagoma di riferimento lasciando il giocatore libero di oltrepassarla.
+With the guide active only the part of the cut outside the shape is subtracted. With fields in the same space and inside negative, the removable volume is `max(cut, -shape)`. Then the subtraction is applied to the current wood. By switching the guide off you can carve a feather deeper. Switching it back on protects future passes without filling the groove already made. A lighter first aid is to show the reference shape while leaving the player free to go beyond it.
 
-### Aspetto del legno e costo del dettaglio
+### Look of the wood and cost of the detail
 
-Sul blocco grezzo userei un materiale opaco con fibre longitudinali lungo l’asse. Una texture di legno di testa mostra gli anelli sulle estremità. Sulle superfici nuove si possono miscelare queste letture in base all’orientamento locale. È un’approssimazione per i primi test. Per uno scavo profondo, uno shader che calcola gli anelli in tre dimensioni permette di vedere la venatura cambiare con la profondità. La luce radente sul banco rivela la differenza tra fondo curvo e faccetta piatta. Per levigatura e olio basta inizialmente una maschera aggiornata sotto lo straccio che modifica rilievo fine, colore e rugosità.
+On the raw block I would use an opaque material with longitudinal fibres along the axis. An end-grain wood texture shows the rings on the ends. On the new surfaces these readings can be blended according to the local orientation. It is an approximation for the first tests. For a deep dig, a shader that computes the rings in three dimensions lets you see the grain change with depth. The raking light on the bench reveals the difference between a curved bottom and a flat facet. For sanding and oil, initially a mask updated under the cloth that modifies fine relief, colour and roughness is enough.
 
-Con un pezzo lungo 16 cm e una sgorbia larga 8 mm, provare 64 e 128 celle lungo l’asse maggiore. Il passo passa da 2,5 a 1,25 mm e il filo occupa circa tre o sei celle. Dimezzare il passo sui tre assi moltiplica per otto il numero di celle di una griglia densa. Sono configurazioni da confrontare sul PC di sviluppo. Misurare il tempo del taglio e della ricostruzione mesh durante una passata lunga. Se ricostruire tutto il pezzo causa scatti, suddividerlo in sezioni e aggiornare quelle toccate, includendo il margine necessario al mesher sui bordi.
+With a piece 16 cm long and a gouge 8 mm wide, try 64 and 128 cells along the major axis. The step goes from 2.5 to 1.25 mm and the edge occupies about three or six cells. Halving the step on all three axes multiplies by eight the number of cells of a dense grid. These are configurations to compare on the development PC. Measure the time of the cut and of the mesh rebuild during a long pass. If rebuilding the whole piece causes stutters, divide it into sections and update the touched ones, including the margin the mesher needs on the edges.
 
-### Trucioli e prestazioni
+### Shavings and performance
 
-Un ricciolo cresce sulla lama, cade sul banco e si aggiunge al mucchio. Il dettaglio visivo conta in tutti e tre i momenti, mentre la fisica serve soprattutto durante la caduta.
+A curl grows on the blade, falls on the bench and joins the pile. Visual detail matters in all three moments, while physics is mostly needed during the fall.
 
-#### Individuare il costo
+#### Finding the cost
 
-Ripetere la stessa passata sullo stesso blocco, prima con la generazione dei trucioli attiva e poi disattivandola. Lasciare attivo l’intaglio in entrambe le prove. In **Debugger → Profiler** confrontare tempo per frame e tempo di fisica. In **Monitors** seguire numero di nodi, corpi fisici attivi e draw call. [Profiler di Godot 4.7](https://docs.godotengine.org/en/4.7/tutorials/scripting/debug/the_profiler.html) · [Monitor delle prestazioni](https://docs.godotengine.org/en/4.7/classes/class_performance.html)
+Repeat the same pass on the same block, first with shaving generation on and then turning it off. Keep the carving active in both tests. In **Debugger → Profiler** compare time per frame and physics time. In **Monitors** follow the number of nodes, active physics bodies and draw calls. [Godot 4.7 Profiler](https://docs.godotengine.org/en/4.7/tutorials/scripting/debug/the_profiler.html) · [Performance monitors](https://docs.godotengine.org/en/4.7/classes/class_performance.html)
 
-| Sintomo | Intervento da verificare |
+| Symptom | Intervention to check |
 |---|---|
-| Un picco coincide con il distacco di ogni ricciolo. | Contare quante scene e mesh vengono create per passata. Riutilizzare i corpi e aggiornare un solo ricciolo sulla lama. |
-| Il frame resta lento anche a lama ferma. | Se aumentano tempo di fisica e corpi attivi, limitare corpi e collisioni. Se aumentano le draw call, raggruppare i trucioli depositati. |
-| Gli scatti persistono con la generazione dei trucioli disattivata. | Misurare separatamente modifica del volume, ricostruzione della mesh e aggiornamento del collider del pezzo. |
+| A spike coincides with the detachment of each curl. | Count how many scenes and meshes are created per pass. Reuse the bodies and update a single curl on the blade. |
+| The frame stays slow even with the blade still. | If physics time and active bodies increase, limit bodies and collisions. If draw calls increase, group the deposited shavings. |
+| The stutters persist with shaving generation turned off. | Measure separately the volume edit, the mesh rebuild and the update of the piece's collider. |
 
-#### Dalla lama al camino
+#### From the blade to the fireplace
 
-1. **Sulla lama.** Allungare un solo nastro in base alla distanza percorsa mentre il filo asporta legno. A mouse fermo o nel vuoto la crescita si interrompe. Il rilascio o il raggiungimento della lunghezza scelta provoca il distacco. La quantità prodotta resta così indipendente dalla frequenza degli eventi del mouse.
-2. **Durante la caduta.** Come prima configurazione da misurare, predisporre otto `RigidBody3D` riutilizzabili con una forma di collisione semplice. Tramite layer e mask farli collidere con il banco e il pavimento, escludendo le collisioni reciproche. Se gli otto corpi sono occupati, usare una breve caduta animata per i nuovi frammenti. Al riuso ripristinare posizione, velocità e stato del corpo.
-3. **Sul banco o sul pavimento.** Quando il ricciolo si ferma, trasferire la sua posa in un `MultiMeshInstance3D` e disattivare fisica, collisioni e visualizzazione del corpo riciclato. Usare due o tre mesh condivise, una per variante di ricciolo, con un MultiMesh per variante. Imporre un limite anche alle istanze visibili. Superata la soglia, il nuovo materiale fa crescere un piccolo mucchio. [MultiMesh in Godot 4.7](https://docs.godotengine.org/en/4.7/tutorials/performance/using_multimesh.html)
-4. **Raccolta.** Una sola area di interazione permette di prendere una manciata dal mucchio e portarla al camino. Ridurne la quantità al prelievo. Se serve raccogliere un ricciolo preciso, riservare l’interazione individuale agli ultimi due o tre prodotti.
+1. **On the blade.** Extend a single ribbon according to the distance travelled while the edge removes wood. With the mouse still or in the void the growth stops. Release or reaching the chosen length causes the detachment. The quantity produced thus stays independent of the frequency of the mouse events.
+2. **During the fall.** As a first configuration to measure, prepare eight reusable `RigidBody3D` with a simple collision shape. Through layers and masks make them collide with the bench and the floor, excluding mutual collisions. If the eight bodies are busy, use a short animated fall for the new fragments. On reuse restore the body's position, velocity and state.
+3. **On the bench or on the floor.** When the curl stops, transfer its pose into a `MultiMeshInstance3D` and disable physics, collisions and display of the recycled body. Use two or three shared meshes, one per curl variant, with one MultiMesh per variant. Also impose a limit on the visible instances. Beyond the threshold, the new material makes a small pile grow. [MultiMesh in Godot 4.7](https://docs.godotengine.org/en/4.7/tutorials/performance/using_multimesh.html)
+4. **Collecting.** A single interaction area lets you take a handful from the pile and carry it to the fireplace. Reduce its quantity when taking. If you need to pick up a specific curl, reserve the individual interaction for the last two or three products.
 
-#### Prova sul banco
+#### Test on the bench
 
-Intagliare per un minuto e lasciare ferma la sgorbia per dieci secondi. Confrontare in millisecondi la prima e l’ultima passata. Il mucchio deve crescere, i corpi attivi devono tornare vicino al valore iniziale dopo la caduta e il tempo per frame deve restare stabile lungo la sessione. Ripetere nelle stesse condizioni dopo ciascuna modifica per capire quale intervento ha inciso.
+Carve for a minute and leave the gouge still for ten seconds. Compare in milliseconds the first and the last pass. The pile must grow, the active bodies must return close to the initial value after the fall and the time per frame must stay stable throughout the session. Repeat under the same conditions after each change to understand which intervention made a difference.
 
-### Prove giocabili in ordine di sviluppo
+### Playable tests in order of development
 
-1. **Spigolo.** Scavare un blocco senza texture, ruotarlo di 90 gradi e riprendere il taglio dall’altra faccia. Il solco deve essere continuo.
-2. **Cresta.** Incidere due solchi paralleli e attraversarli di lato. Nel vuoto il filo tace, sulla cresta stacca un truciolo, nel secondo solco il truciolo si interrompe.
-3. **Sagoma.** Far emergere l’uovo con la guida, disattivarla e incidere una tacca. Riattivando la guida la tacca resta visibile.
-4. **Dal banco al camino.** Raccogliere un truciolo e un ritaglio segnato dalla sgorbia. Sedendosi davanti al fuoco, il primo si consuma rapidamente mentre il ritaglio conserva il solco durante l’annerimento.
+1. **Edge.** Dig a block without texture, rotate it by 90 degrees and resume the cut from the other face. The groove must be continuous.
+2. **Ridge.** Carve two parallel grooves and cross them sideways. In the void the edge is silent, on the ridge it detaches a shaving, in the second groove the shaving stops.
+3. **Shape.** Make the egg emerge with the guide, switch it off and carve a notch. When the guide is switched back on the notch stays visible.
+4. **From the bench to the fireplace.** Pick up a shaving and an offcut marked by the gouge. Sitting in front of the fire, the first is consumed quickly while the offcut keeps the groove during the blackening.

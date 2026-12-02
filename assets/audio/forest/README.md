@@ -1,138 +1,138 @@
-# Suoni del bosco (taglio degli alberi e ambiente)
+# Forest sounds (tree felling and ambience)
 
-Registrazioni vere scaricate da [Freesound](https://freesound.org).
-**Tutte sono CC0 (pubblico dominio)**: si possono usare, modificare e vendere senza
-chiedere niente e senza obbligo di citare l'autore. La licenza ("Creative Commons 0") è
-stata controllata sulla pagina di ciascun suono l'1/12/2026. Gli autori sono citati lo
-stesso, per cortesia, qui e in `CREDITS.md`.
+Real recordings downloaded from [Freesound](https://freesound.org).
+**All of them are CC0 (public domain)**: they can be used, modified and sold without
+asking anyone and without any obligation to credit the author. The license ("Creative Commons 0") was
+checked on the page of each sound on 2026-12-01. The authors are credited anyway,
+as a courtesy, here and in `CREDITS.md`.
 
-Come per il camino, i file di partenza sono le anteprime pubbliche ad alta qualità di
-Freesound (OGG Vorbis ~192 kbps): l'originale a piena qualità (WAV/FLAC) richiede un
-account. Se un suono ti piace e vuoi rifarlo meglio, accedi a Freesound e scarica
-l'originale dalla stessa pagina.
+As with the fireplace, the starting files are Freesound's high-quality public previews
+(OGG Vorbis ~192 kbps): the full-quality original (WAV/FLAC) requires an
+account. If you like a sound and want to redo it better, log in to Freesound and download
+the original from the same page.
 
-Per ora nessuno script del gioco li carica: i nomi seguono la stessa regola del camino
-(il prefisso decide il ruolo, il numero è la variante), così un futuro `bosco_audio.gd`
-può caricarli tutti per prefisso.
+For now no game script loads them: the names follow the same rule as the fireplace
+(the prefix decides the role, the number is the variant), so a future `forest_audio.gd`
+can load them all by prefix.
 
-| Prefisso | Quando suona |
+| Prefix | When it plays |
 |---|---|
-| `ascia_colpo_` | colpo d'ascia pieno nel tronco |
-| `ascia_colpo_leggero_` | colpo debole o di striscio (6 dB più piano dei colpi pieni, apposta) |
-| `ascia_fruscio_` | l'ascia che fende l'aria (4 file, preparati con i suoni del banco: vedi `assets/audio/wood/README.md`) |
-| `albero_scricchiolio_` | l'albero sta per cadere: il legno geme e la cerniera si strappa |
-| `albero_caduta_` | l'albero cade: rami che fischiano/frusciano e schianto a terra |
-| `albero_tonfo_` | tonfo secco di un tronco pesante sul terreno (rimbalzo, rotolata) |
-| `foglie_fruscio_` | fruscio di rami e foglie (chioma che si assesta, cespugli) |
-| `bosco_ambiente_` | letto in loop: bosco calmo, uccelli lontani, vento leggero |
-| `torrente_` | letto in loop: ruscello |
+| `axe_hit_` | full axe hit in the trunk |
+| `axe_hit_light_` | weak or glancing hit (6 dB quieter than the full hits, on purpose) |
+| `axe_swish_` | the axe cutting through the air (4 files, prepared with the bench sounds: see `assets/audio/wood/README.md`) |
+| `tree_creak_` | the tree is about to fall: the wood groans and the hinge tears |
+| `tree_fall_` | the tree falls: branches whistling/rustling and the crash to the ground |
+| `tree_thud_` | dry thud of a heavy trunk on the ground (bounce, roll) |
+| `leaves_rustle_` | rustle of branches and leaves (canopy settling, bushes) |
+| `forest_ambience_` | loop bed: calm forest, distant birds, light wind |
+| `stream_` | loop bed: brook |
 
-## I file
+## The files
 
-Formato: WAV PCM 16 bit, 44,1 kHz; mono tutti tranne `bosco_ambiente_01` (stereo, è un
-letto non posizionato). Godot li importa compressi QOA. Le durate sono in secondi; il
-"tratto" è la parte dell'originale usata.
+Format: WAV PCM 16 bit, 44.1 kHz; all mono except `forest_ambience_01` (stereo, it is an
+unpositioned bed). Godot imports them compressed as QOA. Durations are in seconds; the
+"section" is the part of the original used.
 
-### Colpi d'ascia
+### Axe hits
 
-| File | Durata | Sorgente (autore, tratto usato) | Modifiche |
+| File | Duration | Source (author, section used) | Edits |
 |---|---|---|---|
-| `ascia_colpo_01.wav` | 0.70 s | [706978](https://freesound.org/people/JesterWhoo/sounds/706978/) di JesterWhoo, 4.456–5.156 s | mono, colpo a 4.466 s, passa-alto 50 Hz, decadimento dopo 100 ms (tau 160 ms) per abbassare il fondo (uccelli, vento), dissolvenze 5/80 ms, picco -3 dBFS |
-| `ascia_colpo_02.wav` | 0.70 s | [706978](https://freesound.org/people/JesterWhoo/sounds/706978/) di JesterWhoo, 9.174–9.874 s | come sopra, colpo a 9.184 s |
-| `ascia_colpo_03.wav` | 0.70 s | [706978](https://freesound.org/people/JesterWhoo/sounds/706978/) di JesterWhoo, 14.055–14.755 s | come sopra, colpo a 14.065 s |
-| `ascia_colpo_04.wav` | 0.70 s | [708273](https://freesound.org/people/MioMeg/sounds/708273/) di MioMeg, 1.605–2.305 s | come sopra, colpo a 1.615 s |
-| `ascia_colpo_05.wav` | 0.70 s | [708273](https://freesound.org/people/MioMeg/sounds/708273/) di MioMeg, 10.05–10.75 s | come sopra, colpo a 10.060 s |
-| `ascia_colpo_06.wav` | 0.60 s | [753925](https://freesound.org/people/xkeril/sounds/753925/) di xkeril, 5.863–6.463 s | mono, colpo a 5.873 s, passa-alto 50 Hz, decadimento dopo 80 ms (tau 140 ms), dissolvenze 5/80 ms, picco -3 dBFS |
-| `ascia_colpo_leggero_01.wav` | 0.60 s | [708203](https://freesound.org/people/Kate_is_yellow/sounds/708203/) di Kate_is_yellow, 1.977–2.577 s | mono, colpo a 1.987 s, passa-alto 60 Hz, decadimento dopo 60 ms (tau 120 ms), dissolvenze 5/80 ms, picco -9 dBFS |
-| `ascia_colpo_leggero_02.wav` | 0.60 s | [708203](https://freesound.org/people/Kate_is_yellow/sounds/708203/) di Kate_is_yellow, 3.571–4.171 s | come sopra, colpo a 3.581 s |
+| `axe_hit_01.wav` | 0.70 s | [706978](https://freesound.org/people/JesterWhoo/sounds/706978/) by JesterWhoo, 4.456–5.156 s | mono, hit at 4.466 s, high-pass 50 Hz, decay after 100 ms (tau 160 ms) to lower the background (birds, wind), fades 5/80 ms, peak -3 dBFS |
+| `axe_hit_02.wav` | 0.70 s | [706978](https://freesound.org/people/JesterWhoo/sounds/706978/) by JesterWhoo, 9.174–9.874 s | as above, hit at 9.184 s |
+| `axe_hit_03.wav` | 0.70 s | [706978](https://freesound.org/people/JesterWhoo/sounds/706978/) by JesterWhoo, 14.055–14.755 s | as above, hit at 14.065 s |
+| `axe_hit_04.wav` | 0.70 s | [708273](https://freesound.org/people/MioMeg/sounds/708273/) by MioMeg, 1.605–2.305 s | as above, hit at 1.615 s |
+| `axe_hit_05.wav` | 0.70 s | [708273](https://freesound.org/people/MioMeg/sounds/708273/) by MioMeg, 10.05–10.75 s | as above, hit at 10.060 s |
+| `axe_hit_06.wav` | 0.60 s | [753925](https://freesound.org/people/xkeril/sounds/753925/) by xkeril, 5.863–6.463 s | mono, hit at 5.873 s, high-pass 50 Hz, decay after 80 ms (tau 140 ms), fades 5/80 ms, peak -3 dBFS |
+| `axe_hit_light_01.wav` | 0.60 s | [708203](https://freesound.org/people/Kate_is_yellow/sounds/708203/) by Kate_is_yellow, 1.977–2.577 s | mono, hit at 1.987 s, high-pass 60 Hz, decay after 60 ms (tau 120 ms), fades 5/80 ms, peak -9 dBFS |
+| `axe_hit_light_02.wav` | 0.60 s | [708203](https://freesound.org/people/Kate_is_yellow/sounds/708203/) by Kate_is_yellow, 3.571–4.171 s | as above, hit at 3.581 s |
 
-### L'albero che cade
+### The falling tree
 
-| File | Durata | Sorgente (autore, tratto usato) | Modifiche |
+| File | Duration | Source (author, section used) | Edits |
 |---|---|---|---|
-| `albero_scricchiolio_01.wav` | 3.00 s | [140047](https://freesound.org/people/felix.blume/sounds/140047/) di felix.blume, 9.25–12.25 s | mono, passa-alto 35 Hz, dissolvenze 30/600 ms, picco -3 dBFS. Gemito profondo del tronco (sotto i 350 Hz) |
-| `albero_scricchiolio_02.wav` | 3.00 s | [869103](https://freesound.org/people/ozymandias37/sounds/869103/) di ozymandias37, 2.45–5.45 s | mono, passa-alto 60 Hz, passa-basso 12 kHz (tolto un fischio acuto del telefono), dissolvenze 10/400 ms, picco -3 dBFS. Schiocchi secchi in serie: fibre che si strappano |
-| `albero_scricchiolio_03.wav` | 2.85 s | [670300](https://freesound.org/people/bruno.auzet/sounds/670300/) di bruno.auzet, 0–2.85 s | mono, passa-alto 50 Hz, dissolvenze 10/400 ms, picco -3 dBFS. Crepitio del tronco che comincia a piegarsi |
-| `albero_caduta_01.wav` | 6.00 s | [670300](https://freesound.org/people/bruno.auzet/sounds/670300/) di bruno.auzet, 2.6–8.6 s | mono, passa-alto 30 Hz, dissolvenze 20/1200 ms, picco -2 dBFS. Fruscio della chioma, schianto a ~3.3 s; tagliate fuori le voci ("bravo") dopo i 10 s |
-| `albero_caduta_02.wav` | 5.20 s | [869103](https://freesound.org/people/ozymandias37/sounds/869103/) di ozymandias37, 5.5–10.7 s | mono, passa-alto 30 Hz, passa-basso 12 kHz, dissolvenze 50/1200 ms, picco -2 dBFS. Pino secco: scrocchi e schianto a ~1.4 s |
-| `albero_caduta_03.wav` | 6.00 s | [515313](https://freesound.org/people/matt_beer/sounds/515313/) di matt_beer, 1.2–7.2 s | mono, passa-alto 60 Hz (vento sul microfono), dissolvenze 20/1200 ms, picco -2 dBFS. Schiocco, fruscio e tonfo smorzato a ~2.4 s |
-| `albero_tonfo_01.wav` | 1.26 s | [550918](https://freesound.org/people/Profispiesser/sounds/550918/) di Profispiesser, 0.744–2.0 s | mono, passa-alto 30 Hz, dissolvenze 5/300 ms, picco -2 dBFS |
-| `albero_tonfo_02.wav` | 1.09 s | [584891](https://freesound.org/people/KrystianPawlowski/sounds/584891/) di KrystianPawlowski, 3.911–5.0 s | mono, passa-alto 30 Hz, dissolvenze 5/300 ms, picco -2 dBFS |
-| `foglie_fruscio_01.wav` | 3.20 s | [445788](https://freesound.org/people/DDT197/sounds/445788/) di DDT197, 5.6–8.8 s | mono, passa-alto 80 Hz, dissolvenze 150/600 ms, picco -3 dBFS |
+| `tree_creak_01.wav` | 3.00 s | [140047](https://freesound.org/people/felix.blume/sounds/140047/) by felix.blume, 9.25–12.25 s | mono, high-pass 35 Hz, fades 30/600 ms, peak -3 dBFS. Deep groan of the trunk (below 350 Hz) |
+| `tree_creak_02.wav` | 3.00 s | [869103](https://freesound.org/people/ozymandias37/sounds/869103/) by ozymandias37, 2.45–5.45 s | mono, high-pass 60 Hz, low-pass 12 kHz (removed a high-pitched whistle from the phone), fades 10/400 ms, peak -3 dBFS. Dry snaps in a series: fibers tearing |
+| `tree_creak_03.wav` | 2.85 s | [670300](https://freesound.org/people/bruno.auzet/sounds/670300/) by bruno.auzet, 0–2.85 s | mono, high-pass 50 Hz, fades 10/400 ms, peak -3 dBFS. Crackling of the trunk starting to bend |
+| `tree_fall_01.wav` | 6.00 s | [670300](https://freesound.org/people/bruno.auzet/sounds/670300/) by bruno.auzet, 2.6–8.6 s | mono, high-pass 30 Hz, fades 20/1200 ms, peak -2 dBFS. Rustle of the canopy, crash at ~3.3 s; voices ("bravo") after 10 s cut out |
+| `tree_fall_02.wav` | 5.20 s | [869103](https://freesound.org/people/ozymandias37/sounds/869103/) by ozymandias37, 5.5–10.7 s | mono, high-pass 30 Hz, low-pass 12 kHz, fades 50/1200 ms, peak -2 dBFS. Dry pine: crunches and crash at ~1.4 s |
+| `tree_fall_03.wav` | 6.00 s | [515313](https://freesound.org/people/matt_beer/sounds/515313/) by matt_beer, 1.2–7.2 s | mono, high-pass 60 Hz (wind on the microphone), fades 20/1200 ms, peak -2 dBFS. Snap, rustle and muffled thud at ~2.4 s |
+| `tree_thud_01.wav` | 1.26 s | [550918](https://freesound.org/people/Profispiesser/sounds/550918/) by Profispiesser, 0.744–2.0 s | mono, high-pass 30 Hz, fades 5/300 ms, peak -2 dBFS |
+| `tree_thud_02.wav` | 1.09 s | [584891](https://freesound.org/people/KrystianPawlowski/sounds/584891/) by KrystianPawlowski, 3.911–5.0 s | mono, high-pass 30 Hz, fades 5/300 ms, peak -2 dBFS |
+| `leaves_rustle_01.wav` | 3.20 s | [445788](https://freesound.org/people/DDT197/sounds/445788/) by DDT197, 5.6–8.8 s | mono, high-pass 80 Hz, fades 150/600 ms, peak -3 dBFS |
 
-### Letti in loop
+### Loop beds
 
-| File | Durata | Sorgente (autore, tratto usato) | Modifiche |
+| File | Duration | Source (author, section used) | Edits |
 |---|---|---|---|
-| `bosco_ambiente_01.wav` | 50.00 s | [627064](https://freesound.org/people/KaleidacousticsAudio/sounds/627064/) di KaleidacousticsAudio, 110–162 s | stereo (registrazione binaurale), passa-alto 150 Hz (rombo del vento sui microfoni), anello con dissolvenza incrociata di 2 s, picco -6 dBFS (circa -27 LUFS) |
-| `torrente_01.wav` | 29.00 s | [734931](https://freesound.org/people/Vrymaa/sounds/734931/) di Vrymaa, 0.5–31.5 s | mono, passa-alto 60 Hz, anello con dissolvenza incrociata di 2 s, picco -6 dBFS (circa -28 LUFS) |
+| `forest_ambience_01.wav` | 50.00 s | [627064](https://freesound.org/people/KaleidacousticsAudio/sounds/627064/) by KaleidacousticsAudio, 110–162 s | stereo (binaural recording), high-pass 150 Hz (wind rumble on the microphones), loop closed with a 2 s crossfade, peak -6 dBFS (about -27 LUFS) |
+| `stream_01.wav` | 29.00 s | [734931](https://freesound.org/people/Vrymaa/sounds/734931/) by Vrymaa, 0.5–31.5 s | mono, high-pass 60 Hz, loop closed with a 2 s crossfade, peak -6 dBFS (about -28 LUFS) |
 
-Licenza di tutte le sorgenti: [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
+License of all the sources: [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
 
-## Le registrazioni originali
+## The original recordings
 
-In `originali/` ci sono le anteprime scaricate, intere e non toccate, con il numero
-Freesound nel nome (Godot non le importa: c'è un file `.gdignore`). Servono per
-ritagliare di nuovo un suono in Audacity. Ci sono anche alcune registrazioni scaricate
-come alternative e non usate (tutte CC0, controllate allo stesso modo).
+In `originals/` are the downloaded previews, whole and untouched, with the Freesound
+number in the name (Godot does not import them: there is a `.gdignore` file). They are used
+to cut a sound again in Audacity. There are also a few recordings downloaded
+as alternatives and not used (all CC0, checked in the same way).
 
-| Numero | Titolo | Autore | Durata | Usato in | Pagina |
+| Number | Title | Author | Duration | Used in | Page |
 |---|---|---|---|---|---|
-| 706978 | Chopping a tree trunk with an Axe. OWI.wav | JesterWhoo | 16.0 s | `ascia_colpo_01-03` | https://freesound.org/people/JesterWhoo/sounds/706978/ |
-| 708273 | Hitting tree stump with Axe | MioMeg | 11.5 s | `ascia_colpo_04-05` | https://freesound.org/people/MioMeg/sounds/708273/ |
-| 753925 | Axe chopping wood | xkeril | 12.9 s | `ascia_colpo_06` | https://freesound.org/people/xkeril/sounds/753925/ |
-| 708203 | Hitting Axe into Tree: Outside tree, large tree, birds chirping in the background, slow swings… | Kate_is_yellow | 4.8 s | `ascia_colpo_leggero_01-02` | https://freesound.org/people/Kate_is_yellow/sounds/708203/ |
-| 140047 | A tree is creaking in the patagonian forest of Argentina in a deep creaky sound. | felix.blume | 272.0 s | `albero_scricchiolio_01` | https://freesound.org/people/felix.blume/sounds/140047/ |
-| 869103 | Tall dead tree splintering then falling to ground with crashing Impact | ozymandias37 | 10.7 s | `albero_scricchiolio_02`, `albero_caduta_02` | https://freesound.org/people/ozymandias37/sounds/869103/ |
-| 670300 | tree cut down.wav | bruno.auzet | 13.7 s | `albero_scricchiolio_03`, `albero_caduta_01` | https://freesound.org/people/bruno.auzet/sounds/670300/ |
-| 515313 | timber tree falling 1 | matt_beer | 9.5 s | `albero_caduta_03` | https://freesound.org/people/matt_beer/sounds/515313/ |
-| 550918 | FXSaSc Wood Tree Trunk Impact Ground Forest 5 Variants | Profispiesser | 17.9 s | `albero_tonfo_01` | https://freesound.org/people/Profispiesser/sounds/550918/ |
-| 584891 | big log on dirt throwing.wav | KrystianPawlowski | 14.8 s | `albero_tonfo_02` | https://freesound.org/people/KrystianPawlowski/sounds/584891/ |
-| 445788 | Rustling foliage.WAV | DDT197 | 19.4 s | `foglie_fruscio_01` | https://freesound.org/people/DDT197/sounds/445788/ |
-| 627064 | Ambiance_Forest (Birds, wind).wav | KaleidacousticsAudio | 220.1 s | `bosco_ambiente_01` | https://freesound.org/people/KaleidacousticsAudio/sounds/627064/ |
-| 734931 | River - Light stream, daytime | Vrymaa | 32.1 s | `torrente_01` | https://freesound.org/people/Vrymaa/sounds/734931/ |
-| 401730 | Felling a tree with an axe | tomattka | 15.8 s | — (colpi fitti e rimbombanti, alcuni saturati) | https://freesound.org/people/tomattka/sounds/401730/ |
-| 410768 | axe chopping (in the forest) | Selector | 191.0 s | — (tanti colpi, vicini e lontani: buona riserva) | https://freesound.org/people/Selector/sounds/410768/ |
-| 354104 | splitting an old tree trunk, close up, one single crack, H6.wav | Bini_trns | 5.5 s | — (un solo schiocco a 2.4 s) | https://freesound.org/people/Bini_trns/sounds/354104/ |
-| 139952 | A Tree Falling Down.wav | ecfike | 4.5 s | — (saturato nell'originale) | https://freesound.org/people/ecfike/sounds/139952/ |
+| 706978 | Chopping a tree trunk with an Axe. OWI.wav | JesterWhoo | 16.0 s | `axe_hit_01-03` | https://freesound.org/people/JesterWhoo/sounds/706978/ |
+| 708273 | Hitting tree stump with Axe | MioMeg | 11.5 s | `axe_hit_04-05` | https://freesound.org/people/MioMeg/sounds/708273/ |
+| 753925 | Axe chopping wood | xkeril | 12.9 s | `axe_hit_06` | https://freesound.org/people/xkeril/sounds/753925/ |
+| 708203 | Hitting Axe into Tree: Outside tree, large tree, birds chirping in the background, slow swings… | Kate_is_yellow | 4.8 s | `axe_hit_light_01-02` | https://freesound.org/people/Kate_is_yellow/sounds/708203/ |
+| 140047 | A tree is creaking in the patagonian forest of Argentina in a deep creaky sound. | felix.blume | 272.0 s | `tree_creak_01` | https://freesound.org/people/felix.blume/sounds/140047/ |
+| 869103 | Tall dead tree splintering then falling to ground with crashing Impact | ozymandias37 | 10.7 s | `tree_creak_02`, `tree_fall_02` | https://freesound.org/people/ozymandias37/sounds/869103/ |
+| 670300 | tree cut down.wav | bruno.auzet | 13.7 s | `tree_creak_03`, `tree_fall_01` | https://freesound.org/people/bruno.auzet/sounds/670300/ |
+| 515313 | timber tree falling 1 | matt_beer | 9.5 s | `tree_fall_03` | https://freesound.org/people/matt_beer/sounds/515313/ |
+| 550918 | FXSaSc Wood Tree Trunk Impact Ground Forest 5 Variants | Profispiesser | 17.9 s | `tree_thud_01` | https://freesound.org/people/Profispiesser/sounds/550918/ |
+| 584891 | big log on dirt throwing.wav | KrystianPawlowski | 14.8 s | `tree_thud_02` | https://freesound.org/people/KrystianPawlowski/sounds/584891/ |
+| 445788 | Rustling foliage.WAV | DDT197 | 19.4 s | `leaves_rustle_01` | https://freesound.org/people/DDT197/sounds/445788/ |
+| 627064 | Ambiance_Forest (Birds, wind).wav | KaleidacousticsAudio | 220.1 s | `forest_ambience_01` | https://freesound.org/people/KaleidacousticsAudio/sounds/627064/ |
+| 734931 | River - Light stream, daytime | Vrymaa | 32.1 s | `stream_01` | https://freesound.org/people/Vrymaa/sounds/734931/ |
+| 401730 | Felling a tree with an axe | tomattka | 15.8 s | — (dense, booming hits, some saturated) | https://freesound.org/people/tomattka/sounds/401730/ |
+| 410768 | axe chopping (in the forest) | Selector | 191.0 s | — (lots of hits, near and far: a good reserve) | https://freesound.org/people/Selector/sounds/410768/ |
+| 354104 | splitting an old tree trunk, close up, one single crack, H6.wav | Bini_trns | 5.5 s | — (a single snap at 2.4 s) | https://freesound.org/people/Bini_trns/sounds/354104/ |
+| 139952 | A Tree Falling Down.wav | ecfike | 4.5 s | — (saturated in the original) | https://freesound.org/people/ecfike/sounds/139952/ |
 | 515312 | timber tree falling 2 | matt_beer | 6.1 s | — | https://freesound.org/people/matt_beer/sounds/515312/ |
-| 150203 | falling gumtree.wav | ianoboe | 30.6 s | — (caduta a 22–27 s) | https://freesound.org/people/ianoboe/sounds/150203/ |
+| 150203 | falling gumtree.wav | ianoboe | 30.6 s | — (fall at 22–27 s) | https://freesound.org/people/ianoboe/sounds/150203/ |
 | 635053 | Rustling Foliage in Forest | sillygrizzlies | 7.1 s | — | https://freesound.org/people/sillygrizzlies/sounds/635053/ |
-| 570492 | Ambiance_Natural_Forest_Birds_Wind_Loop_Stereo.wav | Nox_Sound | 29.9 s | — (già in loop, molto vento) | https://freesound.org/people/Nox_Sound/sounds/570492/ |
-| 405140 | Autumn leaves falling on forest floor, moderate wind (loopable) | Mjeno | 19.5 s | — (foglie che cadono, si ripete già da solo) | https://freesound.org/people/Mjeno/sounds/405140/ |
-| 853672 | The sound of a babbling brook | hoshisato | 31.5 s | — (più gorgogliante, ma molto rombo) | https://freesound.org/people/hoshisato/sounds/853672/ |
+| 570492 | Ambiance_Natural_Forest_Birds_Wind_Loop_Stereo.wav | Nox_Sound | 29.9 s | — (already a loop, lots of wind) | https://freesound.org/people/Nox_Sound/sounds/570492/ |
+| 405140 | Autumn leaves falling on forest floor, moderate wind (loopable) | Mjeno | 19.5 s | — (falling leaves, it already repeats by itself) | https://freesound.org/people/Mjeno/sounds/405140/ |
+| 853672 | The sound of a babbling brook | hoshisato | 31.5 s | — (more babbling, but a lot of rumble) | https://freesound.org/people/hoshisato/sounds/853672/ |
 | 394304 | Bubble, murmur of small stream in Sweden, Spring (01) | dankri2 | 17.4 s | — | https://freesound.org/people/dankri2/sounds/394304/ |
 
-## Come modificarli con Audacity
+## How to edit them with Audacity
 
-Come per il camino (vedi `assets/audio/fire/README.md`): apri il `.wav` (o l'originale
-in `originali/`), modifica, **File → Esporta audio** con lo stesso nome, WAV 16 bit
-44100 Hz, mono per i suoni brevi. Per aggiungere una variante basta un nuovo numero
-(`ascia_colpo_07.wav`).
+As with the fireplace (see `assets/audio/fire/README.md`): open the `.wav` (or the original
+in `originals/`), edit, **File → Export Audio** with the same name, WAV 16 bit
+44100 Hz, mono for the short sounds. To add a variant, just use a new number
+(`axe_hit_07.wav`).
 
-- **Volume**: colpi, scricchiolii e fruscio a picco -3 dBFS; cadute e tonfi a -2 dBFS;
-  i colpi leggeri a -9 dBFS apposta (sono più deboli). I due letti sono a picco -6 dBFS:
-  il volume percepito (circa -27/-28 LUFS) è deciso dal picco, per non schiacciare gli
-  uccelli e gli spruzzi con un limitatore. Il mix generale va fatto nel codice.
-- **Loop senza clic**: i due letti sono già chiusi ad anello (2 s di dissolvenza
-  incrociata). Nel `.import` va attivato il loop (`edit/loop_mode=2`) o lo fa il codice.
+- **Volume**: hits, creaks and rustle at a peak of -3 dBFS; falls and thuds at -2 dBFS;
+  the light hits at -9 dBFS on purpose (they are weaker). The two beds are at a peak of -6 dBFS:
+  the perceived loudness (about -27/-28 LUFS) is set by the peak, so as not to squash the
+  birds and the splashes with a limiter. The overall mix is done in the code.
+- **Click-free loops**: the two beds are already closed into a ring (2 s crossfade).
+  In the `.import` the loop must be enabled (`edit/loop_mode=2`) or the code does it.
 
-## Come sono stati preparati (rifarli da capo)
+## How they were prepared (to redo them from scratch)
 
-In `strumenti/` c'è lo script che li ha creati dagli originali (`build.py`; serve numpy
-e ffmpeg): `python -I build.py ../originali ..` . `manifest.json` elenca, per ogni file,
-sorgente, tratto, modifiche, picco e LUFS. Riassunto:
+In `tools/` is the script that created them from the originals (`build.py`; it needs numpy
+and ffmpeg): `python -I build.py ../originals ..` . `manifest.json` lists, for each file,
+the source, section, edits, peak and LUFS. Summary:
 
-- **colpi d'ascia**: l'inizio del colpo trovato in automatico vicino al punto scelto,
-  10 ms prima del colpo, finestra di 0,6–0,7 s con la coda naturale; poi una discesa
-  esponenziale che abbassa il fondo (uccelli, vento) dopo i primi 60–100 ms; scartati i
-  colpi saturati e quelli con un secondo colpo nella coda;
-- **scricchiolii, cadute, tonfi, fruscio**: tratti scelti guardando lo spettrogramma,
-  solo filtri (passa-alto contro il rombo del vento, passa-basso a 12 kHz dove c'era un
-  fischio del registratore) e dissolvenze;
-- **letti**: tratto più calmo e senza eventi (niente voci, aerei o colpi), chiuso ad
-  anello con dissolvenza incrociata a potenza costante.
+- **axe hits**: the start of the hit found automatically near the chosen point,
+  10 ms before the hit, a window of 0.6–0.7 s with the natural tail; then an
+  exponential decay that lowers the background (birds, wind) after the first 60–100 ms; saturated
+  hits and those with a second hit in the tail discarded;
+- **creaks, falls, thuds, rustle**: sections chosen by looking at the spectrogram,
+  filters only (high-pass against wind rumble, low-pass at 12 kHz where there was a
+  recorder whistle) and fades;
+- **beds**: calmest section with no events (no voices, planes or hits), closed
+  into a loop with a constant-power crossfade.
 
-Nessuna registrazione è stata ascoltata da chi li ha preparati (sono stati scelti e
-controllati con misure e spettrogrammi: picco, saturazione, colpi nella coda, giunzione
-dei loop): **vale la pena ascoltarli** e sostituire quelli che non convincono.
+None of the recordings was listened to by whoever prepared them (they were chosen and
+checked with measurements and spectrograms: peak, saturation, hits in the tail, loop
+joins): **it is worth listening to them** and replacing the ones that are not convincing.

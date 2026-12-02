@@ -1,5 +1,5 @@
-// Sagoma guida vista "ai raggi X": si vede attraverso il legno come un contorno
-// luminoso (più forte sui bordi, quasi invisibile di fronte).
+// Guide shape seen "X-ray": it shows through the wood as a glowing outline
+// (stronger at the edges, almost invisible head-on).
 shader_type spatial;
 render_mode unshaded, cull_back, depth_test_disabled, depth_draw_never, blend_mix;
 
@@ -8,7 +8,7 @@ uniform float strength = 1.0;
 
 void fragment() {
 	float facing = clamp(dot(NORMAL, VIEW), 0.0, 1.0);
-	// bordo della sagoma netto e ben visibile, interno appena velato
+	// sharp, clearly visible shape edge, interior barely veiled
 	float rim = smoothstep(0.55, 0.15, facing);
 	ALBEDO = mix(tint * 0.8, vec3(0.85, 0.97, 1.0), rim);
 	ALPHA = (0.1 + rim * 0.75) * strength;

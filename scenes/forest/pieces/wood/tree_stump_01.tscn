@@ -10,6 +10,6 @@ model = "tree_stump_01"
 sink = 0.06872010469436646
 autumn = 0.0
 
-[node name="Modello" type="MeshInstance3D" parent="." unique_id=186677902]
+[node name="Model" type="MeshInstance3D" parent="." unique_id=186677902]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.07164419, 0.19297841, -0.034713924)
 mesh = ExtResource("2_vyra5")

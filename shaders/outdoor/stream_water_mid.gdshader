@@ -1,8 +1,8 @@
-// Acqua del torrente, qualità Media: si vede il fondo attraverso l'acqua,
-// spostato dalle increspature (rifrazione), con il colore che cambia secondo lo
-// spessore d'acqua vero (dalla profondità della scena): quasi limpida dove è
-// bassa, ambrata e scura dove è fonda. La luce che passa sta in EMISSION (è già
-// illuminata), la superficie riflette cielo e sole; schiuma sulle rive e al guado.
+// Stream water, Medium quality: the bed is seen through the water,
+// shifted by the ripples (refraction), with the colour changing according to the
+// true water thickness (from the scene depth): almost clear where it is
+// shallow, amber and dark where it is deep. The light passing through is in EMISSION (it is already
+// lit), the surface reflects sky and sun; foam on the banks and at the ford.
 shader_type spatial;
 render_mode blend_mix, depth_draw_never, cull_disabled, diffuse_burley, specular_schlick_ggx, fog_disabled;
 

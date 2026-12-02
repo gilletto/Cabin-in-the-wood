@@ -10,6 +10,6 @@ model = "moss_01"
 autumn = 0.2
 view_distance = 22.0
 
-[node name="Modello" type="MeshInstance3D" parent="." unique_id=121637308]
+[node name="Model" type="MeshInstance3D" parent="." unique_id=121637308]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0046951594, -8.761583e-08, 0.002169256)
 mesh = ExtResource("2_j2hw8")

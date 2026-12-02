@@ -1,10 +1,10 @@
 extends AnimatableBody3D
-## Pezzo di legno scolpibile.
+## Carvable piece of wood.
 ##
-## Il legno è una griglia 3D di numeri (SDF): ogni cella dice quanto è dentro
-## il legno (valore negativo) o fuori (positivo), in voxel. Gli attrezzi tolgono
-## materiale alzando questi valori; dopo ogni modifica si ricostruiscono solo i
-## blocchetti toccati, in parallelo sui thread (vedi surface_nets.gd).
+## The wood is a 3D grid of numbers (SDF): each cell says how far inside
+## the wood (negative value) or outside (positive) it is, in voxels. Tools remove
+## material by raising these values; after each change only the touched
+## chunks are rebuilt, in parallel on threads (see surface_nets.gd).
 
 signal offcut_created(offcut: RigidBody3D)
 signal crumbs_removed(world_pos: Vector3, volume: float, color: Color)
@@ -17,29 +17,29 @@ const GUIDE_SHADER := preload("res://shaders/guide_ghost.gdshader")
 
 enum { GUIDE_OFF, GUIDE_VISIBLE, GUIDE_PROTECT }
 
-const BAND := 2.0 ## distanza salvata solo vicino alla superficie (in voxel)
-const PAD := 2 ## celle d'aria attorno al pezzo
-const CHUNK := 8 ## lato di un blocchetto di calcolo (celle)
-const GROUP := 3 ## blocchetti per lato in un gruppo di disegno (meno draw call)
-const COLLISION_STRIDE := 2 ## le collisioni dei trucioli usano una cella su due
-const MAX_UNDO := 100 ## passi di riavvolgimento (salvati compressi: pochi MB in tutto)
+const BAND := 2.0 ## distance saved only near the surface (in voxels)
+const PAD := 2 ## air cells around the piece
+const CHUNK := 8 ## side of a compute chunk (cells)
+const GROUP := 3 ## chunks per side in a draw group (fewer draw calls)
+const COLLISION_STRIDE := 2 ## the shavings' collisions use every other cell
+const MAX_UNDO := 100 ## rewind steps (saved compressed: a few MB in total)
 const MIN_OFFCUT_VOXELS := 80
-const BARK := 0.0045 ## spessore della corteccia (m), come nello shader
+const BARK := 0.0045 ## bark thickness (m), as in the shader
 
-@export var voxel_size := 0.0015 ## 1,5 mm
-@export var log_radius := 0.065 ## raggio del tronco da cui è stato spaccato il pezzo
+@export var voxel_size := 0.0015 ## 1.5 mm
+@export var log_radius := 0.065 ## radius of the log the piece was split from
 @export var blank_length := 0.22
-@export var split_offset := 0.008 ## la spaccatura passa poco sopra il midollo
+@export var split_offset := 0.008 ## the split passes just above the pith
 
 var nx := 0
 var ny := 0
 var nz := 0
 var sdf := PackedFloat32Array()
-var grid_origin := Vector3.ZERO ## posizione locale della cella (0, 0, 0)
-var pith_yz := Vector2.ZERO ## dove passa il midollo (asse lungo X)
+var grid_origin := Vector3.ZERO ## local position of cell (0, 0, 0)
+var pith_yz := Vector2.ZERO ## where the pith passes (long axis X)
 var material: ShaderMaterial
 
-# Statistiche per il contatore delle prestazioni (F3)
+# Statistics for the performance counter (F3)
 var last_edit_ms := 0.0
 var avg_edit_ms := 0.0
 var peak_edit_ms := 0.0
@@ -72,18 +72,18 @@ var _mesh_root: Node3D
 var _home := Transform3D()
 var _goal_basis := Basis()
 var _goal_pos := Vector3.ZERO
-var _ref := PackedFloat32Array() ## superficie all'inizio del gesto (vedi begin_stroke)
+var _ref := PackedFloat32Array() ## surface at the start of the gesture (see begin_stroke)
 var _collision_dirty := {}
 var _collision_timer := 0.0
 var _group_list: Array = []
 var _group_results: Array = []
 var _coll_list: Array = []
 var _coll_results: Array = []
-var debug_skip_collision := false ## solo per le misure del test automatico
+var debug_skip_collision := false ## only for the automatic test measurements
 
-## Sagoma guida (un cucchiaio): 0 spenta, 1 visibile, 2 visibile e protetta.
+## Guide shape (a spoon): 0 off, 1 visible, 2 visible and protected.
 var guide_mode: int = GUIDE_OFF
-var guide_shape: int = 0 ## forma da intagliare (GuideShapes.NAMES)
+var guide_shape: int = 0 ## shape to carve (GuideShapes.NAMES)
 var guide_ready := false
 var _guide := PackedFloat32Array()
 var _protect := false
@@ -91,39 +91,39 @@ var _guide_node: MeshInstance3D
 var _guide_task := -1
 var _guide_serial := 0
 var _guide_result := {}
-# zona toccata dal gesto in corso (celle), per la pulizia di fine gesto
+# area touched by the current gesture (cells), for the end-of-gesture cleanup
 var _stroke_min := Vector3i(1 << 30, 1 << 30, 1 << 30)
 var _stroke_max := Vector3i(-1, -1, -1)
 
-const THIN_CORE := 0.75 ## lamine più sottili di ~2 × questo (in voxel) si staccano a fine gesto
-const SAND_DEADZONE := 0.15 ## carta vetrata: sporgenze sotto questa altezza (voxel) restano
-const SAND_CREST := 0.2 ## carta vetrata: punti più alti di così sopra la media sono creste
-const SAND_EDGE := 0.1 ## carta vetrata: smussa solo dove la curvatura è da spigolo vivo
-const REFERENCE_TABLE_Y := 0.93 ## piano del banco, dove si appoggia il campione
-const GUIDE_WIDE := 10.0 ## distanza dalla sagoma vista dai segni a matita (voxel, ~15 mm)
-const REFERENCE_X := -0.24 ## il campione sta a sinistra del pezzo
+const THIN_CORE := 0.75 ## sheets thinner than ~2 × this (in voxels) detach at the end of the gesture
+const SAND_DEADZONE := 0.15 ## sandpaper: bumps below this height (voxels) stay
+const SAND_CREST := 0.2 ## sandpaper: points higher than this above the mean are ridges
+const SAND_EDGE := 0.1 ## sandpaper: bevels only where the curvature is that of a sharp edge
+const REFERENCE_TABLE_Y := 0.93 ## bench plane, where the reference rests
+const GUIDE_WIDE := 10.0 ## distance from the shape seen by the pencil marks (voxels, ~15 mm)
+const REFERENCE_X := -0.24 ## the reference is on the left of the piece
 
-## Tolleranza del giudizio (m), unica per anteprime, scritte e segni sul legno.
-## Entro TOL_ON sopra la forma si è "sulla forma"; si segnala un errore (rosso)
-## solo quando si scava più di TOL_OVER dentro la forma. È un gioco rilassato:
-## i decimi di millimetro che a occhio non si vedono non contano.
+## Judging tolerance (m), single for previews, texts and marks on the wood.
+## Within TOL_ON above the shape you are "on the shape"; an error (red) is flagged
+## only when you dig more than TOL_OVER inside the shape. It is a relaxed game:
+## tenths of a millimetre that the eye cannot see do not count.
 const TOL_ON := 0.0006
 const TOL_OVER := 0.001
 
-# gesto in corso: se non cambia nessuna cella non occupa un passo di
-# riavvolgimento; se nessuna cella passa da legno ad aria non serve cercare
-# pezzi staccati
+# gesture in progress: if no cell changes it does not take up a rewind
+# step; if no cell goes from wood to air there is no need to look for
+# detached pieces
 var _stroke_open := false
 var _stroke_changed := false
 var _stroke_flipped := false
 
-var reference_visible := false ## cucchiaio campione sul banco (tasto C)
+var reference_visible := false ## reference spoon on the bench (C key)
 var _reference: MeshInstance3D
 
 
 func _ready() -> void:
-	# Con la sincronizzazione alla fisica Godot rimanderebbe ogni spostamento al
-	# passo di fisica successivo: il pezzo si muoverebbe a scatti.
+	# With physics synchronization Godot would defer every movement to the next
+	# physics step: the piece would move in jerks.
 	sync_to_physics = false
 	material = ShaderMaterial.new()
 	material.shader = WOOD_SHADER
@@ -136,7 +136,7 @@ func _ready() -> void:
 	new_blank()
 
 
-# Alla chiusura aspetto i calcoli ancora in corso sugli altri thread.
+# On exit I wait for the computations still running on the other threads.
 func _exit_tree() -> void:
 	if _guide_task != -1:
 		WorkerThreadPool.wait_for_task_completion(_guide_task)
@@ -152,13 +152,13 @@ func _process(delta: float) -> void:
 	_flush_dirty(true)
 	_poll_components()
 	_poll_guide()
-	# Le collisioni servono solo ai trucioli: basta aggiornarle poche volte al secondo.
+	# The collisions are only needed by the shavings: updating them a few times a second is enough.
 	_collision_timer += delta
 	if not _collision_dirty.is_empty() and _collision_timer >= 0.3 and not debug_skip_collision:
 		_update_collision()
 
 
-## Cambia stato alla sagoma guida: spenta -> visibile -> visibile e protetta.
+## Changes the guide shape state: off -> visible -> visible and protected.
 func cycle_guide() -> int:
 	guide_mode = (guide_mode + 1) % 3
 	_apply_guide_mode()
@@ -169,12 +169,12 @@ func _apply_guide_mode() -> void:
 	_protect = guide_mode == GUIDE_PROTECT and guide_ready
 	if _guide_node != null:
 		_guide_node.visible = guide_mode != GUIDE_OFF
-	# segni "a matita" sul legno: contorno della sagoma e legno da togliere
+	# "pencil" marks on the wood: outline of the shape and wood to remove
 	material.set_shader_parameter("guide_marks", 1.0 if guide_mode != GUIDE_OFF and guide_ready else 0.0)
 
 
-# La sagoma va anche allo shader del legno come texture 3D (una fetta per z),
-# così la superficie sa quanto è lontana dalla forma finale.
+# The guide also goes to the wood shader as a 3D texture (one slice per z),
+# so the surface knows how far it is from the final shape.
 func _upload_guide_texture(wide: PackedFloat32Array, top: PackedFloat32Array, side: PackedFloat32Array,
 		endv: PackedFloat32Array) -> void:
 	material.set_shader_parameter("guide_end", ImageTexture.create_from_image(
@@ -197,7 +197,7 @@ func _upload_guide_texture(wide: PackedFloat32Array, top: PackedFloat32Array, si
 	material.set_shader_parameter("guide_over", TOL_OVER / voxel_size)
 
 
-# La sagoma si calcola in background quando arriva un pezzo nuovo.
+# The guide is computed in the background when a new piece arrives.
 func _start_guide() -> void:
 	if _guide_task != -1:
 		WorkerThreadPool.wait_for_task_completion(_guide_task)
@@ -208,10 +208,10 @@ func _start_guide() -> void:
 	_apply_guide_mode()
 	_guide_task = WorkerThreadPool.add_task(
 			_guide_task_fn.bind(nx, ny, nz, grid_origin, voxel_size, _guide_serial, sdf.duplicate(), guide_shape),
-			false, "Legno: sagoma guida")
+			false, "Wood: guide shape")
 
 
-## Cambia la forma da intagliare (tasto M): si riparte da un pezzo grezzo nuovo.
+## Changes the shape to carve (M key): restarts from a new raw piece.
 func cycle_shape() -> int:
 	guide_shape = (guide_shape + 1) % GuideShapes.NAMES.size()
 	new_blank()
@@ -220,8 +220,8 @@ func cycle_shape() -> int:
 
 func _guide_task_fn(sx: int, sy: int, sz: int, origin: Vector3, voxel: float, serial: int,
 		blank: PackedFloat32Array, shape: int) -> void:
-	# distanza dalla sagoma fino a ~15 mm per i segni a matita (curve di livello),
-	# limitata a ±BAND per gli attrezzi e la mesh, come il legno
+	# distance from the shape up to ~15 mm for the pencil marks (level curves),
+	# clamped to ±BAND for the tools and the mesh, like the wood
 	var wide := GuideShapes.build_grid(sx, sy, sz, origin, voxel, GUIDE_WIDE, shape)
 	var grid := PackedFloat32Array()
 	grid.resize(wide.size())
@@ -229,15 +229,15 @@ func _guide_task_fn(sx: int, sy: int, sz: int, origin: Vector3, voxel: float, se
 		grid[i] = clampf(wide[i], -BAND, BAND)
 	var mesh := SurfaceNets.build_chunk(grid, sx, sy, sz, 0, 0, 0, maxi(sx, maxi(sy, sz)), voxel, origin)
 	var ref := _reference_mesh(grid, blank, sx, sy, sz, origin, voxel)
-	# sagome "disegnate a matita": vista dall'alto (x, z) e profilo di lato (x, y).
-	# Il minimo lungo la colonna è la distanza dalla sagoma proiettata.
+	# "pencil-drawn" outlines: top view (x, z) and side profile (x, y).
+	# The minimum along the column is the distance from the projected shape.
 	var top := PackedFloat32Array()
 	top.resize(sx * sz)
 	top.fill(BAND)
 	var side := PackedFloat32Array()
 	side.resize(sx * sy)
 	side.fill(BAND)
-	var endv := PackedFloat32Array() # vista di testa (y, z): per le forme lavorate in piedi
+	var endv := PackedFloat32Array() # end view (y, z): for shapes worked standing
 	endv.resize(sy * sz)
 	endv.fill(BAND)
 	for z in sz:
@@ -254,9 +254,9 @@ func _guide_task_fn(sx: int, sy: int, sz: int, origin: Vector3, voxel: float, se
 	_mutex.unlock()
 
 
-# Campione: il cucchiaio finito, ricavato dal pezzo grezzo (legno ∩ sagoma),
-# con la stessa venatura che avrebbe intagliandolo davvero. Solo il riquadro
-# della sagoma, per fare in fretta. Gira sul thread della sagoma.
+# Reference: the finished spoon, derived from the raw piece (wood ∩ shape),
+# with the same grain it would have if really carved. Only the bounding box
+# of the shape, to be quick. Runs on the guide thread.
 func _reference_mesh(grid: PackedFloat32Array, blank: PackedFloat32Array, sx: int, sy: int, sz: int,
 		origin: Vector3, voxel: float) -> Array:
 	var lo := Vector3i(sx, sy, sz)
@@ -285,15 +285,15 @@ func _reference_mesh(grid: PackedFloat32Array, blank: PackedFloat32Array, sx: in
 	return SurfaceNets.build_chunk(sub, d.x, d.y, d.z, 0, 0, 0, maxi(d.x, maxi(d.y, d.z)), voxel, sub_origin)
 
 
-## Quanto manca alla forma finale nel punto `local` (metri): positivo = legno
-## ancora da togliere, negativo = scavato troppo. NAN se la sagoma è spenta.
+## How much is missing to the final shape at point `local` (metres): positive = wood
+## still to remove, negative = dug too much. NAN if the guide is off.
 func guide_distance_at(local: Vector3) -> float:
 	if guide_mode == GUIDE_OFF or not guide_ready:
 		return NAN
 	return GuideShapes.dist(guide_shape, local)
 
 
-## Mostra o nasconde il cucchiaio campione sul banco (tasto C).
+## Shows or hides the reference spoon on the bench (C key).
 func toggle_reference() -> bool:
 	reference_visible = not reference_visible
 	if _reference != null:
@@ -304,7 +304,7 @@ func toggle_reference() -> bool:
 func _apply_reference(data: Array) -> void:
 	if _reference == null:
 		_reference = MeshInstance3D.new()
-		_reference.name = "Campione"
+		_reference.name = "Reference"
 		_reference.material_override = material
 		get_parent().add_child.call_deferred(_reference)
 	if data.is_empty():
@@ -318,8 +318,8 @@ func _apply_reference(data: Array) -> void:
 	var am := ArrayMesh.new()
 	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	_reference.mesh = am
-	# appoggiato sul banco a sinistra del pezzo, coppa in alto e verso di te,
-	# manico verso la parete; niente segni a matita
+	# resting on the bench to the left of the piece, bowl up and towards you,
+	# handle towards the wall; no pencil marks
 	var bottom := am.get_aabb().position.y
 	var b := Basis(Vector3.UP, -PI * 0.5) * _home.basis
 	_reference.transform = Transform3D(b, Vector3(_home.origin.x + REFERENCE_X, REFERENCE_TABLE_Y - bottom, _home.origin.z))
@@ -362,9 +362,9 @@ func _poll_guide() -> void:
 	_apply_guide_mode()
 
 
-## Raggio contro il legno, calcolato direttamente sulla griglia (sempre
-## aggiornato, anche a metà di un gesto). Restituisce position e normal nel
-## mondo, oppure {} se il raggio non tocca il pezzo.
+## Ray against the wood, computed directly on the grid (always
+## up to date, even halfway through a gesture). Returns position and normal in the
+## world, or {} if the ray does not touch the piece.
 func raycast(from: Vector3, dir: Vector3, max_dist := 3.0, on_stroke_start := false) -> Dictionary:
 	var g := _ref if on_stroke_start and not _ref.is_empty() else sdf
 	var inv := global_transform.affine_inverse()
@@ -389,7 +389,7 @@ func raycast(from: Vector3, dir: Vector3, max_dist := 3.0, on_stroke_start := fa
 	while t <= t1:
 		var v := _sample_in(g, o + d * t)
 		if v < 0.0:
-			# affino il punto di contatto tra l'ultimo passo fuori e questo
+			# I refine the contact point between the last step outside and this one
 			var a := prev_t
 			var b := t
 			for k in 6:
@@ -405,9 +405,9 @@ func raycast(from: Vector3, dir: Vector3, max_dist := 3.0, on_stroke_start := fa
 	return {}
 
 
-# --- Pezzo grezzo -------------------------------------------------------------
+# --- Raw piece -------------------------------------------------------------
 
-## Crea un nuovo pezzo grezzo: mezzo tronco spaccato, con la corteccia sotto.
+## Creates a new raw piece: a split half-log, with the bark below.
 func new_blank() -> void:
 	var r := log_radius
 	var s := split_offset
@@ -455,13 +455,13 @@ func half_extents() -> Vector3:
 	return Vector3(nx - 1, ny - 1, nz - 1) * voxel_size * 0.5
 
 
-# --- Movimento del pezzo ------------------------------------------------------
+# --- Piece movement ------------------------------------------------------
 
-# Mouse e tasti spostano una posa "obiettivo"; il pezzo la raggiunge con un
-# leggerissimo smorzamento, così il movimento resta fluido anche se gli eventi
-# del mouse arrivano irregolari.
+# Mouse and keys move a "goal" pose; the piece reaches it with a very
+# slight damping, so the movement stays smooth even if the mouse events
+# arrive irregularly.
 
-## Ruota il pezzo seguendo il mouse, rispetto alla visuale.
+## Rotates the piece following the mouse, relative to the view.
 func rotate_by(cam_basis: Basis, rel: Vector2) -> void:
 	var b := _goal_basis
 	b = Basis(cam_basis.y.normalized(), rel.x * 0.008) * b
@@ -469,12 +469,12 @@ func rotate_by(cam_basis: Basis, rel: Vector2) -> void:
 	_goal_basis = b.orthonormalized()
 
 
-## Gira il pezzo attorno alla verticale.
+## Turns the piece around the vertical.
 func spin(angle: float) -> void:
 	_goal_basis = (Basis(Vector3.UP, angle) * _goal_basis).orthonormalized()
 
 
-## Sposta il pezzo nel piano della visuale, entro un'area sopra il banco.
+## Moves the piece in the view plane, within an area above the bench.
 func move_by(cam_basis: Basis, rel: Vector2) -> void:
 	var p := _goal_pos + (cam_basis.x * rel.x - cam_basis.y * rel.y) * 0.0006
 	var off := (p - _home.origin).clamp(Vector3(-0.45, -0.06, -0.25), Vector3(0.45, 0.25, 0.25))
@@ -486,46 +486,46 @@ func reset_pose() -> void:
 	_goal_pos = _home.origin
 
 
-## Posa che il pezzo sta raggiungendo (coincide con quella attuale quando è fermo).
+## Pose the piece is reaching (same as the current one when still).
 func goal_transform() -> Transform3D:
 	return Transform3D(_goal_basis, _goal_pos)
 
 
-## Cambia quando la storia del pezzo torna indietro (riavvolgi) o si riparte da un pezzo nuovo.
+## Changes when the piece's history goes back (rewind) or restarts from a new piece.
 func history_serial() -> int:
 	return _undo_serial
 
 
-## Solo l'orientamento voluto (la posizione resta quella attuale).
+## Only the wanted orientation (the position stays the current one).
 func set_goal_basis(b: Basis) -> void:
 	_goal_basis = b.orthonormalized()
 
 
-## Ruota a scatto attorno a un asse del mondo (frecce: 15° alla volta).
+## Rotates in steps around a world axis (arrows: 15° at a time).
 func rotate_step(axis: Vector3, angle: float) -> void:
 	_goal_basis = (Basis(axis.normalized(), angle) * _goal_basis).orthonormalized()
 
 
-## Posa voluta (orientamento + spostamento rispetto alla posizione di partenza).
-## Usata dal test automatico al posto del trascinamento col mouse.
+## Wanted pose (orientation + offset from the starting position).
+## Used by the automatic test instead of mouse dragging.
 func set_goal_pose(b: Basis, offset := Vector3.ZERO) -> void:
 	_goal_basis = b.orthonormalized()
 	_goal_pos = _home.origin + offset
 
 
-## true mentre in background si cercano parti staccate dopo un taglio di sega.
+## true while detached parts are being searched in the background after a saw cut.
 func is_checking() -> bool:
 	return _comp_task != -1 or _comp_again
 
 
-## Confronto tra il pezzo e la sagoma guida: quanto del volume della sagoma è
-## ancora legno (intatto) e quanto legno c'è ancora fuori dalla sagoma (da togliere).
-## Misura precisa della superficie: su ogni spigolo della griglia dove il legno
-## passa da dentro a fuori si trova il punto esatto della superficie
-## (interpolato) e si misura la distanza vera dalla forma matematica.
-## err > 0: legno ancora da togliere; err < 0: scavato oltre la forma.
-## (guide_report misura sui nodi della griglia: anche un intaglio perfetto
-## risulta a ~mezza cella dalla forma; questa no.)
+## Comparison between the piece and the guide shape: how much of the shape's volume is
+## still wood (intact) and how much wood is still outside the shape (to remove).
+## Precise measure of the surface: on every grid edge where the wood
+## goes from inside to outside the exact surface point is found
+## (interpolated) and the true distance from the mathematical shape is measured.
+## err > 0: wood still to remove; err < 0: dug beyond the shape.
+## (guide_report measures on the grid nodes: even a perfect carving
+## ends up at ~half a cell from the shape; this one does not.)
 func surface_report() -> Dictionary:
 	var errs := PackedFloat32Array()
 	var worst_e := 0.0
@@ -580,15 +580,15 @@ func surface_report() -> Dictionary:
 			thick += 1
 		worst = minf(worst, e)
 	return {
-		"errore_medio_mm": abs_sum / n,
-		"entro_025_pct": 100.0 * in025 / n,
-		"entro_05_pct": 100.0 * in05 / n,
-		"entro_tolleranza_pct": 100.0 * tol / n, # "sulla forma" per il gioco (TOL_ON / TOL_OVER)
-		"oltre_forma_pct": 100.0 * over / n, # scavato più di 0,25 mm dentro la forma
-		"da_togliere_pct": 100.0 * thick / n, # più di 0,5 mm di legno sopra la forma
-		"oltre_max_mm": -worst,
-		"oltre_max_dove": worst_p,
-		"oltre_punti": over_pts,
+		"mean_error_mm": abs_sum / n,
+		"within_025_pct": 100.0 * in025 / n,
+		"within_05_pct": 100.0 * in05 / n,
+		"within_tolerance_pct": 100.0 * tol / n, # "on the shape" for the game (TOL_ON / TOL_OVER)
+		"beyond_shape_pct": 100.0 * over / n, # dug more than 0.25 mm inside the shape
+		"to_remove_pct": 100.0 * thick / n, # more than 0.5 mm of wood above the shape
+		"beyond_max_mm": -worst,
+		"beyond_max_where": worst_p,
+		"beyond_points": over_pts,
 	}
 
 
@@ -607,8 +607,8 @@ func guide_report() -> Dictionary:
 		elif wood:
 			excess += 1
 	var v3 := voxel_size * voxel_size * voxel_size * 1e6
-	# superficie del legno: quanto dista dalla sagoma e quanto è "dritta" rispetto
-	# alla sagoma (angolo tra le normali: gradini e creste lo fanno salire)
+	# wood surface: how far it is from the shape and how "straight" it is relative
+	# to the shape (angle between the normals: steps and ridges raise it)
 	var sxy := nx * ny
 	var surf := 0
 	var near := 0
@@ -637,12 +637,12 @@ func guide_report() -> Dictionary:
 						ang_sum += rad_to_deg(gw.angle_to(gg))
 						ang_n += 1
 	return {
-		"sagoma_cm3": total * v3,
-		"intatto_pct": 100.0 * kept / maxi(total, 1),
-		"eccesso_cm3": excess * v3,
-		"scarto_mm": dist_sum / maxi(surf, 1) * voxel_size * 1000.0, # (le distanze oltre 3 mm contano 3 mm)
-		"entro_075mm_pct": 100.0 * near / maxi(surf, 1),
-		"normali_gradi": ang_sum / maxi(ang_n, 1),
+		"guide_volume_cm3": total * v3,
+		"intact_pct": 100.0 * kept / maxi(total, 1),
+		"excess_cm3": excess * v3,
+		"deviation_mm": dist_sum / maxi(surf, 1) * voxel_size * 1000.0, # (distances beyond 3 mm count as 3 mm)
+		"within_075mm_pct": 100.0 * near / maxi(surf, 1),
+		"normals_deg": ang_sum / maxi(ang_n, 1),
 	}
 
 
@@ -655,17 +655,17 @@ func _follow_pose(delta: float) -> void:
 	var k := 1.0 - exp(-delta * 25.0)
 	var q := cur_q.slerp(goal_q, k)
 	var o := cur.origin.lerp(_goal_pos, k)
-	# quasi arrivato: si ferma esattamente sull'obiettivo
+	# almost arrived: stops exactly on the goal
 	if o.distance_to(_goal_pos) < 2e-5 and q.angle_to(goal_q) < 2e-4:
 		q = goal_q
 		o = _goal_pos
 	global_transform = Transform3D(Basis(q), o)
 
 
-# --- Attrezzi: tolgono materiale (coordinate locali, metri) -------------------
+# --- Tools: remove material (local coordinates, metres) -------------------
 
-## Ellissoide orientato (ascia, scalpello, coltello). Gli assi sono le colonne
-## di `axes`, `radii` i semiassi. Restituisce il volume tolto in m³.
+## Oriented ellipsoid (axe, chisel, knife). The axes are the columns
+## of `axes`, `radii` the semi-axes. Returns the removed volume in m³.
 func carve_ellipsoid(center: Vector3, axes: Basis, radii: Vector3) -> float:
 	var t0 := Time.get_ticks_usec()
 	var ext := maxf(radii.x, maxf(radii.y, radii.z)) + BAND * voxel_size
@@ -694,7 +694,7 @@ func carve_ellipsoid(center: Vector3, axes: Basis, radii: Vector3) -> float:
 				var qx := q.dot(a1)
 				var qy := q.dot(a2)
 				var qz := q.dot(a3)
-				# distanza approssimata dall'ellissoide (formula di Inigo Quilez)
+				# approximate distance from the ellipsoid (Inigo Quilez's formula)
 				var k0 := sqrt(qx * qx * i2.x + qy * qy * i2.y + qz * qz * i2.z)
 				var k1 := sqrt(qx * qx * i4.x + qy * qy * i4.y + qz * qz * i4.z)
 				var d := k0 * (k0 - 1.0) / k1 if k1 > 1e-12 else -rmin
@@ -702,7 +702,7 @@ func carve_ellipsoid(center: Vector3, axes: Basis, radii: Vector3) -> float:
 				var ov := sdf[i]
 				var nv := minf(-d * inv_v, BAND)
 				if prot:
-					nv = minf(nv, g[i]) # la sagoma protetta non si tocca
+					nv = minf(nv, g[i]) # the protected shape is not touched
 				if nv > ov:
 					if ov < 0.0 and nv >= 0.0:
 						flips += 1
@@ -712,7 +712,7 @@ func carve_ellipsoid(center: Vector3, axes: Basis, radii: Vector3) -> float:
 	return flips * voxel_size * voxel_size * voxel_size
 
 
-## Segmento a-b con raggio (sgorbia: scava un canale a U).
+## Segment a-b with radius (gouge: digs a U-shaped channel).
 func carve_capsule(a: Vector3, b: Vector3, radius: float) -> float:
 	var t0 := Time.get_ticks_usec()
 	var m := radius + BAND * voxel_size
@@ -742,7 +742,7 @@ func carve_capsule(a: Vector3, b: Vector3, radius: float) -> float:
 				var ov := sdf[i]
 				var nv := minf(-d * inv_v, BAND)
 				if prot:
-					nv = minf(nv, g[i]) # la sagoma protetta non si tocca
+					nv = minf(nv, g[i]) # the protected shape is not touched
 				if nv > ov:
 					if ov < 0.0 and nv >= 0.0:
 						flips += 1
@@ -752,8 +752,8 @@ func carve_capsule(a: Vector3, b: Vector3, radius: float) -> float:
 	return flips * voxel_size * voxel_size * voxel_size
 
 
-## Fetta sottile (sega): box orientato con semiassi (half_kerf, half_depth,
-## half_len) lungo (n_r, n_f, n_u), centrato in c.
+## Thin slab (saw): oriented box with semi-axes (half_kerf, half_depth,
+## half_len) along (n_r, n_f, n_u), centred at c.
 func carve_slab(c: Vector3, n_r: Vector3, n_f: Vector3, n_u: Vector3,
 		half_kerf: float, half_depth: float, half_len: float) -> float:
 	var t0 := Time.get_ticks_usec()
@@ -764,9 +764,9 @@ func carve_slab(c: Vector3, n_r: Vector3, n_f: Vector3, n_u: Vector3,
 		return 0.0
 	var gmin: Vector3i = box[0]
 	var gmax: Vector3i = box[1]
-	# Lungo l'asse più vicino alla normale del taglio si calcola direttamente
-	# l'intervallo di celle dentro la fetta: così si visitano solo quelle,
-	# anche quando il taglio è obliquo.
+	# Along the axis closest to the cut normal the interval of cells inside the
+	# slab is computed directly: so only those are visited,
+	# even when the cut is oblique.
 	var ax := 0
 	if absf(n_r.y) > absf(n_r[ax]):
 		ax = 1
@@ -783,8 +783,8 @@ func carve_slab(c: Vector3, n_r: Vector3, n_f: Vector3, n_u: Vector3,
 	var prot := _protect
 	var gd := _guide
 	var touched := {}
-	# riquadro delle celle davvero tagliate: la lama è lunga 70 cm, il suo
-	# riquadro coprirebbe quasi tutto il pezzo (pulizia e riavvolgimento più lenti)
+	# box of the cells really cut: the blade is 70 cm long, its box would
+	# cover almost the whole piece (cleanup and rewind slower)
 	var lo := Vector3i(1 << 30, 1 << 30, 1 << 30)
 	var hi := Vector3i(-1, -1, -1)
 	var g := Vector3i.ZERO
@@ -829,21 +829,21 @@ func carve_slab(c: Vector3, n_r: Vector3, n_f: Vector3, n_u: Vector3,
 	return flips * voxel_size * voxel_size * voxel_size
 
 
-## Carta vetrata: smussa e spiana, come lo strumento "ammorbidisci" di un editor
-## di terreni, ma NON aggiunge mai legno.
-## 1) Dalla zona sotto la carta ricava una superficie liscia (una quadrica nel
-##    piano tangente): segue la curva del manico o della coppa, ma non i gradini,
-##    le creste e le faccette lasciate dagli attrezzi.
-## 2) Abbassa ciò che sporge sopra quella superficie (al massimo `level` voxel per
-##    passata), fino a SAND_DEADZONE sopra di essa: le creste spariscono, gli
-##    avvallamenti restano dove sono e non si scava sotto la superficie liscia.
-## 3) Arrotonda gli spigoli vivi (solo togliendo).
-## `abrasion` (di solito 0) consuma un velo uniforme di legno.
-## Raschietto: abbassa la superficie di `depth` (m) sotto un'impronta di raggio
-## `radius`, in modo uniforme (segue la curva, concava o convessa). Tocca solo la
-## faccia rivolta come quella sotto il centro, non il lato opposto di una parte
-## sottile. Non aggiunge mai legno. Con preview=true non tocca il legno e
-## restituisce quanto andrebbe oltre la forma guida (m); altrimenti il volume tolto.
+## Sandpaper: smooths and flattens, like the "soften" tool of a terrain
+## editor, but NEVER adds wood.
+## 1) From the area under the paper it derives a smooth surface (a quadric in the
+##    tangent plane): it follows the curve of the handle or the bowl, but not the steps,
+##    ridges and facets left by the tools.
+## 2) It lowers what protrudes above that surface (at most `level` voxels per
+##    pass), down to SAND_DEADZONE above it: the ridges disappear, the
+##    hollows stay where they are and nothing is dug below the smooth surface.
+## 3) It rounds sharp edges (only by removing).
+## `abrasion` (usually 0) wears away a uniform veil of wood.
+## Scraper: lowers the surface by `depth` (m) under a footprint of radius
+## `radius`, uniformly (follows the curve, concave or convex). It touches only the
+## face turned like the one under the centre, not the opposite side of a thin
+## part. It never adds wood. With preview=true it does not touch the wood and
+## returns how far it would go beyond the guide shape (m); otherwise the removed volume.
 func scrape(center: Vector3, radius: float, depth: float, preview := false) -> float:
 	var t0 := Time.get_ticks_usec()
 	if preview and not guide_ready:
@@ -880,14 +880,14 @@ func scrape(center: Vector3, radius: float, depth: float, preview := false) -> f
 				var gr := Vector3(sdf[i + 1] - sdf[i - 1], sdf[i + nx] - sdf[i - nx], sdf[i + sxy] - sdf[i - sxy])
 				if gr.dot(n0) < 0.3 * gr.length():
 					continue
-				# bordo morbido: piatto al centro, sfuma negli ultimi 2 mm
+				# soft edge: flat in the centre, fades over the last 2 mm
 				var fall := clampf((1.0 - sqrt(r2) / rv) * rv / 1.3, 0.0, 1.0)
 				var nv := minf(v + dv * fall, BAND)
 				if prot:
 					nv = minf(nv, maxf(v, g[i]))
 				if preview:
-					# dove la superficie nuova finirebbe dentro la forma (vicino alla
-					# superficie, dove la differenza delle due distanze è affidabile)
+					# where the new surface would end up inside the shape (near the
+					# surface, where the difference of the two distances is reliable)
 					if not g.is_empty() and g[i] < BAND and nv > v and absf(nv) < 1.0:
 						over = maxf(over, nv - g[i])
 					continue
@@ -903,8 +903,8 @@ func scrape(center: Vector3, radius: float, depth: float, preview := false) -> f
 	return flips * voxel_size * voxel_size * voxel_size
 
 
-## Carta vetrata "a vuoto": quanto andrebbe dentro la forma guida (m) strofinando
-## qui, senza toccare il legno. 0 se non la tocca (o se la sagoma non c'è).
+## Sandpaper "dry run": how far it would go inside the guide shape (m) rubbing
+## here, without touching the wood. 0 if it does not touch it (or if there is no guide).
 func sand_preview(center: Vector3, radius: float, strength: float, abrasion: float = 0.0, level: float = 0.0,
 		deadzone: float = SAND_DEADZONE) -> float:
 	if not guide_ready:
@@ -912,7 +912,7 @@ func sand_preview(center: Vector3, radius: float, strength: float, abrasion: flo
 	return sand(center, radius, strength, abrasion, level, deadzone, true)
 
 
-## Distanza dalla forma guida (m) letta dalla griglia (limitata a ±3 mm): veloce.
+## Distance from the guide shape (m) read from the grid (clamped to ±3 mm): fast.
 func guide_sample(local: Vector3) -> float:
 	if not guide_ready:
 		return INF
@@ -958,13 +958,13 @@ func sand(center: Vector3, radius: float, strength: float, abrasion: float = 0.0
 				if r2 <= rv2 and absf(v) < BAND:
 					var fall := 1.0 - r2 / rv2
 					var nv := v
-					# spigoli vivi (raggio sotto ~2,5 mm): si arrotondano togliendo;
-					# le curve dolci del manico e della coppa restano com'erano
+					# sharp edges (radius below ~2.5 mm): they get rounded by removing;
+					# the gentle curves of the handle and the bowl stay as they were
 					var avg := (sdf[i - 1] + sdf[i + 1] + sdf[i - nx] + sdf[i + nx] + sdf[i - sxy] + sdf[i + sxy]) / 6.0
 					if avg - v > SAND_EDGE:
 						nv = lerpf(v, avg, strength * fall)
 					if not c.is_empty():
-						# solo celle della faccia rivolta come la carta (non i fianchi)
+						# only cells of the face turned like the paper (not the flanks)
 						var gr := Vector3(sdf[i + 1] - sdf[i - 1], sdf[i + nx] - sdf[i - nx], sdf[i + sxy] - sdf[i - sxy])
 						var gl := gr.length()
 						if gl > 0.2 and gr.dot(n) > 0.5 * gl:
@@ -972,8 +972,8 @@ func sand(center: Vector3, radius: float, strength: float, abrasion: float = 0.0
 							var u := d.dot(t1)
 							var w := d.dot(t2)
 							var hs := c[0] + c[1] * u + c[2] * w + c[3] * u * u + c[4] * u * w + c[5] * w * w
-							# distanza dalla superficie liscia: dove la cella "sporge"
-							# (è più dentro il legno di quanto dovrebbe) si toglie
+							# distance from the smooth surface: where the cell "protrudes"
+							# (is deeper in the wood than it should be) it is removed
 							var target := d.dot(n) - hs
 							var diff := target - v
 							if diff > deadzone:
@@ -981,14 +981,14 @@ func sand(center: Vector3, radius: float, strength: float, abrasion: float = 0.0
 					if abrasion > 0.0 and absf(v) < 1.2:
 						nv += abrasion * strength * fall
 					if prot:
-						nv = minf(nv, maxf(v, g[i])) # la sagoma protetta non si tocca
-					# la carta vetrata non aggiunge mai legno
+						nv = minf(nv, maxf(v, g[i])) # the protected shape is not touched
+					# sandpaper never adds wood
 					v = clampf(nv, v, BAND)
 				tmp[j] = v
 				j += 1
 	if preview:
-		# dove la superficie nuova finirebbe dentro la forma (solo le celle che
-		# la carta cambia, vicino alla superficie)
+		# where the new surface would end up inside the shape (only the cells that
+		# the paper changes, near the surface)
 		var over := 0.0
 		j = 0
 		for z in range(gmin.z, gmax.z + 1):
@@ -1021,18 +1021,18 @@ func sand(center: Vector3, radius: float, strength: float, abrasion: float = 0.0
 	return flips * voxel_size * voxel_size * voxel_size
 
 
-# Superficie liscia sotto la carta: normale media della zona, poi altezza della
-# superficie (z) in funzione della posizione nel piano tangente (u, w) con
-# z = c0 + c1 u + c2 w + c3 u² + c4 uw + c5 w² ai minimi quadrati.
-# Restituisce [normale, t1, t2, coefficienti] in voxel, oppure [].
+# Smooth surface under the paper: mean normal of the area, then height of the
+# surface (z) as a function of the position in the tangent plane (u, w) with
+# z = c0 + c1 u + c2 w + c3 u² + c4 uw + c5 w² by least squares.
+# Returns [normal, t1, t2, coefficients] in voxels, or [].
 func _sand_fit(a: Vector3, rv: float, gmin: Vector3i, gmax: Vector3i) -> Array:
 	var sxy := nx * ny
 	var rv2 := rv * rv
 	var nsum := Vector3.ZERO
-	var pts: Array[Vector3] = [] # (dx, dy, dz) delle celle vicine alla superficie
+	var pts: Array[Vector3] = [] # (dx, dy, dz) of the cells near the surface
 	var vals := PackedFloat32Array()
 	var grads: Array[Vector3] = []
-	# una cella su due basta per una superficie liscia (8 volte meno lavoro)
+	# one cell out of two is enough for a smooth surface (8 times less work)
 	for z in range(gmin.z, gmax.z + 1, 2):
 		for y in range(gmin.y, gmax.y + 1, 2):
 			var row := nx * (y + ny * z)
@@ -1058,9 +1058,9 @@ func _sand_fit(a: Vector3, rv: float, gmin: Vector3i, gmax: Vector3i) -> Array:
 	var n := nsum.normalized()
 	var t1 := n.cross(Vector3.UP if absf(n.y) < 0.9 else Vector3.RIGHT).normalized()
 	var t2 := n.cross(t1)
-	# Due passate: la prima trova la superficie media; la seconda ignora i punti
-	# che sporgono (le creste), così la superficie si appoggia sulle valli, come
-	# un tampone di carta che tocca prima le creste e scende finché non le spiana.
+	# Two passes: the first finds the mean surface; the second ignores the points
+	# that protrude (the ridges), so the surface rests on the valleys, like
+	# a paper pad that touches the ridges first and goes down until it flattens them.
 	var coef := PackedFloat64Array()
 	for fit_pass in 2:
 		var ata := PackedFloat64Array()
@@ -1070,11 +1070,11 @@ func _sand_fit(a: Vector3, rv: float, gmin: Vector3i, gmax: Vector3i) -> Array:
 		var count := 0
 		for k in pts.size():
 			if grads[k].dot(n) < 0.5:
-				continue # fianchi e lato opposto: non fanno parte di questa faccia
+				continue # flanks and opposite side: not part of this face
 			var d := pts[k]
 			var u := d.dot(t1)
 			var w := d.dot(t2)
-			var h := d.dot(n) - vals[k] # altezza del punto di superficie più vicino
+			var h := d.dot(n) - vals[k] # height of the nearest surface point
 			if fit_pass == 1:
 				var hs := coef[0] + coef[1] * u + coef[2] * w + coef[3] * u * u + coef[4] * u * w + coef[5] * w * w
 				if h - hs > SAND_CREST:
@@ -1084,7 +1084,7 @@ func _sand_fit(a: Vector3, rv: float, gmin: Vector3i, gmax: Vector3i) -> Array:
 			for r in 6:
 				var wr := wt * row[r]
 				atb[r] += wr * h
-				for s in range(r, 6): # solo metà: la matrice è simmetrica
+				for s in range(r, 6): # only half: the matrix is symmetric
 					ata[r * 6 + s] += wr * row[s]
 			count += 1
 		if count < 8:
@@ -1092,7 +1092,7 @@ func _sand_fit(a: Vector3, rv: float, gmin: Vector3i, gmax: Vector3i) -> Array:
 		for r in 6:
 			for s in range(0, r):
 				ata[r * 6 + s] = ata[s * 6 + r]
-		# un po' di regolarizzazione sulle curvature: con pochi punti resta quasi un piano
+		# a bit of regularization on the curvatures: with few points it stays almost a plane
 		for r in range(3, 6):
 			ata[r * 6 + r] += 0.005 * count
 		var c2 := _solve6(ata, atb)
@@ -1102,7 +1102,7 @@ func _sand_fit(a: Vector3, rv: float, gmin: Vector3i, gmax: Vector3i) -> Array:
 	return [n, t1, t2, coef]
 
 
-# Sistema lineare 6x6 (eliminazione di Gauss con pivot).
+# Linear system 6x6 (Gaussian elimination with pivoting).
 func _solve6(m: PackedFloat64Array, b: PackedFloat64Array) -> PackedFloat64Array:
 	for col in 6:
 		var piv := col
@@ -1134,9 +1134,9 @@ func _solve6(m: PackedFloat64Array, b: PackedFloat64Array) -> PackedFloat64Array
 	return x
 
 
-# --- Lettura della griglia -----------------------------------------------------
+# --- Reading the grid -----------------------------------------------------
 
-## Valore della griglia in un punto locale (interpolazione trilineare, in voxel).
+## Grid value at a local point (trilinear interpolation, in voxels).
 func sample(p: Vector3) -> float:
 	return _sample_in(sdf, p)
 
@@ -1161,7 +1161,7 @@ func _sample_in(grid: PackedFloat32Array, p: Vector3) -> float:
 	return lerpf(lerpf(c00, c10, fy), lerpf(c01, c11, fy), fz)
 
 
-## Normale liscia della superficie in un punto locale.
+## Smooth surface normal at a local point.
 func sample_normal(p: Vector3) -> Vector3:
 	var h := voxel_size
 	var n := Vector3(
@@ -1173,8 +1173,8 @@ func sample_normal(p: Vector3) -> Vector3:
 	return n.normalized()
 
 
-## Colore approssimato del legno in un punto locale (per i trucioli),
-## con la stessa logica dello shader: anelli, alburno, corteccia.
+## Approximate wood colour at a local point (for the shavings),
+## with the same logic as the shader: rings, sapwood, bark.
 func wood_color_at(p: Vector3) -> Color:
 	var r := Vector2(p.y, p.z).distance_to(pith_yz)
 	var inner := log_radius - BARK
@@ -1189,14 +1189,14 @@ func wood_color_at(p: Vector3) -> Color:
 	return Color(c.r * k, c.g * k, c.b * k)
 
 
-# --- Annulla -------------------------------------------------------------------
+# --- Undo -------------------------------------------------------------------
 
-## Da chiamare all'inizio di ogni gesto: salva lo stato per il riavvolgimento.
-## La griglia è quasi tutta uguale (aria o legno pieno): compressa pesa poche decine di KB.
-## Con `keep_ref` tiene anche una copia della superficie com'era all'inizio
-## del gesto (la sgorbia la segue, così non sprofonda nel solco che sta scavando).
-## Ogni passo ricorda anche il riquadro delle celle cambiate dopo di lui
-## ("lo"/"hi"): riavvolgendo si ricostruiscono solo quei blocchetti.
+## To be called at the start of every gesture: saves the state for the rewind.
+## The grid is almost all equal (air or solid wood): compressed it weighs a few tens of KB.
+## With `keep_ref` it also keeps a copy of the surface as it was at the start
+## of the gesture (the gouge follows it, so it does not sink into the groove it is digging).
+## Each step also remembers the box of the cells changed after it
+## ("lo"/"hi"): when rewinding only those chunks are rebuilt.
 func begin_stroke(keep_ref := false) -> void:
 	_ref = sdf.duplicate() if keep_ref else PackedFloat32Array()
 	var raw := sdf.to_byte_array()
@@ -1209,17 +1209,17 @@ func begin_stroke(keep_ref := false) -> void:
 	_stroke_flipped = false
 
 
-## Fine di un gesto: le lamine di legno troppo sottili per reggersi (meno di
-## ~2 mm) si staccano, poi in background si cercano le parti rimaste isolate:
-## le grandi cadono come ritagli, le piccole diventano trucioli.
-## Un gesto che non ha cambiato niente (un clic nel vuoto, una passata grigia)
-## non occupa un passo di riavvolgimento: Z torna sempre a un cambiamento vero.
+## End of a gesture: wood sheets too thin to hold up (less than
+## ~2 mm) detach, then in the background the parts left isolated are searched for:
+## the large ones fall as offcuts, the small ones become shavings.
+## A gesture that changed nothing (a click in the void, a grey pass)
+## does not take up a rewind step: Z always goes back to a real change.
 func end_stroke() -> void:
 	if _stroke_open and not _stroke_changed and not _undo.is_empty():
 		var e: Dictionary = _undo.back()
-		# nel frattempo può essersi staccato un pezzo del gesto prima (controllo in
-		# background): ritagli e riquadro passano al passo precedente, che li
-		# rimette a posto riavvolgendo
+		# in the meantime a piece of the previous gesture may have detached (background
+		# check): offcuts and box pass to the previous step, which
+		# puts them back when rewinding
 		var untouched := (e["offcuts"] as Array).is_empty() and (e["hi"] as Vector3i).x < 0
 		if _undo.size() >= 2 or untouched:
 			_undo.pop_back()
@@ -1242,7 +1242,7 @@ func end_stroke() -> void:
 		_after_edit(gmin, gmax, t0, true, true)
 		_stroke_min = Vector3i(1 << 30, 1 << 30, 1 << 30)
 		_stroke_max = Vector3i(-1, -1, -1)
-	# il legno può staccarsi solo se qualche cella è diventata aria
+	# wood can detach only if some cell has become air
 	if _stroke_flipped:
 		request_component_check()
 	_stroke_flipped = false
@@ -1253,9 +1253,9 @@ func _grow_stroke_box(gmin: Vector3i, gmax: Vector3i) -> void:
 	_stroke_max = _stroke_max.max(gmax)
 
 
-# Apertura morfologica sulla zona del gesto: resta solo il legno che ha
-# un "cuore" (una cella a più di THIN_CORE voxel dalla superficie) a portata di
-# una cella. Le lamine e i fili sottili vengono tolti. Restituisce le celle tolte.
+# Morphological opening on the gesture area: only the wood that has a
+# "core" (a cell more than THIN_CORE voxels from the surface) within reach of
+# one cell remains. Thin sheets and threads are removed. Returns the removed cells.
 func _clean_thin(gmin: Vector3i, gmax: Vector3i) -> int:
 	var sxy := nx * ny
 	var prot := _protect
@@ -1267,7 +1267,7 @@ func _clean_thin(gmin: Vector3i, gmax: Vector3i) -> int:
 			for x in range(gmin.x, gmax.x + 1):
 				var i := row + x
 				var v := sdf[i]
-				# legno profondo, o aria: niente da controllare
+				# deep wood, or air: nothing to check
 				if v >= 0.0 or v <= -THIN_CORE:
 					continue
 				if prot and g[i] < 0.0:
@@ -1305,9 +1305,9 @@ func undo() -> bool:
 			o.queue_free()
 	_undo_serial += 1
 	edit_serial += 1
-	# il legno è cambiato solo dove ha lavorato questo passo (anche i pezzi
-	# staccati dopo): si ricostruiscono quei blocchetti, non tutto il pezzo.
-	# Le collisioni dei trucioli seguono col solito ritmo.
+	# the wood changed only where this step worked (also the pieces
+	# detached afterwards): those chunks are rebuilt, not the whole piece.
+	# The shavings' collisions follow at the usual pace.
 	var lo: Vector3i = entry["lo"]
 	var hi: Vector3i = entry["hi"]
 	if hi.x >= 0:
@@ -1316,7 +1316,7 @@ func undo() -> bool:
 	return true
 
 
-# --- Ricostruzione della mesh --------------------------------------------------
+# --- Mesh rebuild --------------------------------------------------------
 
 func _init_chunks() -> void:
 	for entry in _groups.values():
@@ -1345,10 +1345,10 @@ func _rebuild_all() -> void:
 	_update_collision()
 
 
-# Collisioni per i trucioli: superficie più grezza (una cella su due, ~1/4 dei
-# triangoli), calcolata sui thread solo per i gruppi cambiati. Il cursore e gli
-# attrezzi non le usano: lavorano sulla griglia fine, quindi la precisione
-# dell'intaglio non cambia.
+# Collisions for the shavings: coarser surface (every other cell, ~1/4 of the
+# triangles), computed on the threads only for the changed groups. The cursor and the
+# tools do not use them: they work on the fine grid, so the carving
+# precision does not change.
 func _update_collision() -> void:
 	_collision_timer = 0.0
 	if _collision_dirty.is_empty():
@@ -1358,7 +1358,7 @@ func _update_collision() -> void:
 	_collision_dirty.clear()
 	_coll_results.clear()
 	_coll_results.resize(_coll_list.size())
-	_run_tasks(_collision_task, _coll_list.size(), "Legno: collisioni")
+	_run_tasks(_collision_task, _coll_list.size(), "Wood: collisions")
 	for j in _coll_list.size():
 		var entry = _groups.get(_coll_list[j])
 		if entry == null:
@@ -1400,13 +1400,13 @@ func _run_tasks(task: Callable, count: int, label: String) -> void:
 func _after_edit(gmin: Vector3i, gmax: Vector3i, t0: int, changed: bool, flipped: bool) -> void:
 	_pending_brush_ms += (Time.get_ticks_usec() - t0) / 1000.0
 	if not changed:
-		return # niente da ricostruire, da pulire o da riavvolgere
+		return # nothing to rebuild, clean or rewind
 	_mark_dirty_region(gmin, gmax)
 	_note_change(gmin, gmax, flipped)
 
 
-# Celle cambiate nel riquadro gmin-gmax: entrano nella pulizia di fine gesto e
-# nel riquadro del passo di riavvolgimento.
+# Cells changed in the box gmin-gmax: they enter the end-of-gesture cleanup and
+# the rewind step's box.
 func _note_change(gmin: Vector3i, gmax: Vector3i, flipped: bool) -> void:
 	_grow_stroke_box(gmin, gmax)
 	_grow_undo_box(gmin, gmax)
@@ -1434,8 +1434,8 @@ func _grid_box(lmin: Vector3, lmax: Vector3) -> Array:
 	return [gmin, gmax]
 
 
-# Una cella v è un angolo delle celle di calcolo v-1 e v; il blocchetto k
-# calcola le celle da k*CHUNK-1 a k*CHUNK+CHUNK-1.
+# A cell v is a corner of compute cells v-1 and v; chunk k
+# computes the cells from k*CHUNK-1 to k*CHUNK+CHUNK-1.
 func _mark_dirty_region(gmin: Vector3i, gmax: Vector3i) -> void:
 	var k0 := Vector3i(
 			maxi(ceili(float(gmin.x - CHUNK) / CHUNK), 0),
@@ -1472,17 +1472,17 @@ func _flush_dirty(track: bool) -> void:
 	_dirty.clear()
 	_task_results.clear()
 	_task_results.resize(_task_list.size())
-	_run_tasks(_mesh_task, _task_list.size(), "Legno: blocchetti")
+	_run_tasks(_mesh_task, _task_list.size(), "Wood: chunks")
 	var groups := {}
 	for i in _task_list.size():
 		var ci: int = _task_list[i]
 		_chunks[ci] = _task_results[i]
 		groups[_group_of(ci)] = true
-	# i gruppi cambiati si ricompongono in parallelo, poi qui si creano le mesh
+	# changed groups are recomposed in parallel, then the meshes are created here
 	_group_list = groups.keys()
 	_group_results.clear()
 	_group_results.resize(_group_list.size())
-	_run_tasks(_group_task, _group_list.size(), "Legno: gruppi")
+	_run_tasks(_group_task, _group_list.size(), "Wood: groups")
 	for j in _group_list.size():
 		_apply_group(_group_list[j], _group_results[j])
 	var ms := (Time.get_ticks_usec() - t0) / 1000.0
@@ -1516,9 +1516,9 @@ func _group_of(ci: int) -> int:
 	return kx / GROUP + _ngx * (ky / GROUP + _ngy * (kz / GROUP))
 
 
-# Un gruppo (3x3x3 blocchetti) = una mesh e una forma di collisione:
-# si calcola a blocchetti piccoli ma si disegna a pezzi più grandi.
-# Unisce le mesh indicizzate dei blocchetti spostando gli indici. Gira su un thread.
+# A group (3x3x3 chunks) = one mesh and one collision shape:
+# computed in small chunks but drawn in larger pieces.
+# Merges the chunks' indexed meshes by shifting the indices. Runs on a thread.
 @warning_ignore("integer_division")
 func _group_task(j: int) -> void:
 	var gi: int = _group_list[j]
@@ -1587,9 +1587,9 @@ func _apply_group(gi: int, res: Array) -> void:
 	_collision_dirty[gi] = true
 
 
-# --- Pezzi staccati (dopo un taglio di sega) ----------------------------------
+# --- Detached pieces (after a saw cut) ----------------------------------
 
-## Controlla in background se il pezzo si è diviso in più parti.
+## Checks in the background whether the piece has split into several parts.
 func request_component_check() -> void:
 	if _comp_task != -1:
 		_comp_again = true
@@ -1598,9 +1598,9 @@ func request_component_check() -> void:
 	_mutex.lock()
 	_comp_result = {}
 	_mutex.unlock()
-	# la sagoma decide quale parte tenere solo se il giocatore la sta usando
+	# the guide decides which part to keep only if the player is using it
 	var gsnap := _guide.duplicate() if guide_ready and guide_mode != GUIDE_OFF else PackedFloat32Array()
-	_comp_task = WorkerThreadPool.add_task(_components_task.bind(sdf.duplicate(), gsnap, nx, ny, nz), false, "Legno: pezzi staccati")
+	_comp_task = WorkerThreadPool.add_task(_components_task.bind(sdf.duplicate(), gsnap, nx, ny, nz), false, "Wood: detached pieces")
 
 
 func _poll_components() -> void:
@@ -1611,7 +1611,7 @@ func _poll_components() -> void:
 	_mutex.lock()
 	var res := _comp_result
 	_mutex.unlock()
-	# se nel frattempo c'è stato un "annulla", il risultato non vale più
+	# if an "undo" happened in the meantime, the result is no longer valid
 	if _comp_undo_serial == _undo_serial and not res.is_empty():
 		_apply_components(res)
 	if _comp_again:
@@ -1619,8 +1619,8 @@ func _poll_components() -> void:
 		request_component_check()
 
 
-# Etichetta le parti di legno collegate tra loro (riempimento a 6 vicini).
-# Gira su un thread separato, su una copia della griglia.
+# Labels the wood parts connected to each other (6-neighbour flood fill).
+# Runs on a separate thread, on a copy of the grid.
 @warning_ignore("integer_division")
 func _components_task(snap: PackedFloat32Array, gsnap: PackedFloat32Array, sx: int, sy: int, sz: int) -> void:
 	var n := sx * sy * sz
@@ -1716,8 +1716,8 @@ func _apply_components(res: Dictionary) -> void:
 	var labels: PackedInt32Array = res["labels"]
 	var boxes: Array = res["boxes"]
 	var inside: PackedInt32Array = res["inside"]
-	# resta "in mano" la parte che contiene la sagoma guida (se c'è), altrimenti
-	# la più grande; le altre cadono
+	# the part containing the guide shape (if any) stays "in hand", otherwise
+	# the largest; the others fall
 	var use_guide := false
 	for c in range(1, inside.size()):
 		if inside[c] > 0:
@@ -1736,8 +1736,8 @@ func _apply_components(res: Dictionary) -> void:
 			if not data.is_empty():
 				spawns.append(data)
 	edit_serial += 1
-	# prima aggiorno mesh e collisioni del pezzo, poi creo i ritagli: così non
-	# nascono incastrati nella vecchia forma e cadono subito
+	# first I update the piece's mesh and collisions, then I create the offcuts: so they
+	# are not born stuck in the old shape and fall right away
 	_flush_dirty(false)
 	_update_collision()
 	for data in spawns:
@@ -1791,7 +1791,7 @@ func _detach(c: int, labels: PackedInt32Array, b: Array, as_offcut: bool) -> Dic
 				elif l == 0 and as_offcut:
 					sub[srow + x] = v
 	_mark_dirty_region(Vector3i(x0, y0, z0), Vector3i(x1, y1, z1))
-	# il pezzo staccato torna al suo posto riavvolgendo l'ultimo passo
+	# the detached piece goes back to its place by rewinding the last step
 	_grow_undo_box(Vector3i(x0, y0, z0), Vector3i(x1, y1, z1))
 	if count == 0:
 		return {}
@@ -1799,7 +1799,7 @@ func _detach(c: int, labels: PackedInt32Array, b: Array, as_offcut: bool) -> Dic
 	var color := wood_color_at(centroid)
 	var vol := count * voxel_size * voxel_size * voxel_size
 	if not as_offcut or count < MIN_OFFCUT_VOXELS:
-		# briciole troppo piccole per essere un ritaglio: diventano trucioli
+		# crumbs too small to be an offcut: they become shavings
 		crumbs_removed.emit(to_global(centroid), vol, color)
 		return {}
 	var sub_origin := grid_origin + Vector3(x0, y0, z0) * voxel_size

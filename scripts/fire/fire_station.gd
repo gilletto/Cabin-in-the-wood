@@ -1,22 +1,22 @@
 extends Node
-## Postazione del camino (modalità FUOCO): si maneggiano i ciocchi.
-## - Cursore visibile; passandoci sopra un ciocco (o la sacca) si illumina e
-##   compare un'etichetta.
-## - Clic sulla sacca: esce un ciocco e resta in mano (Maiusc: un legnetto).
-## - Clic e trascina un ciocco: lo si prende nel punto toccato (se brucia, con
-##   le molle). Clic breve: resta in mano finché non si clicca di nuovo.
-## - Il ciocco in mano NON viene teletrasportato: lo si guida con la velocità
-##   (controllo proporzionale, gravità spenta), quindi urta e spinge gli altri.
-##   Sta sospeso 4 cm sopra il punto dove atterrerebbe: quel punto si trova
-##   facendo "cadere" la sua forma di collisione dall'alto (shape cast), e un
-##   alone scuro (decal) lo segna sotto.
-## - Al rilascio scende piano fino al contatto, poi torna la gravità con
-##   velocità quasi nulla: si assesta da solo sugli altri (può rotolare).
-## - Rotella = gira di 15°, Maiusc+rotella = inclina, Q/E = gira continuo,
-##   R = di nuovo orizzontale di traverso alla bocca. Destro = lascia (o
-##   rimetti nella sacca se è vicina), Spazio = lancio leggero.
-## - Alt+clic / rotella premuta: attizzatoio (spinta nel punto; sulle braci le
-##   smuove). F accende, 1-4 velocità del tempo, H aiuti.
+## Fireplace station (FIRE mode): this is where you handle the logs.
+## - Visible cursor; hovering over a log (or the bag) highlights it and a
+##   label appears.
+## - Click on the bag: a log comes out and stays in hand (Shift: a kindling stick).
+## - Click and drag a log: you grab it at the touched point (if it is burning, with
+##   the tongs). Short click: it stays in hand until you click again.
+## - The log in hand is NOT teleported: it is guided by velocity
+##   (proportional control, gravity off), so it bumps into and pushes the others.
+##   It hovers 4 cm above the point where it would land: that point is found
+##   by "dropping" its collision shape from above (shape cast), and a
+##   dark halo (decal) marks it below.
+## - On release it descends gently until contact, then gravity comes back with
+##   almost zero velocity: it settles by itself on the others (it may roll).
+## - Wheel = rotate by 15°, Shift+wheel = tilt, Q/E = continuous rotation,
+##   R = horizontal again, across the mouth. Right button = let go (or
+##   put it back in the bag if it is close), Space = light throw.
+## - Alt+click / middle wheel: poker (a push at the point; on the embers it
+##   stirs them). F lights, 1-4 time speed, H hints.
 
 const HearthBuilder := preload("res://scripts/fire/hearth_builder.gd")
 
@@ -26,16 +26,16 @@ const RAY_LEN := 4.0
 const MASK_BODIES := 1 | 16
 const MASK_SOLID := 1 | 2 | 16
 const HOVER_CLEAR := 0.04
-const K_LIN := 14.0          # 1/s: guadagno di posizione
+const K_LIN := 14.0          # 1/s: position gain
 const V_MAX := 2.2           # m/s
-const V_MAX_BOX := 1.2       # m/s dentro il focolare (sbarre e alari sottili)
-const PILE_SPEED := 0.35     # m/s del bersaglio mentre il ciocco tocca altra legna
-const GRAB_STILL_PX := 8.0   # px: finché il cursore non si muove, il ciocco preso resta dov'è
-const GRAB_STILL_T := 0.6    # s: ...o finché non passa questo tempo
-const CCD_AFTER := 1.5       # s di collisione continua dopo il rilascio (lancio, caduta)
+const V_MAX_BOX := 1.2       # m/s inside the hearth (thin bars and andirons)
+const PILE_SPEED := 0.35     # m/s of the target while the log touches other wood
+const GRAB_STILL_PX := 8.0   # px: until the cursor moves, the grabbed log stays where it is
+const GRAB_STILL_T := 0.6    # s: ...or until this time has passed
+const CCD_AFTER := 1.5       # s of continuous collision after the release (throw, fall)
 const K_ROT := 11.0
 const W_MAX := 9.0           # rad/s
-const TARGET_RATE := 22.0    # 1/s: morbidezza del bersaglio
+const TARGET_RATE := 22.0    # 1/s: smoothness of the target
 const SETDOWN_TIME := 0.3
 const CLICK_TIME := 0.22
 const YAW_STEP := deg_to_rad(15.0)
@@ -48,10 +48,10 @@ var fp: Node3D
 var cam: Camera3D
 var active := false
 var hints_visible := true
-## costo medio di un passo di presa (µs), per le misure
+## average cost of a grab step (µs), for the measurements
 var carry_us := 0.0
 
-# vista
+# view
 var _base_xf := Transform3D.IDENTITY
 var _look := Vector2.ZERO
 var _look_s := Vector2.ZERO
@@ -59,16 +59,16 @@ var _zoom := 0.0
 var _zoom_target := 0.0
 var _rdrag := false
 
-# puntatore (dagli eventi, così anche gli eventi sintetici dei test valgono)
+# pointer (from the events, so synthetic test events count too)
 var _pointer := Vector2.ZERO
 var _pointer_valid := false
 
-# sotto il cursore
+# under the cursor
 var _hover_log: RigidBody3D
 var _hover_bag := false
 var _hover_point := Vector3.ZERO
 
-# presa
+# grab
 var _held: RigidBody3D
 var _hold := Hold.NONE
 var _grab_local := Vector3.ZERO
@@ -81,7 +81,7 @@ var _land_pt := Vector3.ZERO
 var _land_basis := Basis.IDENTITY
 var _q := PhysicsShapeQueryParameters3D.new()
 var _drag_point := Vector3.ZERO
-var _bias := Vector3.ZERO     # scarto orizzontale al momento della presa
+var _bias := Vector3.ZERO     # horizontal offset at the moment of the grab
 var _bias_init := false
 var _press_ms := 0
 var _sticky := false
@@ -93,13 +93,13 @@ var _layers := {}
 var _layer_t := 0.0
 var _hot := false
 var _pending_exc: Array[RigidBody3D] = []
-var _grab_still := false      # appena preso: il bersaglio resta fermo (niente salto sopra la catasta)
+var _grab_still := false      # just grabbed: the target stays still (no jump over the pile)
 var _grab_t := 0.0
 var _grab_px := Vector2.ZERO
-var _ccd := {}                # corpo -> s rimasti di collisione continua dopo il rilascio
-var _half_x := 0.1            # mezzo ingombro del ciocco in mano lungo x del camino
+var _ccd := {}                # body -> seconds of continuous collision left after the release
+var _half_x := 0.1            # half extent of the log in hand along the fireplace x
 
-# nodi
+# nodes
 var _marker: Decal
 var _tongs: Node3D
 var _poker: Node3D
@@ -130,7 +130,7 @@ func setup(fireplace: Node3D) -> void:
 	_overlay.shader = sh
 
 
-# --- ingresso / uscita -------------------------------------------------------
+# --- entry / exit -------------------------------------------------------
 
 func enter(camera: Camera3D) -> void:
 	cam = camera
@@ -150,7 +150,7 @@ func enter(camera: Camera3D) -> void:
 
 func exit() -> void:
 	if _held:
-		# chi esce con un ciocco in mano lo posa dov'è
+		# whoever leaves with a log in hand puts it down where it is
 		if _hold == Hold.CARRY and _land_ok:
 			_held.global_position = _land_com + Vector3(0, 0.003, 0)
 		_finish_hold("drop")
@@ -179,8 +179,8 @@ func handle_input(event: InputEvent) -> bool:
 		_pointer = mm.position
 		_pointer_valid = true
 		if _held and _hold == Hold.CARRY:
-			# muovendo il mouse lo scarto iniziale si riassorbe: poi il ciocco va
-			# esattamente dove si indica (a mouse fermo non scivola)
+			# by moving the mouse the initial offset is reabsorbed: then the log goes
+			# exactly where you point (with the mouse still it does not slide)
 			_bias *= exp(-mm.relative.length() / 70.0)
 		if _rdrag:
 			_look.x = clampf(_look.x - mm.relative.x * 0.0022, -0.45, 0.45)
@@ -227,7 +227,7 @@ func handle_input(event: InputEvent) -> bool:
 						_zoom_target = clampf(_zoom_target + d * 0.07, -0.15, 0.45)
 				return true
 			MOUSE_BUTTON_WHEEL_LEFT, MOUSE_BUTTON_WHEEL_RIGHT:
-				# alcuni sistemi trasformano Maiusc+rotella in rotella orizzontale
+				# some systems turn Shift+wheel into a horizontal wheel
 				if mb.pressed and _held and _hold == Hold.CARRY:
 					var dh := 1.0 if mb.button_index == MOUSE_BUTTON_WHEEL_LEFT else -1.0
 					rotate_held(0.0, dh * YAW_STEP)
@@ -259,19 +259,19 @@ func handle_input(event: InputEvent) -> bool:
 				hints_visible = not hints_visible
 				return true
 			KEY_Q, KEY_E:
-				return true # gestiti a polling (rotazione continua)
+				return true # handled by polling (continuous rotation)
 	return false
 
 
 func _left_press(shift: bool) -> void:
 	if _held:
-		# presa "appiccicosa": questo clic posa il ciocco
+		# "sticky" grab: this click puts the log down
 		if _hold == Hold.CARRY:
 			_begin_setdown()
 		return
 	_update_hover()
 	if _hover_bag:
-		var b: RigidBody3D = fp.take_log_from_bag("legnetto" if shift else "")
+		var b: RigidBody3D = fp.take_log_from_bag("kindling" if shift else "")
 		begin_hold(b, b.global_position, true)
 		_sticky = true
 		return
@@ -285,7 +285,7 @@ func _left_release() -> void:
 	if _held == null or _hold != Hold.CARRY or _sticky:
 		return
 	if Time.get_ticks_msec() - _press_ms < CLICK_TIME * 1000.0:
-		_sticky = true # clic breve: il ciocco resta in mano
+		_sticky = true # short click: the log stays in hand
 	else:
 		_begin_setdown()
 
@@ -300,10 +300,10 @@ func _right_click_held() -> void:
 		_finish_hold("drop")
 
 
-# --- presa ---------------------------------------------------------------------
+# --- grab ---------------------------------------------------------------------
 
-## Prende un ciocco nel punto grab_world (mondo). from_bag: appena uscito dalla
-## sacca, si gira di traverso alla bocca mentre arriva al cursore.
+## Grabs a log at the point grab_world (world). from_bag: just out of the
+## bag, it turns across the mouth while it reaches the cursor.
 func begin_hold(b: RigidBody3D, grab_world: Vector3, from_bag := false) -> void:
 	if _held:
 		_finish_hold("drop")
@@ -318,15 +318,15 @@ func begin_hold(b: RigidBody3D, grab_world: Vector3, from_bag := false) -> void:
 	_bias = Vector3.ZERO
 	_bias_init = not from_bag
 	_land_ok = false
-	# preso nella catasta: l'atterraggio "dall'alto" starebbe sopra la catasta e il
-	# bersaglio salterebbe attraverso i ciocchi appoggiati sopra. Resta fermo
-	# finché il cursore non si muove davvero (o passa un attimo).
+	# grabbed from the pile: the "from above" landing would sit above the pile and the
+	# target would jump through the logs resting on top. It stays still
+	# until the cursor really moves (or a moment passes).
 	_grab_still = not from_bag
 	_grab_t = 0.0
 	_grab_px = _pointer
 	_saved = {"gravity": b.gravity_scale, "can_sleep": b.can_sleep, "freeze": b.freeze}
 	b.freeze = false
-	# in mano va veloce tra sbarre e alari di 1.5-3 cm: collisione continua
+	# in hand it moves fast between bars and andirons of 1.5-3 cm: continuous collision
 	b.continuous_cd = true
 	_ccd.erase(b)
 	b.gravity_scale = 0.0
@@ -338,7 +338,7 @@ func begin_hold(b: RigidBody3D, grab_world: Vector3, from_bag := false) -> void:
 		_grab_local = Vector3.ZERO
 		_tgt_basis = stable_basis(b, _across_basis())
 	if b.has_method("knock_ash"):
-		b.call("knock_ash") # muovendolo la cenere cade e si scopre la brace
+		b.call("knock_ash") # by moving it the ash falls and the embers are uncovered
 	_hot = fp.is_hot(b)
 	_set_layers(b, true)
 	_set_log_highlight(b, true)
@@ -347,7 +347,7 @@ func begin_hold(b: RigidBody3D, grab_world: Vector3, from_bag := false) -> void:
 	fp.sfx.play("grate_tap" if _hot else "log_knock", -22.0, 0.2)
 
 
-## Lascia il ciocco senza toccarne la velocità (test, ciocco rimosso...).
+## Lets go of the log without touching its velocity (tests, removed log...).
 func cancel_hold() -> void:
 	if _held == null:
 		return
@@ -362,7 +362,7 @@ func cancel_hold() -> void:
 func _restore(b: RigidBody3D) -> void:
 	if not is_instance_valid(b):
 		return
-	# la collisione continua resta per il volo (lancio, caduta) e poi si spegne
+	# continuous collision stays for the flight (throw, fall) and then switches off
 	_ccd[b] = CCD_AFTER
 	b.gravity_scale = float(_saved.get("gravity", 1.0))
 	b.can_sleep = bool(_saved.get("can_sleep", true))
@@ -375,7 +375,7 @@ func _restore(b: RigidBody3D) -> void:
 		_pending_exc.append(b)
 
 
-## mode: "gentle" (dopo la discesa), "drop" (lascia cadere), "throw".
+## mode: "gentle" (after the descent), "drop" (let it fall), "throw".
 func _finish_hold(mode: String) -> void:
 	var b := _held
 	if b == null:
@@ -431,7 +431,7 @@ func rotate_held(yaw: float, pitch: float) -> void:
 			_tgt_basis = nb
 
 
-## R: di nuovo orizzontale e di traverso alla bocca (senza girarlo di 180°).
+## R: horizontal again and across the mouth (without turning it by 180°).
 func reset_held_orientation() -> void:
 	if _held == null:
 		return
@@ -453,8 +453,8 @@ func _across_basis() -> Basis:
 	return Basis(x, Vector3.UP, x.cross(Vector3.UP))
 
 
-## Tra le rotazioni attorno all'asse lungo, quella più stabile (baricentro più
-## basso): un mezzo ciocco esce dalla sacca con la faccia piatta in giù.
+## Among the rotations around the long axis, the most stable one (lowest center
+## of mass): a half log comes out of the bag with the flat face down.
 func stable_basis(b: RigidBody3D, base: Basis) -> Basis:
 	var pts := _body_points(b)
 	if pts.is_empty():
@@ -473,7 +473,7 @@ func stable_basis(b: RigidBody3D, base: Basis) -> Basis:
 	return best
 
 
-# --- ciclo -----------------------------------------------------------------------
+# --- cycle -----------------------------------------------------------------------
 
 func _physics_process(delta: float) -> void:
 	_check_exceptions()
@@ -532,8 +532,8 @@ func _carry(delta: float) -> void:
 			return
 	if active and _pointer_valid and cam:
 		_drag_from_pointer()
-	# l'atterraggio si ricalcola solo se il punto o l'orientamento cambiano (o
-	# ogni tanto, perché gli altri ciocchi possono muoversi)
+	# the landing is recomputed only if the point or the orientation change (or
+	# every now and then, because the other logs may move)
 	_land_age += delta
 	if not _land_ok or _land_age > 0.15 or _drag_point.distance_squared_to(_land_pt) > 1e-6 \
 			or not _tgt_basis.is_equal_approx(_land_basis):
@@ -548,8 +548,8 @@ func _carry(delta: float) -> void:
 	_half_x = _half_extent_x(_held, _tgt_basis)
 	var goal := route(_held.global_position, hover)
 	var next := _tgt_com.lerp(goal, 1.0 - exp(-delta * TARGET_RATE))
-	# a contatto con altra legna il bersaglio avanza piano: il ciocco scivola
-	# fuori dalla catasta spingendo i vicini, invece di sbalzarli via
+	# in contact with other wood the target advances slowly: the log slides
+	# out of the pile pushing the neighbors, instead of throwing them off
 	if _touching_wood(_held):
 		next = _tgt_com.move_toward(next, PILE_SPEED * delta)
 	_tgt_com = next
@@ -579,9 +579,9 @@ func _touching_wood(b: RigidBody3D) -> bool:
 	return false
 
 
-## Guida con una forza limitata (niente teletrasporto e niente velocità imposta):
-## il ciocco in mano segue il bersaglio ma spinge gli altri con una forza
-## finita (~2 volte il suo peso), quindi li sposta senza lanciarli.
+## Drives with a limited force (no teleport and no imposed velocity):
+## the log in hand follows the target but pushes the others with a
+## finite force (~2 times its weight), so it moves them without throwing them.
 func _steer(delta: float) -> void:
 	var b := _held
 	var err := _tgt_com - b.global_position
@@ -602,8 +602,8 @@ func _steer(delta: float) -> void:
 	if ang > 0.0005:
 		w = Vector3(dq.x, dq.y, dq.z).normalized() * ang * K_ROT
 	w = w.limit_length(W_MAX)
-	# coppia per arrivare a w in un passo, con un tetto (una leva di ~15 cm
-	# con la stessa forza massima): girando non dà sberle ai vicini
+	# torque to reach w in one step, with a cap (a lever of ~15 cm
+	# with the same maximum force): when turning it does not slap the neighbors
 	var st := PhysicsServer3D.body_get_direct_state(b.get_rid())
 	if st != null:
 		var inv_i := st.inverse_inertia_tensor
@@ -617,12 +617,12 @@ func _steer(delta: float) -> void:
 	b.sleeping = false
 
 
-## Dove va il ciocco in mano: il punto indicato dal cursore sulla scena
-## (griglia, fondo, lastra, altri ciocchi; escluso quello in mano). Il punto
-## preso del ciocco va sopra quel punto, a galla 4 cm sopra dove atterrerebbe:
-## il cursore indica il posto d'arrivo e l'alone lo conferma. Appena preso,
-## il raggio passa dove stava il ciocco e colpirebbe il fondo dietro di lui:
-## lo scarto iniziale si conserva (niente salto) e si riassorbe muovendo il mouse.
+## Where the log in hand goes: the point indicated by the cursor on the scene
+## (grate, bottom, slab, other logs; the one in hand excluded). The grabbed
+## point of the log goes above that point, floating 4 cm above where it would land:
+## the cursor indicates the arrival place and the halo confirms it. Right after the grab,
+## the ray passes where the log was and would hit the bottom behind it:
+## the initial offset is kept (no jump) and is reabsorbed by moving the mouse.
 func _drag_from_pointer() -> void:
 	var ro := cam.project_ray_origin(_pointer)
 	var rd := cam.project_ray_normal(_pointer)
@@ -632,7 +632,7 @@ func _drag_from_pointer() -> void:
 	var hit := space.intersect_ray(q)
 	var p: Vector3
 	if hit.is_empty():
-		# niente sotto il cursore: stessa distanza di prima lungo il raggio
+		# nothing under the cursor: same distance as before along the ray
 		p = ro + rd * ro.distance_to(_drag_point)
 	else:
 		p = hit.position
@@ -643,44 +643,44 @@ func _drag_from_pointer() -> void:
 	_drag_point = clamp_to_region(p + _bias)
 
 
-## Percorso del ciocco in mano: in linea retta resterebbe incastrato contro i
-## pilastri o il bordo della griglia passando tra dentro e fuori il focolare.
-## Allora passa per tappe: fuori nella stanza, davanti alla bocca, sopra il
-## punto d'arrivo, e solo lì scende. Ritorna il prossimo bersaglio (mondo).
+## Path of the log in hand: in a straight line it would get stuck against the
+## pillars or the edge of the grate while passing between inside and outside the hearth.
+## So it goes by stages: out in the room, in front of the mouth, above the
+## arrival point, and only there it descends. Returns the next target (world).
 func route(cur: Vector3, goal: Vector3) -> Vector3:
 	var lc := fp.to_local(cur)
 	var lg := fp.to_local(goal)
 	var in_c := HearthBuilder.in_firebox(lc, 0.0)
 	var in_g := HearthBuilder.in_firebox(lg, 0.0)
 	var mouth_z := HearthBuilder.FRONT_Z + 0.24
-	# conta tutto il ciocco, non solo il centro: le estremità di un ciocco lungo
-	# devono passare la bocca senza agganciare alari e stipiti
+	# the whole log counts, not just the center: the ends of a long log
+	# must pass the mouth without catching andirons and jambs
 	var lim := maxf(HearthBuilder.OPEN_HALF - maxf(0.16, _half_x + 0.04), 0.0)
 	if in_g and not in_c:
 		var y := maxf(lc.y, lg.y + 0.07)
 		var beside := absf(lc.x) + _half_x > HearthBuilder.OPEN_HALF + 0.04 and lc.z < HearthBuilder.FRONT_Z + 0.18
 		if beside:
-			return fp.to_global(Vector3(lc.x, y, mouth_z)) # prima fuori, nella stanza
+			return fp.to_global(Vector3(lc.x, y, mouth_z)) # first out, into the room
 		var wx := clampf(lg.x, -lim, lim)
 		if absf(lc.x - wx) > 0.1 and lc.z > HearthBuilder.FRONT_Z - 0.02:
-			return fp.to_global(Vector3(wx, y, maxf(lc.z, mouth_z - 0.1))) # davanti alla bocca
-		return fp.to_global(Vector3(lg.x, y, lg.z)) # sopra l'arrivo (oltre il bordo della griglia)
+			return fp.to_global(Vector3(wx, y, maxf(lc.z, mouth_z - 0.1))) # in front of the mouth
+		return fp.to_global(Vector3(lg.x, y, lg.z)) # above the arrival (beyond the edge of the grate)
 	if in_c and not in_g:
 		var y := maxf(maxf(lc.y, lg.y), HearthBuilder.GRATE_TOP + 0.16)
 		if lc.y < y - 0.03:
-			return fp.to_global(Vector3(lc.x, y, lc.z)) # prima su, sopra gli altri
+			return fp.to_global(Vector3(lc.x, y, lc.z)) # first up, above the others
 		if lc.z < HearthBuilder.FRONT_Z + 0.08:
-			return fp.to_global(Vector3(clampf(lc.x, -lim, lim), y, mouth_z)) # poi fuori dalla bocca
+			return fp.to_global(Vector3(clampf(lc.x, -lim, lim), y, mouth_z)) # then out of the mouth
 		return goal
-	# fuori -> fuori: se si passa davanti ai pilastri restando troppo vicini, si scosta
+	# out -> out: if it passes in front of the pillars staying too close, it moves aside
 	if lc.z < HearthBuilder.FRONT_Z + 0.18 and lg.z < HearthBuilder.FRONT_Z + 0.18 \
 			and signf(lc.x) != signf(lg.x) and absf(lc.x) > 0.3:
 		return fp.to_global(Vector3(lc.x, maxf(lc.y, lg.y), mouth_z))
 	return goal
 
 
-## Il punto preso resta nella zona del camino: dentro il focolare, sulla
-## lastra davanti, o vicino alla sacca.
+## The grabbed point stays in the fireplace zone: inside the hearth, on the
+## slab in front, or near the bag.
 func clamp_to_region(world: Vector3) -> Vector3:
 	var lp := fp.to_local(world)
 	var a := lp
@@ -695,9 +695,9 @@ func clamp_to_region(world: Vector3) -> Vector3:
 	return fp.to_global(a if da <= db else b)
 
 
-## Dove si fermerebbe il ciocco calato dall'alto con orientamento "basis" e
-## punto preso (grab_local) sopra "point": prova partenze libere dall'alto e
-## fa scendere la sua forma fino al primo contatto. -> {ok, com}
+## Where the log lowered from above would stop, with orientation "basis" and
+## grabbed point (grab_local) above "point": tries free starts from above and
+## lowers its shape until the first contact. -> {ok, com}
 func find_landing(b: RigidBody3D, basis: Basis, point: Vector3, grab_local: Vector3) -> Dictionary:
 	var shapes := _body_shapes(b)
 	if shapes.is_empty():
@@ -743,7 +743,7 @@ func _body_shapes(b: RigidBody3D) -> Array:
 	return out
 
 
-## Mezzo ingombro del corpo (con orientamento basis) lungo la x del camino.
+## Half extent of the body (with orientation basis) along the fireplace x.
 func _half_extent_x(b: RigidBody3D, basis: Basis) -> float:
 	var ax := fp.global_basis.x.normalized()
 	var h := 0.0
@@ -752,7 +752,7 @@ func _half_extent_x(b: RigidBody3D, basis: Basis) -> float:
 	return h if h > 0.0 else 0.1
 
 
-## Punti della forma di collisione nel sistema del corpo (per gli ingombri).
+## Points of the collision shape in the body's system (for the extents).
 func _body_points(b: RigidBody3D) -> PackedVector3Array:
 	var out := PackedVector3Array()
 	for s in _body_shapes(b):
@@ -786,7 +786,7 @@ func _check_exceptions() -> void:
 		if not is_instance_valid(b) or b == _held:
 			_pending_exc.remove_at(i)
 			continue
-		# l'eccezione con la sacca cade appena il ciocco ne è uscito del tutto
+		# the exception with the bag drops as soon as the log has completely left it
 		var q := PhysicsShapeQueryParameters3D.new()
 		q.collision_mask = 1
 		var touching := false
@@ -802,7 +802,7 @@ func _check_exceptions() -> void:
 			_pending_exc.remove_at(i)
 
 
-# --- sotto il cursore ------------------------------------------------------------
+# --- under the cursor ------------------------------------------------------------
 
 func _update_hover() -> void:
 	if cam == null:
@@ -850,13 +850,13 @@ func _set_log_highlight(b: RigidBody3D, on: bool) -> void:
 	if b.has_method("set_highlight"):
 		b.call("set_highlight", on)
 		return
-	# ripiego per i ciocchi senza shader dedicato: bordo caldo sovrapposto
+	# fallback for logs without a dedicated shader: overlaid hot edge
 	for c in b.find_children("*", "GeometryInstance3D", true, false):
 		(c as GeometryInstance3D).material_overlay = _overlay if on else null
 
 
-## Il ciocco in mano esce dal layer visivo 1: l'alone d'atterraggio non lo
-## sporca (la decal agisce solo sugli altri).
+## The log in hand leaves visual layer 1: the landing halo does not
+## dirty it (the decal acts only on the others).
 func _set_layers(b: RigidBody3D, held: bool) -> void:
 	for c in b.find_children("*", "VisualInstance3D", true, false):
 		var vi := c as VisualInstance3D
@@ -871,7 +871,7 @@ func _set_layers(b: RigidBody3D, held: bool) -> void:
 		_layers.clear()
 
 
-# --- attizzatoio ------------------------------------------------------------------
+# --- poker ------------------------------------------------------------------
 
 func _poke_at_pointer() -> void:
 	if cam == null or _held:
@@ -885,8 +885,8 @@ func _poke_at_pointer() -> void:
 	poke(hit.position, rd, hit.collider as Node)
 
 
-## Colpo d'attizzatoio nel punto (mondo) lungo dir. Sui ciocchi un impulso nel
-## punto; nel fondo del focolare smuove le braci.
+## Poker stroke at the point (world) along dir. On logs an impulse at the
+## point; on the hearth bottom it stirs the embers.
 func poke(point: Vector3, dir: Vector3, target: Node = null) -> void:
 	_poke_point = point
 	_poke_dir = dir.normalized()
@@ -898,7 +898,7 @@ func poke(point: Vector3, dir: Vector3, target: Node = null) -> void:
 		rb.apply_impulse(push.normalized() * rb.mass * 0.4, point - rb.global_position)
 		if rb.has_method("knock_ash"):
 			rb.call("knock_ash")
-		fp.sfx.play("grate_tap", -14.0, 0.2) # ferro dell'attizzatoio sul ciocco
+		fp.sfx.play("grate_tap", -14.0, 0.2) # poker iron on the log
 	else:
 		fp.sfx.play("grate_tap", -16.0, 0.2)
 	var lp := fp.to_local(point)
@@ -908,7 +908,7 @@ func poke(point: Vector3, dir: Vector3, target: Node = null) -> void:
 			fp.ember_bed.call("stir", bed_pt, 0.08)
 
 
-# --- visivi: vista, alone, molle, attizzatoio, etichetta --------------------------
+# --- visuals: view, halo, tongs, poker, label --------------------------
 
 func _process(delta: float) -> void:
 	if active and cam:
@@ -921,7 +921,7 @@ func _process(delta: float) -> void:
 		_layer_t += delta
 		if _layer_t > 0.5:
 			_layer_t = 0.0
-			_set_layers(_held, true) # mesh rifatte dall'erosione
+			_set_layers(_held, true) # meshes rebuilt by erosion
 	if active:
 		var shape := Input.CURSOR_ARROW
 		if _held:
@@ -932,11 +932,11 @@ func _process(delta: float) -> void:
 
 
 func _update_camera(delta: float) -> void:
-	# lo sguardo segue un poco il cursore vicino ai bordi dello schermo
+	# the gaze follows the cursor a little near the screen edges
 	var vs := fp.get_viewport().get_visible_rect().size
 	var edge := Vector2.ZERO
-	# solo proprio sul bordo, e mai mentre si mira o si tiene qualcosa: la sacca
-	# sta a sinistra e la vista non deve scivolare via sotto il cursore
+	# only right on the edge, and never while aiming or holding something: the bag
+	# is on the left and the view must not slide away under the cursor
 	var aiming := _held != null or _hover_bag or _hover_log != null
 	if not aiming and _pointer_valid and vs.x > 0.0 and Rect2(Vector2.ZERO, vs).has_point(_pointer):
 		var n := (_pointer / vs) * 2.0 - Vector2.ONE
@@ -991,7 +991,7 @@ func _update_tongs() -> void:
 	_tongs.visible = true
 
 
-## Dove sta la mano: in basso a destra della vista, un po' avanti.
+## Where the hand is: bottom right of the view, a bit forward.
 func _hand_point() -> Vector3:
 	if cam == null:
 		return _poke_point + Vector3(0, 0.5, 0.5)
@@ -1004,7 +1004,7 @@ func _update_poker(delta: float) -> void:
 		_poker.visible = false
 		return
 	_poke_t = minf(_poke_t + delta / 0.42, 1.0)
-	# avanti veloce, indietro più piano
+	# fast forward, slower backward
 	var reach := smoothstep(0.0, 0.3, _poke_t) * (1.0 - smoothstep(0.35, 1.0, _poke_t))
 	var back := (_hand_point() - _poke_point).normalized()
 	var side := Vector3.UP.cross(back).normalized()
@@ -1024,12 +1024,12 @@ func _update_tip() -> void:
 	if _held:
 		text = fp.describe_log(_held)
 		if _hot:
-			text += "\n(con le molle)"
-		text += "\nClic: posa · Destro: lascia / nella sacca · Spazio: lancia"
+			text += "\n" + tr("(with the tongs)")
+		text += "\n" + tr("Click: put down · Right: let go / into the bag · Space: throw")
 	elif _hover_log:
-		text = fp.describe_log(_hover_log) + "\nTrascina per spostarlo · Alt+clic: attizza"
+		text = fp.describe_log(_hover_log) + "\n" + tr("Drag to move it · Alt+click: poke")
 	elif _hover_bag:
-		text = "Sacca della legna\nClic: prendi un ciocco · Maiusc+clic: legnetti"
+		text = tr("Firewood bag") + "\n" + tr("Click: take a log · Shift+click: kindling")
 	if text == "":
 		_tip.visible = false
 		return
@@ -1044,8 +1044,8 @@ func _update_tip() -> void:
 
 
 func _make_marker() -> void:
-	# alone d'atterraggio: un'ombra morbida e un filo di luce calda sul bordo,
-	# così si legge anche sul ferro e sulla cenere scuri
+	# landing halo: a soft shadow and a thread of warm light on the edge,
+	# so it reads also on the dark iron and ash
 	_marker = Decal.new()
 	_marker.name = "LandingMarker"
 	var g := Gradient.new()
@@ -1082,8 +1082,8 @@ static func _radial(g: Gradient) -> GradientTexture2D:
 
 
 func _make_tongs() -> void:
-	# molle da camino: due bracci incernierati, punte che stringono in "origine",
-	# manici verso +Z (verso chi guarda)
+	# fireplace tongs: two hinged arms, tips that squeeze at the "origin",
+	# handles toward +Z (toward whoever looks)
 	_tongs = Node3D.new()
 	_tongs.name = "Tongs"
 	for s in [-1.0, 1.0]:

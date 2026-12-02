@@ -1,19 +1,19 @@
 extends RefCounted
-## "Foto" degli alberi per vederli da lontano (impostori), fatte all'avvio: ogni
-## modello di albero viene disegnato una volta in una piccola scena a parte
-## (SubViewport con il suo mondo), di lato, con telecamera ortografica e sola luce
-## ambiente uniforme. Le foto finiscono in un atlante unico, così tutti gli alberi
-## lontani di un pezzo di bosco si disegnano in una chiamata sola.
+## "Photos" of the trees to see them from afar (impostors), taken at start: each
+## tree model is drawn once in a small separate scene
+## (SubViewport with its own world), from the side, with an orthographic camera and only uniform
+## ambient light. The photos end up in a single atlas, so all the far trees
+## of a patch of forest are drawn in a single call.
 
-const CELL := 384 ## pixel per albero nell'atlante
+const CELL := 384 ## pixels per tree in the atlas
 const COLS := 6
 
 var atlas: ImageTexture
-var cells := {} ## file dell'albero -> {"index": int, "size": float (metri del lato), "center_x": float}
+var cells := {} ## tree file -> {"index": int, "size": float (side length in metres), "center_x": float}
 var grid := Vector2(COLS, 1)
 
 
-## files: i modelli usati; mesh_of: Callable(file) -> Mesh già con i materiali del bosco.
+## files: the models used; mesh_of: Callable(file) -> Mesh already with the forest materials.
 func bake(host: Node, files: Array, mesh_of: Callable, meta_of: Callable, progress := Callable()) -> void:
 	var rows := ceili(float(files.size()) / COLS)
 	grid = Vector2(COLS, rows)

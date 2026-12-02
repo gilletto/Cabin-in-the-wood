@@ -1,13 +1,13 @@
 extends Node3D
-## Banco di prova visivo per la legna che brucia, le braci e gli effetti.
-## Ciocchi di prova generati qui (stesso sistema locale del contratto: asse
-## lungo +X, midollo in pith_yz) con texture di stato fatte a mano per ogni
-## stadio: fresco, abbrustolito, in fiamma, brace, brace con cenere, spento,
-## umido, umido che sfrigola. Più un focolare completo con FireFX.
-## Uso: godot --path . res://scenes/tests/fire_visual_test.tscn -- --shots=<dir>
-##      [--only=specie,stadi,focolare,braci] [--factory] [--sim] [--hold]
-## Audio (anche --headless): -- --audio=<dir>  salva ogni suono sintetizzato e
-## un minuto di fuoco mixato (accensione, fiamma piena, crollo, braci) in WAV.
+## Visual test bench for burning wood, embers and effects.
+## Test logs generated here (same local system as the contract: axis
+## along +X, pith in pith_yz) with hand-made state textures for each
+## stage: fresh, scorched, in flame, ember, ember with ash, out,
+## wet, wet and hissing. Plus a complete hearth with FireFX.
+## Usage: godot --path . res://scenes/tests/fire_visual_test.tscn -- --shots=<dir>
+##      [--only=species,stages,hearth,embers] [--factory] [--sim] [--hold]
+## Audio (also --headless): -- --audio=<dir>  saves every synthesized sound and
+## a minute of mixed fire (ignition, full flame, collapse, embers) as WAV.
 
 const FireFX := preload("res://scripts/fire/fire_fx.gd")
 const FireAudio := preload("res://scripts/fire/fire_audio.gd")
@@ -18,7 +18,7 @@ const SIM_PATH := "res://scripts/fire/fire_sim.gd"
 
 const SPECIES := ["beech", "oak", "birch", "spruce"]
 const BARK := {"beech": 0.003, "oak": 0.011, "birch": 0.004, "spruce": 0.007}
-const STAGES := ["fresco", "scottato", "fiamma", "brace", "cenere", "spento", "umido", "sfrigola"]
+const STAGES := ["fresh", "scorched", "flame", "ember", "ash", "out", "wet", "hissing"]
 const NA := 8
 
 var cam: Camera3D
@@ -37,7 +37,7 @@ var _sim_logs: Array = []
 var audio_dir := ""
 
 
-## Combustione finta: stessi metodi del contratto, valori fissi + qualche scoppio.
+## Fake combustion: same methods as the contract, fixed values + some pops.
 class FakeCombustion extends Node:
 	signal event(kind: String, pos: Vector3, strength: float)
 	var hrr := 14.0
@@ -106,7 +106,7 @@ func _ready() -> void:
 	_run()
 
 
-# ------------------------------------------------------------------ scena
+# ------------------------------------------------------------------ scene
 
 func _build_env() -> void:
 	env = Environment.new()
@@ -166,42 +166,42 @@ func _lamp(parent: Node3D, pos: Vector3, energy: float, color := Color(1.0, 0.82
 	return l
 
 
-# Specie: per ognuna un tondo, un mezzo, un quarto e un legnetto, freschi.
+# Species: for each a round, a half, a quarter and a kindling stick, fresh.
 func _build_species() -> void:
-	var g := _group("specie", Vector3(-10.0, 0.0, 0.0))
+	var g := _group("species", Vector3(-10.0, 0.0, 0.0))
 	_floor(g, Vector2(3, 3), Color(0.2, 0.17, 0.14))
 	_lamp(g, Vector3(-0.3, 1.1, 0.9), 2.2)
 	_lamp(g, Vector3(0.8, 0.8, -0.6), 0.6, Color(0.7, 0.75, 0.9), 3.0, false)
-	var kinds := ["tondo", "mezzo", "quarto", "legnetto"]
+	var kinds := ["round", "half", "quarter", "kindling"]
 	for si in SPECIES.size():
 		for ki in kinds.size():
 			var sp: String = SPECIES[si]
 			var kind: String = kinds[ki]
-			var r := 0.055 if kind != "legnetto" else 0.07
+			var r := 0.055 if kind != "kindling" else 0.07
 			if sp == "oak":
 				r += 0.01
-			var lg := 0.3 if kind != "legnetto" else 0.26
-			var mi := _make_log(kind, sp, lg, r, _state_img("fresco", 8), float(si * 4 + ki) + 0.3, 0.0)
+			var lg := 0.3 if kind != "kindling" else 0.26
+			var mi := _make_log(kind, sp, lg, r, _state_img("fresh", 8), float(si * 4 + ki) + 0.3, 0.0)
 			g.add_child(mi)
 			mi.position = Vector3(-0.6 + ki * 0.4, _rest_h(mi), -0.45 + si * 0.3)
 			mi.rotation.y = rng.randf_range(-0.12, 0.12)
 
 
-# Stadi della combustione: tre file (faggio tondo, quercia mezzo, abete quarto).
+# Combustion stages: rows of logs (beech round, oak half, spruce quarter, birch round).
 func _build_stages() -> void:
-	var g := _group("stadi", Vector3(0.0, 0.0, 0.0))
+	var g := _group("stages", Vector3(0.0, 0.0, 0.0))
 	_floor(g, Vector2(4, 3), Color(0.07, 0.065, 0.06))
 	_lamp(g, Vector3(0.0, 1.0, 1.0), 0.9, Color(1.0, 0.7, 0.45), 4.0)
-	var rows := [["tondo", "beech"], ["mezzo", "oak"], ["quarto", "spruce"], ["tondo", "birch"]]
+	var rows := [["round", "beech"], ["half", "oak"], ["quarter", "spruce"], ["round", "birch"]]
 	for ri in rows.size():
 		for si in STAGES.size():
 			var st: String = STAGES[si]
 			var kind: String = rows[ri][0]
 			var sp: String = rows[ri][1]
 			var erode := 0.0
-			if st in ["brace", "cenere"]:
+			if st in ["ember", "ash"]:
 				erode = 0.12
-			elif st == "spento":
+			elif st == "out":
 				erode = 0.2
 			var mi := _make_log(kind, sp, 0.22, 0.05, _state_img(st, 6), float(ri * 10 + si), erode)
 			g.add_child(mi)
@@ -209,11 +209,11 @@ func _build_stages() -> void:
 			mi.rotation.y = 0.12
 
 
-# Focolare: tre ciocchi incrociati su una griglia, letto di braci, FireFX.
+# Hearth: three crossed logs on a grate, ember bed, FireFX.
 func _build_hearth() -> void:
-	var g := _group("focolare", Vector3(10.0, 0.0, 0.0))
+	var g := _group("hearth", Vector3(10.0, 0.0, 0.0))
 	_floor(g, Vector2(4, 4), Color(0.1, 0.09, 0.08))
-	# muro di fondo e fianchi anneriti dalla fuliggine
+	# back wall and sides blackened by soot
 	var wall_m := StandardMaterial3D.new()
 	wall_m.albedo_color = Color(0.11, 0.095, 0.085)
 	wall_m.roughness = 0.95
@@ -226,7 +226,7 @@ func _build_hearth() -> void:
 		mi.position = w[0]
 		mi.material_override = wall_m
 		g.add_child(mi)
-	# alari e barre della griglia in ferro
+	# iron andirons and grate bars
 	var iron := StandardMaterial3D.new()
 	iron.albedo_color = Color(0.05, 0.05, 0.05)
 	iron.roughness = 0.6
@@ -247,20 +247,20 @@ func _build_hearth() -> void:
 		mi.position = Vector3(0, 0.135, z)
 		mi.material_override = iron
 		g.add_child(mi)
-	# letto di braci sotto la griglia
+	# ember bed under the grate
 	var bed := _ember_multimesh(90, Vector2(0.42, 0.3), 0.85, 0.25)
 	bed.position = Vector3(0, 0.06, -0.02)
 	g.add_child(bed)
-	# ciocchi: due paralleli sulla griglia, uno di traverso sopra
+	# logs: two parallel on the grate, one across on top
 	var logs := [
-		["mezzo", "beech", 0.32, 0.055, Vector3(-0.02, 0.0, -0.1), 6.0, 0.0],
-		["tondo", "oak", 0.30, 0.05, Vector3(0.02, 0.0, 0.07), -4.0, 0.0],
-		["quarto", "spruce", 0.30, 0.06, Vector3(0.0, 0.0, -0.01), 70.0, 1.0],
+		["half", "beech", 0.32, 0.055, Vector3(-0.02, 0.0, -0.1), 6.0, 0.0],
+		["round", "oak", 0.30, 0.05, Vector3(0.02, 0.0, 0.07), -4.0, 0.0],
+		["quarter", "spruce", 0.30, 0.06, Vector3(0.0, 0.0, -0.01), 70.0, 1.0],
 	]
 	var obs := []
 	for i in logs.size():
 		var L: Array = logs[i]
-		var mi := _make_log(L[0], L[1], L[2], L[3], _state_img("fuoco%d" % i, 8), 40.0 + i, 0.08)
+		var mi := _make_log(L[0], L[1], L[2], L[3], _state_img("fire%d" % i, 8), 40.0 + i, 0.08)
 		g.add_child(mi)
 		var y := 0.141 + _rest_h(mi)
 		if i == 2:
@@ -312,7 +312,7 @@ func _feed_sim() -> void:
 
 
 func _build_embers() -> void:
-	var g := _group("braci", Vector3(20.0, 0.0, 0.0))
+	var g := _group("embers", Vector3(20.0, 0.0, 0.0))
 	_floor(g, Vector2(2, 2), Color(0.08, 0.075, 0.07))
 	var hot := _ember_multimesh(70, Vector2(0.3, 0.22), 0.9, 0.15)
 	hot.position = Vector3(-0.18, 0.0, 0.0)
@@ -323,10 +323,10 @@ func _build_embers() -> void:
 	_lamp(g, Vector3(0.0, 0.8, 0.6), 0.25, Color(1.0, 0.6, 0.35), 3.0)
 
 
-# ------------------------------------------------------------------ ciocchi
+# ------------------------------------------------------------------ logs
 
-# Sezione del ciocco nel piano (y, z), con il midollo in (0, 0).
-# Ritorna i punti e, per ogni lato, se è corteccia (arco) o spacco (piatto).
+# Cross-section of the log in the (y, z) plane, with the pith at (0, 0).
+# Returns the points and, for each side, whether it is bark (arc) or split (flat).
 func _section(kind: String, r: float, x_noise: float, sd: float) -> Array:
 	var pts := PackedVector2Array()
 	var arc: Array[bool] = []
@@ -334,19 +334,19 @@ func _section(kind: String, r: float, x_noise: float, sd: float) -> Array:
 	var a1 := TAU
 	var segs := 40
 	match kind:
-		"mezzo":
+		"half":
 			a0 = -PI * 0.5
 			a1 = PI * 0.5
 			segs = 22
-		"quarto":
+		"quarter":
 			a0 = -PI * 0.25
 			a1 = PI * 0.25
 			segs = 12
-		"legnetto":
+		"kindling":
 			a0 = -0.2
 			a1 = 0.2
 			segs = 6
-	var closed := kind == "tondo"
+	var closed := kind == "round"
 	var n := segs if closed else segs + 1
 	for i in n:
 		var a := a0 + (a1 - a0) * float(i) / float(segs)
@@ -356,8 +356,8 @@ func _section(kind: String, r: float, x_noise: float, sd: float) -> Array:
 		arc.append(true)
 	if not closed:
 		arc[arc.size() - 1] = false
-		if kind == "legnetto":
-			# faccia interna verso il midollo (piatta, a 2/3 del raggio)
+		if kind == "kindling":
+			# inner face toward the pith (flat, at 2/3 of the radius)
 			var ri := r * 0.62
 			pts.append(Vector2(cos(a1), sin(a1)) * ri)
 			arc.append(false)
@@ -378,7 +378,7 @@ func _make_log(kind: String, species: String, length: float, r: float, state: Im
 		var sec := _section(kind, r, x / length, sd)
 		rings.append(sec[0])
 		arcs = sec[1]
-	# centro della sezione: diventa l'origine (centro di massa) del ciocco
+	# center of the section: becomes the origin (center of mass) of the log
 	var c := Vector2.ZERO
 	var ring0: PackedVector2Array = rings[nx / 2]
 	for q in ring0:
@@ -402,7 +402,7 @@ func _make_log(kind: String, species: String, length: float, r: float, state: Im
 			var v11 := _erode(Vector3(xb, rb[k2].x, rb[k2].y), c, length, r, erode, sd)
 			_tri(st, v00, v10, v11)
 			_tri(st, v00, v11, v01)
-	# teste (erose: ombreggiatura morbida, sono già arrotondate)
+	# ends (eroded: soft shading, they are already rounded)
 	st.set_smooth_group(2 if erode > 0.0 else 0xFFFFFFFF)
 	for e in 2:
 		var ring: PackedVector2Array = rings[0 if e == 0 else nx]
@@ -439,8 +439,8 @@ func _make_log(kind: String, species: String, length: float, r: float, state: Im
 	return mi
 
 
-# Vertici in coordinate col midollo in (0,0) → coordinate centrate su c,
-# con l'erosione del carbone (più forte su spigoli e teste, irregolare).
+# Vertices in coordinates with the pith at (0,0) → coordinates centered on c,
+# with the charcoal erosion (stronger on edges and ends, irregular).
 func _erode(v: Vector3, c: Vector2, length: float, r: float, erode: float, sd: float) -> Vector3:
 	var q := Vector3(v.x, v.y - c.x, v.z - c.y)
 	if erode <= 0.0:
@@ -448,7 +448,7 @@ func _erode(v: Vector3, c: Vector2, length: float, r: float, erode: float, sd: f
 	var nz := 0.5 + 0.5 * sin(v.x * 41.0 + sd) * cos(atan2(v.z, v.y) * 3.0 + sd * 1.3)
 	var dyz := Vector2(q.y, q.z)
 	var k := erode * (0.55 + 0.45 * nz)
-	# vicino alle teste si consuma di più: le estremità si arrotondano
+	# near the ends it wears away more: the extremities get rounded
 	var to_end := length * 0.5 - absf(v.x)
 	k += erode * 0.8 * exp(-to_end / 0.025)
 	dyz *= 1.0 - clampf(k, 0.0, 0.7)
@@ -457,7 +457,7 @@ func _erode(v: Vector3, c: Vector2, length: float, r: float, erode: float, sd: f
 
 
 func _tri(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3) -> void:
-	# a, b, c in senso orario visto da fuori = faccia frontale in Godot
+	# a, b, c clockwise seen from outside = front face in Godot
 	st.add_vertex(a)
 	st.add_vertex(b)
 	st.add_vertex(c)
@@ -471,48 +471,48 @@ func _rest_h(mi: MeshInstance3D) -> float:
 	return -float(mi.get_meta("min_y")) + 0.001
 
 
-# ------------------------------------------------------------------ stato
+# ------------------------------------------------------------------ state
 
 func _state_img(stage: String, ns: int) -> Image:
 	var img := Image.create_empty(NA, ns, false, Image.FORMAT_RGBA8)
 	for j in ns:
 		for i in NA:
 			var ang := (float(i) + 0.5) / NA * TAU - PI
-			# direzione della toppa: ang = atan2(z, y) → (y, z) = (cos, sin)
-			var up := cos(ang)                       # +1 sopra, -1 sotto
+			# direction of the patch: ang = atan2(z, y) → (y, z) = (cos, sin)
+			var up := cos(ang)                       # +1 above, -1 below
 			var bottom := maxf(0.0, -up)
 			var top := maxf(0.0, up)
 			var s := (float(j) + 0.5) / ns
-			var endk := 1.0 - 4.0 * s * (1.0 - s)    # 1 alle teste
+			var endk := 1.0 - 4.0 * s * (1.0 - s)    # 1 at the ends
 			var nz := rng.randf()
 			var col := Color(0, 0, 0, 0)
 			match stage:
-				"scottato":
+				"scorched":
 					col = Color(0.08 + 0.28 * bottom + 0.1 * nz + 0.1 * endk, 0, 0, 0.05)
-				"fiamma":
+				"flame":
 					col = Color(0.45 + 0.3 * bottom + 0.15 * nz, 0.12 + 0.3 * bottom * nz, 0.0, 0.0)
-				"brace":
+				"ember":
 					col = Color(1.0, 0.55 + 0.35 * bottom + 0.15 * nz - 0.2 * top, 0.06 * top, 0.0)
-				"cenere":
+				"ash":
 					col = Color(1.0, 0.35 + 0.3 * bottom + 0.1 * nz, 0.5 + 0.35 * top + 0.1 * nz, 0.0)
-				"spento":
+				"out":
 					col = Color(1.0, 0.0, 0.35 + 0.5 * top * nz, 0.0)
-				"umido":
+				"wet":
 					col = Color(0.0, 0.0, 0.0, 0.85 + 0.1 * nz)
-				"sfrigola":
+				"hissing":
 					col = Color(0.06 + 0.12 * bottom + 0.05 * nz, 0.0, 0.0, 0.55 + 0.1 * nz)
-				"fuoco0", "fuoco1":
-					# ciocchi sotto: pancia sulle braci incandescente, fianchi in carbone
+				"fire0", "fire1":
+					# lower logs: belly on the embers glowing, sides charred
 					col = Color(0.95, clampf(0.45 + 0.5 * bottom + 0.2 * nz - 0.25 * top, 0.0, 1.0),
 							0.12 * top + 0.15 * endk * nz, 0.0)
-				"fuoco2":
-					# sopra: più giovane, carbone che si apre, bagliore solo sotto
+				"fire2":
+					# top: younger, charcoal that opens up, glow only underneath
 					col = Color(0.55 + 0.35 * bottom + 0.1 * nz, clampf(0.35 * bottom + 0.1 * nz, 0.0, 1.0), 0.0, 0.0)
 			img.set_pixel(i, j, Color(clampf(col.r, 0, 1), clampf(col.g, 0, 1), clampf(col.b, 0, 1), clampf(col.a, 0, 1)))
 	return img
 
 
-# ------------------------------------------------------------------ braci
+# ------------------------------------------------------------------ embers
 
 func _coal_mesh(sd: int) -> ArrayMesh:
 	var sm := SphereMesh.new()
@@ -528,7 +528,7 @@ func _coal_mesh(sd: int) -> ArrayMesh:
 	for i in verts.size():
 		var v := verts[i]
 		var d := v.normalized()
-		# pezzo di carbone: tondeggiante ma irregolare, appiattito, un paio di facce di frattura
+		# piece of coal: roundish but irregular, flattened, a couple of fracture faces
 		var k := 0.8 + 0.18 * sin(d.x * 3.0 + off.x) * sin(d.y * 2.5 + off.y) * sin(d.z * 3.5 + off.z)
 		k += 0.06 * sin(d.x * 7.0 + off.z) * sin(d.z * 6.0 + off.x)
 		var q := Vector3(v.x * 1.35, v.y * 0.7, v.z) * k
@@ -571,7 +571,7 @@ func _ember_multimesh(count: int, area: Vector2, heat: float, ash: float) -> Mul
 	return mmi
 
 
-# ------------------------------------------------------------------ riprese
+# ------------------------------------------------------------------ shots
 
 func _show(nm: String) -> void:
 	for k in groups:
@@ -597,7 +597,7 @@ func _shot(nm: String, frames := 8) -> void:
 	print("shot ", path)
 
 
-# Tempo GPU medio della vista corrente (ms), per stimare il costo dei materiali.
+# Average GPU time of the current view (ms), to estimate the cost of the materials.
 func _gpu_ms(label: String) -> void:
 	var vp := get_viewport().get_viewport_rid()
 	RenderingServer.viewport_set_measure_render_time(vp, true)
@@ -618,93 +618,93 @@ func _run() -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
 	var t0 := Time.get_ticks_msec()
-	if _wants("specie"):
-		_show("specie")
-		var o: Vector3 = groups["specie"].global_position
+	if _wants("species"):
+		_show("species")
+		var o: Vector3 = groups["species"].global_position
 		_look(o + Vector3(0.0, 1.05, 0.95), o + Vector3(0.0, 0.0, -0.05))
-		await _shot("specie_insieme", 12)
+		await _shot("species_overview", 12)
 		for si in SPECIES.size():
 			var z := -0.45 + si * 0.3
 			_look(o + Vector3(-0.32, 0.2, z + 0.42), o + Vector3(-0.32, 0.04, z), 40.0)
-			await _shot("specie_%s" % SPECIES[si])
-	if _wants("stadi"):
-		_show("stadi")
-		var o: Vector3 = groups["stadi"].global_position
+			await _shot("species_%s" % SPECIES[si])
+	if _wants("stages"):
+		_show("stages")
+		var o: Vector3 = groups["stages"].global_position
 		_look(o + Vector3(0.0, 1.0, 1.05), o + Vector3(0.0, 0.0, -0.05))
-		await _shot("stadi_insieme", 12)
+		await _shot("stages_overview", 12)
 		for si in STAGES.size():
 			var x := -1.05 + si * 0.3
 			_look(o + Vector3(x + 0.03, 0.2, -0.05), o + Vector3(x, 0.03, -0.38), 38.0)
-			await _shot("stadio_%d_%s" % [si, STAGES[si]])
-		# testa di un ciocco umido che sfrigola, da vicino
+			await _shot("stage_%d_%s" % [si, STAGES[si]])
+		# end of a wet hissing log, close up
 		var x7 := -1.05 + 7 * 0.3
 		_look(o + Vector3(x7 + 0.32, 0.1, -0.33), o + Vector3(x7 + 0.11, 0.045, -0.44), 30.0)
-		await _shot("stadio_sfrigola_testa")
+		await _shot("stage_hissing_end")
 		var x3 := -1.05 + 3 * 0.3
 		_look(o + Vector3(x3 + 0.03, 0.16, -0.24), o + Vector3(x3, 0.04, -0.44), 35.0)
-		await _shot("stadio_brace_vicino")
-		# crepe da vicinissimo: brace, brace con cenere, carbone spento
+		await _shot("stage_ember_closeup")
+		# cracks from very close: ember, ember with ash, extinguished charcoal
 		for si: int in [3, 4, 5]:
 			var xs := -1.05 + si * 0.3
 			_look(o + Vector3(xs + 0.02, 0.1, -0.33), o + Vector3(xs, 0.04, -0.44), 30.0)
-			await _shot("crepe_vicino_%d_%s" % [si, STAGES[si]])
-	if _wants("focolare"):
-		_show("focolare")
-		var o: Vector3 = groups["focolare"].global_position
+			await _shot("cracks_closeup_%d_%s" % [si, STAGES[si]])
+	if _wants("hearth"):
+		_show("hearth")
+		var o: Vector3 = groups["hearth"].global_position
 		env.ambient_light_energy = 0.05
 		_look(o + Vector3(0.25, 1.1, 1.55), o + Vector3(0.0, 0.25, -0.05), 50.0)
-		await _shot("focolare_sedia", 40)
-		await _gpu_ms("sedia, qualità 2")
+		await _shot("hearth_chair", 40)
+		await _gpu_ms("chair, quality 2")
 		_look(o + Vector3(0.1, 0.55, 0.62), o + Vector3(0.0, 0.2, -0.03), 48.0)
-		await _gpu_ms("vicino, qualità 2")
+		await _gpu_ms("closeup, quality 2")
 		fx.set_quality(0)
-		await _gpu_ms("vicino, qualità 0")
+		await _gpu_ms("closeup, quality 0")
 		fx.set_quality(2)
 		if OS.get_cmdline_user_args().has("--perf"):
 			for mi in _sim_logs:
 				mi.visible = false
-			await _gpu_ms("vicino, senza ciocchi")
+			await _gpu_ms("closeup, no logs")
 			for mi in _sim_logs:
 				mi.visible = true
-			for c in groups["focolare"].get_children():
+			for c in groups["hearth"].get_children():
 				if c is MultiMeshInstance3D:
 					c.visible = false
-			await _gpu_ms("vicino, senza braci")
-			for c in groups["focolare"].get_children():
+			await _gpu_ms("closeup, no embers")
+			for c in groups["hearth"].get_children():
 				if c is MultiMeshInstance3D:
 					c.visible = true
 			fx.visible = false
-			await _gpu_ms("vicino, senza FireFX")
+			await _gpu_ms("closeup, no FireFX")
 			fx.visible = true
 			fx.get_node("HeatShimmer").visible = false
-			await _gpu_ms("vicino, q2 senza tremolio")
+			await _gpu_ms("closeup, q2 no shimmer")
 			fx.light_motion = false
-			await _gpu_ms("vicino, q2 senza tremolio, ombra ferma")
+			await _gpu_ms("closeup, q2 no shimmer, still shadow")
 			fx.light.omni_shadow_mode = OmniLight3D.SHADOW_DUAL_PARABOLOID
-			await _gpu_ms("vicino, ... + paraboloide")
+			await _gpu_ms("closeup, ... + paraboloid")
 			fx.light.shadow_enabled = false
-			await _gpu_ms("vicino, ... senza ombra")
+			await _gpu_ms("closeup, ... no shadow")
 			fx.set_quality(2)
 			fx.light_motion = true
 			env.ssao_enabled = false
 			env.glow_enabled = false
-			await _gpu_ms("vicino, senza SSAO/glow")
+			await _gpu_ms("closeup, no SSAO/glow")
 			env.ssao_enabled = true
 			env.glow_enabled = true
 		_look(o + Vector3(0.1, 0.55, 0.62), o + Vector3(0.0, 0.2, -0.03), 48.0)
-		await _shot("focolare_vicino", 20)
-		await _shot("focolare_vicino_b", 25)
-		# fuoco che si spegne: solo braci
+		await _shot("hearth_closeup", 20)
+		await _shot("hearth_closeup_b", 25)
+		# dying fire: embers only
 		fake.hrr = 0.4
 		fake.pops = false
-		await _shot("focolare_braci", 90)
+		await _shot("hearth_embers", 90)
 		fake.hrr = 14.0
 		env.ambient_light_energy = 0.18
-	if _wants("braci"):
-		_show("braci")
-		var o: Vector3 = groups["braci"].global_position
+	if _wants("embers"):
+		_show("embers")
+		var o: Vector3 = groups["embers"].global_position
 		_look(o + Vector3(0.0, 0.42, 0.45), o + Vector3(0.0, 0.0, 0.0), 45.0)
-		await _shot("braci", 10)
+		await _shot("embers", 10)
 	print("visual test done in %d ms" % (Time.get_ticks_msec() - t0))
 	if not hold:
 		get_tree().quit()
@@ -720,10 +720,10 @@ func _audio_test() -> void:
 	while not au.is_ready():
 		await get_tree().process_frame
 		if Time.get_ticks_msec() - t0 > 20000:
-			push_error("sintesi audio troppo lenta")
+			push_error("audio synthesis too slow")
 			get_tree().quit(1)
 			return
-	print("sintesi audio: %d ms" % (Time.get_ticks_msec() - t0))
+	print("audio synthesis: %d ms" % (Time.get_ticks_msec() - t0))
 	var bank := au.bank()
 	for nm in bank:
 		var v: Variant = bank[nm]
@@ -738,9 +738,9 @@ func _audio_test() -> void:
 				rms += x * x
 			rms = sqrt(rms / maxf(pcm.size(), 1))
 			if i == 0:
-				print("  %-8s x%d  %.2f s  picco %.2f  rms %.3f" % [nm, arr.size(), pcm.size() / float(w.mix_rate), peak, rms])
+				print("  %-8s x%d  %.2f s  peak %.2f  rms %.3f" % [nm, arr.size(), pcm.size() / float(w.mix_rate), peak, rms])
 			w.save_to_wav(audio_dir.path_join("%s_%d.wav" % [nm, i]))
-	_mix_preview(bank, audio_dir.path_join("fuoco_mix.wav"))
+	_mix_preview(bank, audio_dir.path_join("fire_mix.wav"))
 	get_tree().quit()
 
 
@@ -753,7 +753,7 @@ func _pcm(w: AudioStreamWAV) -> PackedFloat32Array:
 	return out
 
 
-# Un minuto di fuoco con la stessa logica di fire_audio.gd, mixato offline.
+# A minute of fire with the same logic as fire_audio.gd, mixed offline.
 func _mix_preview(bank: Dictionary, path: String) -> void:
 	var rate := 44100
 	var dur := 60.0
@@ -769,7 +769,7 @@ func _mix_preview(bank: Dictionary, path: String) -> void:
 	var step := 441
 	for blk in range(0, n, step):
 		var t := float(blk) / rate
-		# potenza: accensione (0-8 s), crescita, fiamma piena, crollo a 38 s, braci
+		# power: ignition (0-8 s), growth, full flame, collapse at 38 s, embers
 		var hrr := 0.0
 		if t > 1.0:
 			hrr = clampf((t - 1.0) / 14.0, 0.0, 1.0) * 18.0
@@ -814,7 +814,7 @@ func _mix_preview(bank: Dictionary, path: String) -> void:
 	w.mix_rate = rate
 	w.data = data
 	w.save_to_wav(path)
-	print("mix: ", path, " (picco prima della normalizzazione %.2f)" % peak)
+	print("mix: ", path, " (peak before normalization %.2f)" % peak)
 
 
 func _mix_one(mix: PackedFloat32Array, arr: Array, at: int, gain: float, r: RandomNumberGenerator) -> void:

@@ -1,20 +1,20 @@
 extends Node
-## Combustione: il bilancio di calore che fa vivere il fuoco.
+## Combustion: the heat balance that keeps the fire alive.
 ##
-## Tutto quello che si vede (chi prende fuoco, chi si spegne, le braci, i
-## crolli) nasce da un bilancio per toppa di superficie (in firewood.gd) con i
-## flussi che arrivano da fuori, calcolati qui per TRATTO di ciocco (~4 cm):
-## - irraggiamento reciproco tra tratti di ciocchi diversi con fattori di vista
-##   (cilindri vicini si "vedono" e si scaldano: un ciocco da solo perde il
-##   suo calore verso la stanza, due o tre si tengono accesi a vicenda);
-## - fiamme e gas caldi che salgono (pennacchio): scaldano i ciocchi sopra;
-## - il letto di braci sotto, l'accendifuoco, le pareti del focolare calde.
-## Nessun calcolo toppa×toppa: i costi crescono col numero di tratti.
+## Everything you see (what catches fire, what goes out, the embers, the
+## collapses) comes from a per-surface-patch balance (in firewood.gd) with the
+## fluxes arriving from outside, computed here per log SEGMENT (~4 cm):
+## - mutual radiation between segments of different logs with view factors
+##   (nearby cylinders "see" each other and heat each other: a lone log loses
+##   its heat to the room, two or three keep each other burning);
+## - flames and hot gases rising (plume): they heat the logs above;
+## - the ember bed below, the firelighter, the hot walls of the hearth.
+## No patch x patch computation: the costs grow with the number of segments.
 ##
-## Il tempo: 1 s di gioco a velocità 1x = PACE secondi "veri" di fuoco, poi
-## time_scale (1..30) accelera ancora. Il passo è implicito (stabile): con
-## tanti ciocchi ognuno avanza a turno (ogni 2-10 tick, col suo dt accumulato)
-## per stare nel budget di CPU.
+## Time: 1 s of game time at 1x speed = PACE "real" seconds of fire, then
+## time_scale (1..30) accelerates it further. The step is implicit (stable): with
+## many logs each one advances in turn (every 2-10 ticks, with its accumulated dt)
+## to stay within the CPU budget.
 
 signal event(kind: String, pos: Vector3, strength: float)
 
@@ -24,41 +24,41 @@ const SEGW := 14
 const NA := 8
 const PACE := 6.0
 const TICK := 0.1
-const MAX_SUB_DT := 30.0      # s fisici per sottopasso a 1x-5x (il passo è implicito)
-const SUB_BUDGET := 4         # sottopassi del bilancio per tick, oltre si allunga il passo
-const PATCH_BUDGET := 110     # toppe aggiornate per tick (oltre si va a turno)
+const MAX_SUB_DT := 30.0      # physical s per substep at 1x-5x (the step is implicit)
+const SUB_BUDGET := 4         # balance substeps per tick, beyond that the step gets longer
+const PATCH_BUDGET := 110     # patches updated per tick (beyond that they take turns)
 const MAX_STRIDE := 10
-const MAX_LAG_S := 50.0       # s di fuoco al massimo tra due passi dello stesso ciocco (a 10x)
-const EV_HOLD := 1.0          # s di gioco: uno stato di fiamma deve durare tanto per diventare un evento
-const EV_REIGNITE := 3.0      # s di gioco: un ciocco appena spento non "riesplode" in un'accensione
-const BUDGET_MS := 1.5        # ms per tick che la combustione si concede
+const MAX_LAG_S := 50.0       # s of fire at most between two steps of the same log (at 10x)
+const EV_HOLD := 1.0          # game s: a flame state must last this long to become an event
+const EV_REIGNITE := 3.0      # game s: a log that has just gone out does not "re-explode" into an ignition
+const BUDGET_MS := 1.5        # ms per tick that the combustion allows itself
 const T_AMB := 20.0
 const SIG := 5.670e-8
-const PAIR_RANGE := 0.3       # m oltre i raggi: più in là due tratti non si scambiano quasi nulla
-const K_VF := 0.18            # taratura: cilindri paralleli a contatto → F ≈ 0.18 (Incropera)
-const Q_PLUME := 24000.0      # W/m² dalle fiamme che salgono da un tratto pieno
-const PLUME_MAX := 32000.0    # tante fiamme insieme non scaldano più di così (immersione nella fiamma)
-const PLUME_REF := 900.0      # W di un tratto (4 cm) che brucia bene
-const PLUME_H := 0.16         # m: scala di altezza delle fiamme dei singoli tratti
-const Q_PILOT := 33000.0      # W/m² dentro la fiamma dell'accendifuoco (a piena potenza)
-const VENT_KW := 40.0         # kW di fiamme oltre i quali l'aria del focolare non basta più
+const PAIR_RANGE := 0.3       # m beyond the radii: farther than that two segments hardly exchange anything
+const K_VF := 0.18            # calibration: parallel cylinders in contact -> F ≈ 0.18 (Incropera)
+const Q_PLUME := 24000.0      # W/m² from the flames rising from a full segment
+const PLUME_MAX := 32000.0    # many flames together do not heat more than this (immersion in the flame)
+const PLUME_REF := 900.0      # W of a segment (4 cm) that burns well
+const PLUME_H := 0.16         # m: height scale of the flames of the individual segments
+const Q_PILOT := 33000.0      # W/m² inside the firelighter's flame (at full power)
+const VENT_KW := 40.0         # kW of flames beyond which the hearth air is no longer enough
 const MAX_EMITTERS := 48
-const MAX_NB := 12            # vicini per tratto nello scambio di calore
+const MAX_NB := 12            # neighbors per segment in the heat exchange
 const MAX_OBSTACLES := 24
 const UP := Vector3.UP
 
 @export var vigor := 1.0
 @export var auto_register := true
-@export var adaptive_budget := true   ## allarga il turno se il tick supera BUDGET_MS
+@export var adaptive_budget := true   ## widens the turn if the tick exceeds BUDGET_MS
 
 var time_scale := 1.0
 var logs: Array = []
 var bed: Node3D = null
-var game_time := 0.0          # s di gioco (non accelerati)
-var sim_time := 0.0           # s "veri" di fuoco simulati
+var game_time := 0.0          # game s (not accelerated)
+var sim_time := 0.0           # "real" s of fire simulated
 var last_tick_ms := 0.0
 var avg_tick_ms := 0.0
-var t_wall := T_AMB           # pareti del focolare
+var t_wall := T_AMB           # hearth walls
 
 var _acc := 0.0
 var _tick_n := 0
@@ -84,15 +84,15 @@ var _hrr_raw := 0.0
 var _centroid := Vector3.ZERO
 var _glow := 0.0
 var _lit_flames := false
-var _info := {}               # per ciocco: stato per gli eventi
-var _pair_xf := {}            # per ciocco: posa all'ultimo calcolo dei fattori di vista
+var _info := {}               # per log: state for the events
+var _pair_xf := {}            # per log: pose at the last view-factor computation
 var _rng := RandomNumberGenerator.new()
-var _vent := 1.0              # 0.5..1: fuochi troppo grandi per l'aria che entra
+var _vent := 1.0              # 0.5..1: fires too big for the air coming in
 var _bed_dt := 0.0
 var _tune_t := 0.0
 var _stride_bias := 0
 var _pilot_cache: Array = []
-var _noflame_t := 0.0         # s di gioco senza fiamme (per l'evento di spegnimento generale)
+var _noflame_t := 0.0         # game s without flames (for the general extinguish event)
 var prof := {}
 
 
@@ -131,8 +131,8 @@ func set_ember_bed(b: Node3D) -> void:
 	bed = b
 
 
-## Accendifuoco: calore forte e locale con la sua fiammella, per duration_s
-## secondi di gioco a velocità 1x.
+## Firelighter: strong, local heat with its small flame, for duration_s
+## seconds of game time at 1x speed.
 func ignite_pilot(world_pos: Vector3, power_kw := 2.0, duration_s := 100.0) -> void:
 	_pilots.append({"pos": world_pos, "kw": power_kw, "life": duration_s * PACE, "age": 0.0})
 	event.emit("ignite", world_pos, 0.4)
@@ -162,7 +162,7 @@ func obstacles() -> Array:
 	return list
 
 
-## Calore liberato (kW "veri", non accelerati), smorzato.
+## Heat released ("real" kW, not accelerated), smoothed.
 func hrr_kw() -> float:
 	return _hrr_kw
 
@@ -179,7 +179,7 @@ func is_lit() -> bool:
 	return _lit_flames or not _pilots.is_empty() or _glow > 0.03
 
 
-## Accendifuochi ancora accesi: [{pos, power (0..1), remaining (s di gioco a 1x)}].
+## Firelighters still lit: [{pos, power (0..1), remaining (game s at 1x)}].
 func pilot_list() -> Array:
 	var out: Array = []
 	for p in _pilots:
@@ -197,16 +197,16 @@ func debug_text() -> String:
 			nfl += 1
 		elif lg.glow_area > 1e-4:
 			nglow += 1
-	var t := "Fuoco t=%.0fs x%.0f  %.1f kW  fiamme %d/%d  braci-ciocchi %d  bagliore %.2f  pareti %.0f°C  %.2f ms (turno %d)" % [
+	var t := "Fire t=%.0fs x%.0f  %.1f kW  flames %d/%d  ember-logs %d  glow %.2f  walls %.0f°C  %.2f ms (turn %d)" % [
 		game_time, time_scale, _hrr_kw, nfl, logs.size(), nglow, _glow, t_wall, avg_tick_ms, _stride]
 	if bed != null and is_instance_valid(bed) and bed.has_method("debug_text"):
 		t += "\n" + String(bed.call("debug_text"))
 	if not _pilots.is_empty():
-		t += "\naccendifuoco %.0f s" % ((float(_pilots[0].life) - float(_pilots[0].age)) / PACE)
+		t += "\nfirelighter %.0f s" % ((float(_pilots[0].life) - float(_pilots[0].age)) / PACE)
 	return t
 
 
-## Rapporto per i test: una riga per ciocco.
+## Report for the tests: one line per log.
 func log_lines() -> String:
 	var s := ""
 	for lg in logs:
@@ -232,7 +232,7 @@ func _process(delta: float) -> void:
 	tick(TICK)
 
 
-## Un tick della combustione (dt_game secondi di gioco).
+## One combustion tick (dt_game game seconds).
 func tick(dt_game: float) -> void:
 	var t0 := Time.get_ticks_usec()
 	game_time += dt_game
@@ -242,18 +242,18 @@ func tick(dt_game: float) -> void:
 		if _scan_t <= 0.0:
 			_scan_t = 1.0
 			for n in get_tree().get_nodes_in_group("firewood"):
-				# le decorazioni (ciocchi fermi nella sacca, senza collisioni) non bruciano
+				# decorations (still logs in the bag, without collisions) do not burn
 				if not logs.has(n) and not (n is RigidBody3D and ((n as RigidBody3D).freeze or (n as RigidBody3D).collision_layer == 0)):
 					register_log(n)
 	_clean_logs()
 	if _layout_dirty:
 		_rebuild_layout()
 	var dt_phys := dt_game * PACE * time_scale
-	# chi si è mosso? (geometria nel mondo, cenere che cade)
+	# who has moved? (geometry in the world, falling ash)
 	var moved := false
 	var active_patches := 0
 	for lg in logs:
-		# un ciocco addormentato (fermo) non si è mosso: niente da rifare
+		# a sleeping (still) log has not moved: nothing to redo
 		if not lg.sleeping:
 			lg.refresh_world()
 			if _moved_since_pairs(lg):
@@ -267,8 +267,8 @@ func tick(dt_game: float) -> void:
 		_build_pairs()
 	_prof_add("pairs", tp)
 	tp = Time.get_ticks_usec()
-	# a turno: con molte toppe ogni ciocco avanza ogni _stride tick col suo dt accumulato
-	# e se la CPU non basta (macchina lenta) si allarga il turno: il passo implicito lo regge
+	# in turns: with many patches each log advances every _stride ticks with its accumulated dt
+	# and if the CPU is not enough (slow machine) the turn is widened: the implicit step copes
 	_tune_t += dt_game
 	if _tune_t >= 1.0 and adaptive_budget:
 		_tune_t = 0.0
@@ -277,15 +277,15 @@ func tick(dt_game: float) -> void:
 		elif avg_tick_ms < BUDGET_MS * 0.5 and _stride_bias > 0:
 			_stride_bias -= 1
 	_stride = clampi(ceili(float(active_patches) / PATCH_BUDGET) + _stride_bias, 1, MAX_STRIDE)
-	# a tempo accelerato un turno lungo vuol dire minuti di fuoco tra due passi di
-	# un ciocco: vedrebbe i vicini com'erano minuti prima e si spegnerebbero a vicenda
-	# (a 30x il ritardo ammesso cresce un po': il turno minimo di 2 costerebbe
-	# troppo, e i ciocchi si vedono comunque entro ~1.5 s di gioco)
+	# at accelerated time a long turn means minutes of fire between two steps of
+	# a log: it would see its neighbors as they were minutes before and they would extinguish each other
+	# (at 30x the allowed delay grows a bit: the minimum turn of 2 would cost
+	# too much, and the logs see each other anyway within ~1.5 game s)
 	var max_lag := MAX_LAG_S * clampf(sqrt(time_scale / 10.0), 1.0, 1.4)
 	if dt_phys > 0.0:
 		_stride = mini(_stride, maxi(2, floori(max_lag / dt_phys)))
-	# il passo implicito regge sottopassi più lunghi a tempo accelerato: così il
-	# costo per tick non cresce con la velocità del tempo
+	# the implicit step copes with longer substeps at accelerated time: this way the
+	# cost per tick does not grow with the time speed
 	var max_sub := MAX_SUB_DT * clampf(time_scale / 5.0, 1.0, 3.0)
 	var subs_done := 0
 	var stepped: Array = []
@@ -317,8 +317,8 @@ func tick(dt_game: float) -> void:
 				continue
 			tq = Time.get_ticks_usec()
 			var nsub := maxi(1, ceili(pend / max_sub))
-			# tetto ai sottopassi per tick: oltre, i ciocchi che restano fanno un
-			# passo solo (più lungo) invece di far sforare il tick
+			# cap on the substeps per tick: beyond it, the remaining logs take a
+			# single (longer) step instead of overrunning the tick
 			if subs_done + nsub > SUB_BUDGET:
 				nsub = maxi(1, SUB_BUDGET - subs_done)
 			subs_done += nsub
@@ -330,7 +330,7 @@ func tick(dt_game: float) -> void:
 			_prof_add("t_kernel", tq)
 		tq = Time.get_ticks_usec()
 		if bed_ok:
-			# il letto cambia lentamente: apporti dai ciocchi e un passo ogni tre tick
+			# the bed changes slowly: inputs from the logs and one step every three ticks
 			_bed_dt += dt_phys
 			if _tick_n % 3 == 0:
 				bed.call("begin_inputs")
@@ -401,14 +401,14 @@ func _moved_since_pairs(lg) -> bool:
 			or old.basis.y.dot(xf.basis.y) < 0.9995
 
 
-# Fattori di vista e pesi del pennacchio tra tratti di ciocchi diversi.
-# Si rifà solo quando qualcosa si muove (al massimo ~3 volte al secondo).
+# View factors and plume weights between segments of different logs.
+# Redone only when something moves (at most ~3 times per second).
 func _build_pairs() -> void:
 	_pairs_dirty = false
 	_pairs_t = game_time
 	var G := _G
 	var nl := logs.size()
-	# copie locali (accedere alle proprietà di un nodo per nome costa)
+	# local copies (accessing a node's properties by name costs)
 	var wc: Array = []
 	var rr: Array = []
 	var ar: Array = []
@@ -477,23 +477,23 @@ func _build_pairs() -> void:
 					var inv := K_VF / (PI * D * D)
 					var ca_ := absf(dir.dot(ua))
 					var cb_ := absf(dir.dot(ub))
-					# area che ciascun tratto mostra all'altro (fianco + testa)
+					# area that each segment shows to the other (side + end)
 					var proj_a := 2.0 * ra * la_len * sqrt(maxf(1.0 - ca_ * ca_, 0.0)) + PI * ra * ra * ca_
 					var proj_b := 2.0 * rb * lb_len * sqrt(maxf(1.0 - cb_ * cb_, 0.0)) + PI * rb * rb * cb_
 					var f_ab := minf(proj_b * inv, 0.25)
 					var f_ba := minf(proj_a * inv, 0.25)
-					# pennacchio: fiamme del tratto più basso che lambiscono quello sopra
+					# plume: flames of the lower segment that lick the one above
 					var dy := d.y
 					var hd := sqrt(d.x * d.x + d.z * d.z)
-					var pw_ab := 0.0 # a riceve da b
-					var pw_ba := 0.0 # b riceve da a
+					var pw_ab := 0.0 # a receives from b
+					var pw_ba := 0.0 # b receives from a
 					if dy > 0.0:
 						var tol := ra + 0.025 + 0.3 * dy
 						pw_ba = (1.0 - smoothstep(tol, tol + 0.05, hd)) * exp(-maxf(dy - ra - rb, 0.0) / PLUME_H)
 					elif dy < 0.0:
 						var tol2 := rb + 0.025 - 0.3 * dy
 						pw_ab = (1.0 - smoothstep(tol2, tol2 + 0.05, hd)) * exp(-maxf(-dy - ra - rb, 0.0) / PLUME_H)
-					# coppie trascurabili: niente vista e niente fiamme che arrivano
+					# negligible pairs: no view and no flames reaching
 					if f_ab < 0.003 and f_ba < 0.003 and pw_ab < 0.02 and pw_ba < 0.02:
 						continue
 					var ga := offa + sa
@@ -526,7 +526,7 @@ func _build_pairs() -> void:
 		var il: PackedInt32Array = idx_l[g]
 		var dl: PackedVector3Array = d_l[g]
 		var pl: PackedFloat32Array = pw_l[g]
-		# la somma delle viste non può superare l'emisfero (si conta prima di sfoltire)
+		# the sum of the views cannot exceed the hemisphere (counted before pruning)
 		var fsum := 0.0
 		for v in fl:
 			fsum += v
@@ -534,7 +534,7 @@ func _build_pairs() -> void:
 		var n := fl.size()
 		var keep_min := -1.0
 		if n > MAX_NB:
-			# solo i vicini che contano di più (vista + fiamme): il costo resta limitato
+			# only the neighbors that matter most (view + flames): the cost stays bounded
 			var w := PackedFloat32Array()
 			w.resize(n)
 			for q in n:
@@ -561,7 +561,7 @@ func _build_pairs() -> void:
 	_nb_beg[G] = tot
 
 
-# Accendifuochi accesi: [pos, kW, altezza della fiamma, flusso dentro la fiamma].
+# Lit firelighters: [pos, kW, flame height, flux inside the flame].
 func _pilot_params() -> Array:
 	var pil: Array = []
 	for p in _pilots:
@@ -572,8 +572,8 @@ func _pilot_params() -> Array:
 	return pil
 
 
-# Termini di un ciocco che non dipendono dagli altri ciocchi: braci sotto,
-# accendifuoco, pareti del focolare.
+# Terms of a log that do not depend on the other logs: embers below,
+# firelighter, hearth walls.
 func _fill_static_terms_for(li: int) -> void:
 	var room4 := pow(T_AMB + 273.15, 4.0)
 	var box4 := pow(lerpf(T_AMB, t_wall, 0.5) + 273.15, 4.0)
@@ -611,7 +611,7 @@ func _fill_static_terms_for(li: int) -> void:
 				tenv4 = box4
 			bq = smp[s].x
 			bv = smp[s].y
-			# braci vive vicino: accendono i gas come una fiamma pilota
+			# live embers nearby: they ignite the gases like a pilot flame
 			if bq > 18000.0 and lp.y - r < 0.12:
 				pilot = 1.0
 		var pq := 0.0
@@ -633,7 +633,7 @@ func _fill_static_terms_for(li: int) -> void:
 		sg[b + 13] = tenv4
 
 
-# Potere emissivo e fiamme di tutti i tratti, letti una volta per tick.
+# Emissive power and flames of all segments, read once per tick.
 func _gather_emission() -> void:
 	var E := _E
 	var PS := _PS
@@ -650,13 +650,13 @@ func _gather_emission() -> void:
 			PS[off + s] = Q_PLUME * vigor * _vent * (x if x < 1.0 else 1.0)
 			if sf[s] > 0.0:
 				hf += sh[s]
-	# aria limitata: un focolare aperto non brucia più di tanto, oltre le
-	# fiamme si fanno pigre e scaldano meno (tiene a bada i fuochi enormi)
+	# limited air: an open hearth does not burn more than so much, beyond that
+	# the flames get lazy and heat less (keeps huge fires in check)
 	var want := clampf(VENT_KW / maxf(hf * 0.001, 0.001), 0.5, 1.0)
 	_vent = lerpf(_vent, want, 0.2)
 
 
-# Irraggiamento e pennacchio dagli altri tratti, per i tratti di un ciocco.
+# Radiation and plume from the other segments, for the segments of one log.
 func _fill_rad_terms_for(li: int) -> void:
 	var E := _E
 	var PS := _PS
@@ -705,7 +705,7 @@ func _fill_rad_terms_for(li: int) -> void:
 		sg[b + 8] = PLUME_MAX * (1.0 - exp(-pl / PLUME_MAX))
 
 
-# Un ciocco freddo si salta se non gli arriva niente di caldo.
+# A cold log is skipped if nothing hot reaches it.
 func _has_input(li: int) -> bool:
 	var lg = logs[li]
 	var off: int = _seg_off[li]
@@ -717,7 +717,7 @@ func _has_input(li: int) -> bool:
 	return false
 
 
-# Il calore che dai ciocchi scende sul letto di braci, e quanto lo coprono.
+# The heat that falls from the logs onto the ember bed, and how much they cover it.
 func _bed_inputs() -> void:
 	if bed == null or not is_instance_valid(bed):
 		return
@@ -750,7 +750,7 @@ func _pilot_env(p: Dictionary) -> float:
 	if age >= life:
 		return 0.0
 	var x := age / life
-	# prende in pochi secondi, brucia, poi si consuma
+	# catches in a few seconds, burns, then is consumed
 	return clampf(x / 0.1, 0.0, 1.0) * clampf((1.0 - x) / 0.25, 0.0, 1.0)
 
 
@@ -764,24 +764,24 @@ func _age_pilots(h: float) -> void:
 
 
 func _update_wall(dt_phys: float) -> void:
-	# le pareti del focolare si scaldano lentamente con il fuoco (~25 min veri)
+	# the hearth walls heat up slowly with the fire (~25 real min)
 	var t_ss := T_AMB + minf(_hrr_raw * 14.0, 330.0)
 	t_wall += (t_ss - t_wall) * minf(dt_phys / 1500.0, 1.0)
 
 
-# ================================================================ dopo il passo
+# ================================================================ after the step
 
-## Dopo il passo di un ciocco: eventi (accensione, spegnimento, sfrigolio,
-## scoppiettii), carbone che cade sul letto, e i suoi contributi (calore,
-## centro delle fiamme, emettitori) messi da parte fino al prossimo passo.
-## dtg = secondi di gioco trascorsi dal passo precedente di questo ciocco.
+## After the step of a log: events (ignition, extinguishing, hissing,
+## crackling), coal falling onto the bed, and its contributions (heat,
+## flame center, emitters) set aside until the next step.
+## dtg = game seconds elapsed since the previous step of this log.
 func _log_after(lg, dtg: float) -> void:
 	var inf: Dictionary = _info_of(lg)
 	var lh: float = lg.hrr_w
 	var fl: bool = lg.flaming_count > 0
 	var gp: Vector3 = lg.global_position
-	# eventi solo per cambi che durano (EV_HOLD): una toppa al limite che
-	# sfarfalla non deve dare raffiche di "whoomp" e sfrigolii
+	# events only for changes that last (EV_HOLD): a borderline patch that
+	# flickers must not give bursts of "whoomp" and hissing
 	if fl != bool(inf.fl):
 		inf.since = game_time
 	inf.fl = fl
@@ -808,7 +808,7 @@ func _log_after(lg, dtg: float) -> void:
 		var st := clampf(_rng.randf_range(0.25, 1.0) * (0.6 + 0.25 * pop_k), 0.1, 1.0)
 		lg.emit_signal("popped", pos, st)
 		event.emit("pop", pos, st)
-	# carbone caduto dal ciocco → letto di braci
+	# coal fallen from the log -> ember bed
 	if lg.shed_m3 > 6.0e-6:
 		if bed != null and is_instance_valid(bed):
 			bed.call("add_coals", gp, lg.shed_m3, clampf(float(lg.max_temp) * 0.85, 300.0, 950.0))
@@ -818,7 +818,7 @@ func _log_after(lg, dtg: float) -> void:
 	_log_geometry_terms(lg, inf)
 
 
-# Contributi che dipendono dalla posizione: centro delle fiamme ed emettitori.
+# Contributions that depend on position: flame center and emitters.
 func _log_geometry_terms(lg, inf: Dictionary) -> void:
 	inf.ver = lg.world_version
 	var csum := Vector3.ZERO
@@ -870,11 +870,11 @@ func _after_step(dt_game: float) -> void:
 	var has_bed := bed != null and is_instance_valid(bed)
 	var cand: Array = []
 	var do_emit := _tick_n % 2 == 0
-	# somma dei contributi messi da parte (si aggiornano quando il ciocco avanza)
+	# sum of the contributions set aside (updated when the log advances)
 	for lg in logs:
 		var inf: Dictionary = _info_of(lg)
 		if int(inf.ver) != int(lg.world_version):
-			_log_geometry_terms(lg, inf) # si è mosso: posizioni nuove
+			_log_geometry_terms(lg, inf) # it has moved: new positions
 		hrr += float(inf.hrr)
 		glow_a += float(inf.ga)
 		if bool(inf.fl):
@@ -910,7 +910,7 @@ func _after_step(dt_game: float) -> void:
 	elif has_bed:
 		_centroid = _centroid.lerp(bed.global_position + UP * 0.05, k)
 	_glow = lerpf(_glow, clampf(bed_glow + glow_a / 0.03, 0.0, 1.0), k)
-	# il fuoco "si spegne" (fumo, suono) solo dopo un paio di secondi senza fiamme
+	# the fire "goes out" (smoke, sound) only after a couple of seconds without flames
 	var flames_now := any_flame or not _pilots.is_empty()
 	_noflame_t = 0.0 if flames_now else _noflame_t + dt_game
 	if _lit_flames and _noflame_t >= 2.0 * EV_HOLD:
@@ -947,7 +947,7 @@ func _random_hot_patch(lg) -> Vector3:
 	return lg.global_position
 
 
-# Il ciocco si muove: la cenere cade, e se brucia fa scintille.
+# The log moves: the ash falls, and if it burns it makes sparks.
 func _motion_effects(lg, dt_game: float) -> void:
 	var v: float = lg.linear_velocity.length()
 	var w: float = lg.angular_velocity.length()
@@ -963,8 +963,8 @@ func _motion_effects(lg, dt_game: float) -> void:
 		event.emit("collapse", lg.global_position, clampf(v / 1.5, 0.3, 0.95))
 
 
-# Punti di emissione per la simulazione del gas: per tratto, appena fuori dalla
-# superficie dalla parte delle fiamme (e un po' in su).
+# Emission points for the gas simulation: per segment, just outside the
+# surface on the flame side (and a bit upward).
 func _log_emitters(lg, cand: Array) -> void:
 	var wcs: PackedVector3Array = lg.seg_wc
 	var rs: PackedFloat32Array = lg.seg_r
@@ -994,7 +994,7 @@ func _log_emitters(lg, cand: Array) -> void:
 func _bed_emitters(cand: Array) -> void:
 	var tt: PackedFloat32Array = bed.get("temp")
 	var cl: PackedFloat32Array = bed.get("coal")
-	# le 4 celle più calde (sopra ~520 °C): calore e, se roventi, fiammelle blu
+	# the 4 hottest cells (above ~520 °C): heat and, if glowing, small blue flames
 	var best := PackedInt32Array([-1, -1, -1, -1])
 	var bt := PackedFloat32Array([520.0, 520.0, 520.0, 520.0])
 	for c in tt.size():
@@ -1027,7 +1027,7 @@ func _bed_emitters(cand: Array) -> void:
 
 
 func _finish_emitters(cand: Array) -> void:
-	# i più forti; copie, perché i candidati restano nelle cache dei ciocchi
+	# the strongest; copies, because the candidates stay in the logs' caches
 	var n := cand.size()
 	var wmin := -1.0
 	if n > MAX_EMITTERS:
@@ -1046,14 +1046,14 @@ func _finish_emitters(cand: Array) -> void:
 	_emitters = out
 
 
-# ================================================================ segnali dei ciocchi
+# ================================================================ log signals
 
 func _on_split(pieces: Array) -> void:
 	var pos := Vector3.ZERO
 	for p in pieces:
 		register_log(p)
-		# i pezzi bruciano già: calore, brace ed emettitori subito, senza
-		# aspettare il loro primo passo (niente buco nelle fiamme a ogni rottura)
+		# the pieces already burn: heat, ember and emitters at once, without
+		# waiting for their first step (no hole in the flames at every break)
 		var inf := _info_of(p)
 		inf.hrr = float(p.hrr_w)
 		inf.ga = float(p.glow_area)

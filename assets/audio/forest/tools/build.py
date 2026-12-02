@@ -1,8 +1,8 @@
-"""Costruisce i suoni del bosco (taglio degli alberi, ambiente) dalle registrazioni
-CC0 scaricate da Freesound in ../originali/.
-uso: python -I build.py <cartella originali> <cartella di uscita>
-Serve numpy e ffmpeg (nel PATH oppure in C:\\ffmpeg\\bin). Scrive anche manifest.json
-accanto a questo script, con sorgente, tratto e modifiche di ogni file."""
+"""Builds the forest sounds (tree felling, ambience) from the CC0 recordings
+downloaded from Freesound into ../originals/.
+usage: python -I build.py <originals folder> <output folder>
+Needs numpy and ffmpeg (on the PATH or in C:\\ffmpeg\\bin). Also writes manifest.json
+next to this script, with source, section and edits of each file."""
 import sys, os, glob, json, re, shutil, subprocess
 import numpy as np
 
@@ -15,13 +15,13 @@ manifest = []
 _cache = {}
 
 
-# ------------------------------------------------------------------ strumenti
+# ------------------------------------------------------------------ tools
 def db(v):
     return 20 * np.log10(max(float(v), 1e-12))
 
 
 def src(fid, stereo=False):
-    """Originale: originali/freesound_<id>_<autore>.ogg, decodificato in float32 a 44,1 kHz."""
+    """Original: originals/freesound_<id>_<author>.ogg, decoded to float32 at 44.1 kHz."""
     key = (fid, stereo)
     if key not in _cache:
         path = glob.glob(os.path.join(SRC, f"freesound_{fid}_*.ogg"))[0]
@@ -39,7 +39,7 @@ def sec(fid, a, b, stereo=False):
 
 
 def fft_filter(x, hp=None, lp=None):
-    """Filtro a fase zero con bordi morbidi nel dominio della frequenza (mono o stereo)."""
+    """Zero-phase filter with soft edges in the frequency domain (mono or stereo)."""
     if x.ndim == 2:
         return np.stack([fft_filter(x[:, c], hp, lp) for c in range(x.shape[1])], axis=1)
     n = len(x)
@@ -78,7 +78,7 @@ def normalize_peak(x, peak_db=-3.0):
 
 
 def make_loop(x, xfade_s=2.0):
-    """Anello senza giunture: la coda (xfade_s) sfuma a potenza costante nella testa."""
+    """Seamless loop: the tail (xfade_s) fades at constant power into the head."""
     n = int(xfade_s * SR)
     body = x[: len(x) - n].copy()
     tail = x[len(x) - n:]
@@ -98,7 +98,7 @@ def export(x, path):
 
 
 def lufs(path):
-    """Volume integrato EBU R128 (LUFS) misurato da ffmpeg."""
+    """Integrated EBU R128 loudness (LUFS) measured by ffmpeg."""
     r = subprocess.run([FF, "-hide_banner", "-nostats", "-i", path, "-af", "ebur128=framelog=quiet",
                         "-f", "null", "-"], capture_output=True, text=True)
     m = re.findall(r"I:\s+(-?[\d.]+) LUFS", r.stderr)
@@ -112,12 +112,12 @@ def save(name, x, fid, rng, what, edits):
     manifest.append({"file": name, "src": fid, "range_s": [round(rng[0], 3), round(rng[1], 3)], "use": what,
                      "edits": edits, "dur": round(len(x) / SR, 3), "channels": 2 if x.ndim == 2 else 1,
                      "peak_dbfs": round(db(np.max(np.abs(x))), 1), "lufs": round(lu, 1)})
-    print(f"{name:30s} {len(x)/SR:6.2f}s  picco {db(np.max(np.abs(x))):6.1f} dBFS  {lu:6.1f} LUFS  "
+    print(f"{name:30s} {len(x)/SR:6.2f}s  peak {db(np.max(np.abs(x))):6.1f} dBFS  {lu:6.1f} LUFS  "
           f"({fid} {rng[0]:.3f}-{rng[1]:.3f})")
 
 
 def onset(fid, t_guess, search_s=0.06):
-    """Inizio preciso del colpo vicino a t_guess: primo campione sopra metà del picco locale."""
+    """Precise start of the hit near t_guess: first sample above half of the local peak."""
     x = src(fid)
     a = max(0, int((t_guess - search_s) * SR))
     seg = np.abs(x[a: a + int(2 * search_s * SR)])
@@ -125,7 +125,7 @@ def onset(fid, t_guess, search_s=0.06):
     return (a + i) / SR
 
 
-# ------------------------------------------------------------------ colpi d'ascia
+# ------------------------------------------------------------------ axe hits
 def hit(name, fid, t, win, hp, hold, tau, peak, what, extra=""):
     t0 = onset(fid, t)
     a, b = t0 - 0.010, t0 - 0.010 + win
@@ -135,58 +135,58 @@ def hit(name, fid, t, win, hp, hold, tau, peak, what, extra=""):
     x = x * decay_env(len(x), hold, tau)
     x = fades(x, 0.005, 0.08)
     save(name, normalize_peak(x, peak), fid, (a, b), what,
-         f"mono, colpo a {t0:.3f} s, finestra {win * 1000:.0f} ms, passa-alto {hp} Hz, decadimento dopo "
-         f"{hold * 1000:.0f} ms (tau {tau * 1000:.0f} ms) per abbassare il fondo (uccelli, vento), "
-         f"dissolvenze 5/80 ms, picco {peak:g} dBFS{extra}")
+         f"mono, hit at {t0:.3f} s, {win * 1000:.0f} ms window, high-pass {hp} Hz, decay after "
+         f"{hold * 1000:.0f} ms (tau {tau * 1000:.0f} ms) to lower the background (birds, wind), "
+         f"fades 5/80 ms, peak {peak:g} dBFS{extra}")
 
 
-AX = "colpo d'ascia pieno nel tronco"
+AX = "full axe hit in the trunk"
 hit("axe_hit_01.wav", "706978", 4.467, 0.70, 50, 0.10, 0.16, -3, AX)
 hit("axe_hit_02.wav", "706978", 9.186, 0.70, 50, 0.10, 0.16, -3, AX)
 hit("axe_hit_03.wav", "706978", 14.064, 0.70, 50, 0.10, 0.16, -3, AX)
 hit("axe_hit_04.wav", "708273", 1.615, 0.70, 50, 0.10, 0.16, -3, AX)
 hit("axe_hit_05.wav", "708273", 10.062, 0.70, 50, 0.10, 0.16, -3, AX)
 hit("axe_hit_06.wav", "753925", 5.874, 0.60, 50, 0.08, 0.14, -3, AX)
-LT = "colpo d'ascia debole/di striscio"
+LT = "weak/glancing axe hit"
 hit("axe_hit_light_01.wav", "708203", 1.987, 0.60, 60, 0.06, 0.12, -9, LT,
-    " (6 dB sotto i colpi pieni apposta)")
+    " (6 dB below the full hits on purpose)")
 hit("axe_hit_light_02.wav", "708203", 3.582, 0.60, 60, 0.06, 0.12, -9, LT,
-    " (6 dB sotto i colpi pieni apposta)")
+    " (6 dB below the full hits on purpose)")
 
 
-# ------------------------------------------------------------------ tratti (scricchiolii, caduta, tonfi, fruscio)
+# ------------------------------------------------------------------ sections (creaks, fall, thuds, rustle)
 def piece(name, fid, a, b, hp, fi, fo, peak, what, lp=None):
     x = fft_filter(sec(fid, a, b), hp=hp, lp=lp)
     x = fades(x - np.mean(x), fi, fo)
     save(name, normalize_peak(x, peak), fid, (a, b), what,
-         f"mono, tratto {a:g}-{b:g} s, passa-alto {hp} Hz" + (f", passa-basso {lp / 1000:g} kHz" if lp else "") +
-         f", dissolvenze {fi * 1000:.0f}/{fo * 1000:.0f} ms, picco {peak:g} dBFS")
+         f"mono, section {a:g}-{b:g} s, high-pass {hp} Hz" + (f", low-pass {lp / 1000:g} kHz" if lp else "") +
+         f", fades {fi * 1000:.0f}/{fo * 1000:.0f} ms, peak {peak:g} dBFS")
 
 
 piece("tree_creak_01.wav", "140047", 9.25, 12.25, 35, 0.03, 0.6, -3,
-      "scricchiolio profondo del tronco (gemito del legno che cede)")
+      "deep creak of the trunk (groan of the wood giving way)")
 piece("tree_creak_02.wav", "869103", 2.45, 5.45, 60, 0.01, 0.4, -3,
-      "fibre della cerniera che si strappano: schiocchi secchi in serie", lp=12000)
+      "hinge fibres tearing: dry snaps in a series", lp=12000)
 piece("tree_creak_03.wav", "670300", 0.0, 2.85, 50, 0.01, 0.4, -3,
-      "crepitio del tronco che comincia a piegarsi")
+      "crackling of the trunk starting to bend")
 piece("tree_fall_01.wav", "670300", 2.6, 8.6, 30, 0.02, 1.2, -2,
-      "albero che cade: fruscio dei rami e schianto sul terreno")
+      "falling tree: rustle of the branches and crash on the ground")
 piece("tree_fall_02.wav", "869103", 5.5, 10.7, 30, 0.05, 1.2, -2,
-      "pino secco che cede scrocchiando e schianta a terra", lp=12000)
+      "dry pine cracking and crashing to the ground", lp=12000)
 piece("tree_fall_03.wav", "515313", 1.2, 7.2, 60, 0.02, 1.2, -2,
-      "albero che cade: schiocco, fruscio e tonfo smorzato")
-piece("tree_thud_01.wav", "550918", 0.744, 2.0, 30, 0.005, 0.3, -2, "tonfo di un tronco pesante a terra")
-piece("tree_thud_02.wav", "584891", 3.911, 5.0, 30, 0.005, 0.3, -2, "tonfo di un grosso ciocco sul terreno")
-piece("leaves_rustle_01.wav", "445788", 5.6, 8.8, 80, 0.15, 0.6, -3, "fruscio di rami e foglie scossi")
+      "falling tree: snap, rustle and muffled thud")
+piece("tree_thud_01.wav", "550918", 0.744, 2.0, 30, 0.005, 0.3, -2, "thud of a heavy trunk on the ground")
+piece("tree_thud_02.wav", "584891", 3.911, 5.0, 30, 0.005, 0.3, -2, "thud of a big log on the ground")
+piece("leaves_rustle_01.wav", "445788", 5.6, 8.8, 80, 0.15, 0.6, -3, "rustle of shaken branches and leaves")
 
 
-# ------------------------------------------------------------------ ambiente in loop
+# ------------------------------------------------------------------ looping ambience
 def bed(name, fid, a, b, hp, stereo, what, xf=2.0, target_lufs=-14.0, peak_max=-6.0):
     x = fft_filter(sec(fid, a, b, stereo), hp=hp)
     x = x - np.mean(x, axis=0)
     x = make_loop(x, xf)
-    # guadagno verso target_lufs, ma senza superare peak_max (vince il più basso)
-    tmp = os.path.join(OUT, "_tmp_misura.wav")
+    # gain towards target_lufs, but without exceeding peak_max (the lower one wins)
+    tmp = os.path.join(OUT, "_tmp_measure.wav")
     export(normalize_peak(x, -1.0), tmp)
     l0 = lufs(tmp)
     os.remove(tmp)
@@ -194,15 +194,15 @@ def bed(name, fid, a, b, hp, stereo, what, xf=2.0, target_lufs=-14.0, peak_max=-
     g_peak = peak_max - (-1.0)
     g = min(g_lufs, g_peak)
     y = normalize_peak(x, -1.0 + g)
-    lim = "volume" if g_lufs <= g_peak else "picco"
+    lim = "volume" if g_lufs <= g_peak else "peak"
     save(name, y, fid, (a, b), what,
-         f"{'stereo' if stereo else 'mono'}, tratto {a:g}-{b:g} s, passa-alto {hp} Hz, anello con dissolvenza "
-         f"incrociata di {xf:g} s, guadagno verso -14 LUFS con picco al massimo -6 dBFS (decide il {lim})")
+         f"{'stereo' if stereo else 'mono'}, section {a:g}-{b:g} s, high-pass {hp} Hz, loop with "
+         f"{xf:g} s crossfade, gain towards -14 LUFS with peak at most -6 dBFS (decided by the {lim})")
 
 
 bed("forest_ambience_01.wav", "627064", 110.0, 162.0, 150, True,
-    "letto in loop: bosco calmo con uccelli lontani e vento leggero")
-bed("stream_01.wav", "734931", 0.5, 31.5, 60, False, "letto in loop: ruscello che scorre sui sassi")
+    "looping bed: calm forest with distant birds and light wind")
+bed("stream_01.wav", "734931", 0.5, 31.5, 60, False, "looping bed: stream flowing over stones")
 
 with open(os.path.join(HERE, "manifest.json"), "w", encoding="utf8") as f:
     json.dump(manifest, f, indent=1, ensure_ascii=False)

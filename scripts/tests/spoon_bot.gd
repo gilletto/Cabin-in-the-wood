@@ -1,45 +1,45 @@
 extends Node
-## Test di gioco: un "giocatore automatico" intaglia il cucchiaio della sagoma
-## guida usando solo gli attrezzi del banco, con i gesti di una persona:
-## sega per sgrossare, ascia e scalpello per il grosso, sgorbia per la coppa,
-## coltello per rifinire, carta vetrata alla fine.
-## La sagoma è solo VISIBILE (non protetta): se un attrezzo sbaglia, il
-## cucchiaio si rovina come capiterebbe a un giocatore vero.
-## Avvio: godot --path . -- --spoon --shots=<cartella>
+## Gameplay test: an "automatic player" carves the spoon of the guide
+## shape using only the bench tools, with the gestures of a person:
+## saw to rough out, axe and chisel for the bulk, gouge for the bowl,
+## knife to finish, sandpaper at the end.
+## The guide shape is only VISIBLE (not protected): if a tool makes a mistake, the
+## spoon is ruined as it would happen to a real player.
+## Start: godot --path . -- --spoon --shots=<folder>
 
 const GuideShapes := preload("res://scripts/wood/guide_shapes.gd")
-# Margine dalla sagoma, come un intagliatore che non vuole rovinare il pezzo:
-# il coltello scende di 2,2 mm, quindi lascia circa 1 mm di legno sopra la forma;
-# il due manici (lama da 36 mm, più larga del manico) lavora solo dove ce n'è tanto.
+# Margin from the guide shape, like a carver who doesn't want to ruin the piece:
+# the knife goes down 2.2 mm, so it leaves about 1 mm of wood above the shape;
+# the drawknife (36 mm blade, wider than the handle) works only where there is a lot.
 const KNIFE_MARGIN := 0.0032
 const DRAWKNIFE_MARGIN := 0.007
-# passata sottile (Maiusc, 0,6 mm): la si usa finché alla forma manca più di 1 mm
+# thin stroke (Shift, 0.6 mm): used as long as more than 1 mm is missing to the shape
 const FINE_MARGIN := 0.001
 const ToolController := preload("res://scripts/tools/tool_controller.gd")
 const WoodPiece := preload("res://scripts/wood/wood_piece.gd")
 
-# Pose del pezzo: colonne = dove vanno gli assi locali x (lunghezza), y (faccia
-# spaccata in alto), z (larghezza).
+# Poses of the piece: columns = where the local axes go: x (length), y (split
+# face up), z (width).
 var TOP := Basis()
 var BOTTOM := Basis(Vector3(1, 0, 0), Vector3(0, -1, 0), Vector3(0, 0, -1))
-var RIP := Basis(Vector3(0, 0, -1), Vector3(0, 1, 0), Vector3(1, 0, 0)) # larghezza verso destra
-var SIDE_LYING := Basis(Vector3(0, 0, -1), Vector3(1, 0, 0), Vector3(0, -1, 0)) # faccia sopra verso destra
+var RIP := Basis(Vector3(0, 0, -1), Vector3(0, 1, 0), Vector3(1, 0, 0)) # width toward the right
+var SIDE_LYING := Basis(Vector3(0, 0, -1), Vector3(1, 0, 0), Vector3(0, -1, 0)) # top face toward the right
 var ZPOS_UP := Basis(Vector3(1, 0, 0), Vector3(0, 0, -1), Vector3(0, 1, 0))
 var ZNEG_UP := Basis(Vector3(1, 0, 0), Vector3(0, 0, 1), Vector3(0, -1, 0))
-var TIP_UP := Basis(Vector3(0, -1, 0), Vector3(0, 0, -1), Vector3(1, 0, 0)) # punta del manico in alto
-var BOWL_UP := Basis(Vector3(0, 1, 0), Vector3(-1, 0, 0), Vector3(0, 0, 1)) # coppa in alto
-var RAISED := Vector3(0.0, 0.1, 0.0) # pezzo in piedi: lo alzo per non entrare nel tavolo
+var TIP_UP := Basis(Vector3(0, -1, 0), Vector3(0, 0, -1), Vector3(1, 0, 0)) # handle tip up
+var BOWL_UP := Basis(Vector3(0, 1, 0), Vector3(-1, 0, 0), Vector3(0, 0, 1)) # bowl up
+var RAISED := Vector3(0.0, 0.1, 0.0) # piece standing: I raise it so it doesn't go into the table
 
 var wb: Node
 var piece
 var tools
 var camera
 var shots := ""
-var shape := 0 ## forma da intagliare (--forma=uovo / coniglietto)
-var careful := true ## guarda l'anteprima e si ferma sul rosso (--distratto per il comportamento di prima)
-var BUNNY_UP := Basis(Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(1, 0, 0)) # coniglietto in piedi, muso verso di te
-var stats := {"sega (passate)": 0, "ascia": 0, "scalpello": 0, "due manici": 0, "sgorbia": 0, "coltello": 0, "coltello ortogonale": 0, "carta vetrata": 0, "raschietto": 0, "rotazioni": 0,
-		"passate evitate (rosso)": 0, "passate fermate (rosso)": 0}
+var shape := 0 ## shape to carve (--shape=egg / bunny)
+var careful := true ## looks at the preview and stops on red (--careless for the previous behavior)
+var BUNNY_UP := Basis(Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(1, 0, 0)) # bunny standing, snout toward you
+var stats := {"saw (strokes)": 0, "axe": 0, "chisel": 0, "drawknife": 0, "gouge": 0, "knife": 0, "orthogonal knife": 0, "sandpaper": 0, "scraper": 0, "rotations": 0,
+		"strokes avoided (red)": 0, "strokes stopped (red)": 0}
 var _under_cache := {}
 
 
@@ -59,25 +59,25 @@ func run(p_wb: Node, p_shots: String) -> void:
 	await _frames(60)
 	while not piece.guide_ready:
 		await _frames(5)
-	piece.cycle_guide() # sagoma visibile, non protetta
+	piece.cycle_guide() # guide shape visible, not protected
 	wb._update_status()
 	var t0 := Time.get_ticks_msec()
-	await _shot("s00_pezzo_grezzo")
+	await _shot("s00_raw_piece")
 	var top: float = piece.top_y()
 	if shape != GuideShapes.SPOON:
 		await _run_generic(t0)
 		return
 
-	# 1) Sega: a misura, larghezza, faccia sopra e lato corteccia
+	# 1) Saw: to length, width, top face and bark side
 	await _saw(TOP, Vector3.ZERO, Vector3(0.096, top, 0.0), Vector3.INF)
 	await _saw(RIP, Vector3.ZERO, Vector3(0.0, top, 0.028), Vector3.INF)
 	await _saw(RIP, Vector3.ZERO, Vector3(0.0, top, -0.028), Vector3.INF)
-	# faccia sopra e sotto: la punta del manico sale fino a ~20,6 mm e il fondo
-	# della coppa scende a -3 mm; il taglio è largo 2,7 mm
+	# top and bottom face: the handle tip rises up to ~20.6 mm and the bottom
+	# of the bowl goes down to -3 mm; the cut is 2.7 mm wide
 	await _saw(SIDE_LYING, Vector3.ZERO, Vector3(0.0, 0.0235 if careful else 0.0185, -0.028), Vector3.INF)
 	await _saw(SIDE_LYING, Vector3.ZERO, Vector3(0.0, -0.0055 if careful else -0.004, -0.028), Vector3.INF)
-	# manico: taglio d'arresto dove comincia la coppa + taglio lungo la vena
-	# (con un margine: il taglio della sega è largo 2,7 mm e il collo si allarga verso la coppa)
+	# handle: stop cut where the bowl begins + cut along the grain
+	# (with a margin: the saw cut is 2.7 mm wide and the neck widens toward the bowl)
 	var sx := 0.009 if careful else 0.012
 	var sz := 0.0112 if careful else 0.0095
 	await _saw(ZPOS_UP, Vector3.ZERO, Vector3(sx, 0.007, 0.028), Vector3(sx, 0.007, sz - 0.001))
@@ -86,24 +86,24 @@ func run(p_wb: Node, p_shots: String) -> void:
 	await _saw(TIP_UP, RAISED, Vector3(-0.11, 0.007, -sz), Vector3(sx, 0.007, -sz))
 	await _saw_chamfers()
 	camera.set_ortho(false)
-	_report_phase("sega", t0)
-	await _pose_shot(Basis(Vector3.RIGHT, 0.35), Vector3.ZERO, "s01_sgrossato_con_la_sega")
+	_report_phase("saw", t0)
+	await _pose_shot(Basis(Vector3.RIGHT, 0.35), Vector3.ZERO, "s01_roughed_out_with_saw")
 	if "--saw-only" in OS.get_cmdline_user_args():
 		return
 
-	# 1b) (con --orto) coltello in vista ortogonale: contorno dall'alto e profilo di
-	# lato, seguendo le linee a matita come farebbe un giocatore
+	# 1b) (with --ortho) knife in orthogonal view: outline from above and profile from
+	# the side, following the pencil lines as a player would
 	if "--ortho" in OS.get_cmdline_user_args():
 		for round_i in 8:
 			var n: int = await _ortho_round()
-			print("  giro %d di coltello in ortogonale: %d passate" % [round_i + 1, n])
+			print("  round %d of orthogonal knife: %d strokes" % [round_i + 1, n])
 			if n == 0:
 				break
 		camera.set_ortho(false)
-		_report_phase("coltello in ortogonale", t0)
-		await _pose_shot(Basis(Vector3.RIGHT, 0.35), Vector3.ZERO, "s01b_contorno_e_profilo")
+		_report_phase("orthogonal knife", t0)
+		await _pose_shot(Basis(Vector3.RIGHT, 0.35), Vector3.ZERO, "s01b_outline_and_profile")
 
-	# 2) Ascia e scalpello: il grosso, girando il pezzo da tutti i lati
+	# 2) Axe and chisel: the bulk, turning the piece on all sides
 	var views := [
 		[TOP, Vector3.ZERO], [BOTTOM, Vector3.ZERO], [ZPOS_UP, Vector3.ZERO], [ZNEG_UP, Vector3.ZERO],
 		[BOWL_UP, RAISED], [Basis(Vector3.RIGHT, 0.7), Vector3.ZERO], [Basis(Vector3.RIGHT, -0.7), Vector3.ZERO],
@@ -116,59 +116,59 @@ func run(p_wb: Node, p_shots: String) -> void:
 		var n := 0
 		for v in views:
 			n += await _greedy(v[0], v[1], 30, true)
-		print("  giro %d di ascia/scalpello: %d colpi" % [round_i + 1, n])
+		print("  round %d of axe/chisel: %d hits" % [round_i + 1, n])
 		if n < 6:
 			break
-	_report_phase("ascia e scalpello", t0)
-	await _pose_shot(Basis(Vector3.RIGHT, 0.35), Vector3.ZERO, "s02_dopo_ascia_e_scalpello")
+	_report_phase("axe and chisel", t0)
+	await _pose_shot(Basis(Vector3.RIGHT, 0.35), Vector3.ZERO, "s02_after_axe_and_chisel")
 
-	# 3) Sgorbia: la coppa, a strati
+	# 3) Gouge: the bowl, in layers
 	await _hollow_bowl()
-	_report_phase("sgorbia", t0)
-	await _pose_shot(Basis(Vector3.RIGHT, 0.45), Vector3.ZERO, "s03_coppa_scavata")
+	_report_phase("gouge", t0)
+	await _pose_shot(Basis(Vector3.RIGHT, 0.45), Vector3.ZERO, "s03_bowl_hollowed")
 
-	# 4) Coltello, raschietto e carta vetrata: rifinitura
+	# 4) Knife, scraper and sandpaper: finishing
 	await _finish(views + [[Basis(Vector3.RIGHT, 0.6), Vector3.ZERO]], t0)
 
-	# Foto finali: prima con la sagoma, poi senza
-	await _pose_shot(Basis(Vector3.RIGHT, 0.45), Vector3.ZERO, "s04_finito_con_sagoma")
+	# Final photos: first with the guide shape, then without
+	await _pose_shot(Basis(Vector3.RIGHT, 0.45), Vector3.ZERO, "s04_finished_with_guide")
 	while piece.guide_mode != 0:
 		piece.cycle_guide()
 	wb._update_status()
 	camera.zoom(2.0)
-	await _pose_shot(Basis(Vector3.UP, 0.35) * Basis(Vector3.RIGHT, 0.55), Vector3.ZERO, "s05_finito_tre_quarti")
-	await _pose_shot(Basis(Vector3.RIGHT, 0.0), Vector3.ZERO, "s06_finito_dall_alto")
-	await _pose_shot(Basis(Vector3.RIGHT, PI / 2.0) * Basis(Vector3.RIGHT, 0.0), Vector3.ZERO, "s07_finito_di_lato")
-	await _pose_shot(Basis(Vector3.UP, -0.4) * BOTTOM * Basis(Vector3.RIGHT, -0.3), Vector3.ZERO, "s08_finito_dal_dorso")
+	await _pose_shot(Basis(Vector3.UP, 0.35) * Basis(Vector3.RIGHT, 0.55), Vector3.ZERO, "s05_finished_three_quarters")
+	await _pose_shot(Basis(Vector3.RIGHT, 0.0), Vector3.ZERO, "s06_finished_from_above")
+	await _pose_shot(Basis(Vector3.RIGHT, PI / 2.0) * Basis(Vector3.RIGHT, 0.0), Vector3.ZERO, "s07_finished_from_side")
+	await _pose_shot(Basis(Vector3.UP, -0.4) * BOTTOM * Basis(Vector3.RIGHT, -0.3), Vector3.ZERO, "s08_finished_from_back")
 	camera.zoom(-2.0)
-	await _pose_shot(Basis(Vector3.UP, 0.35) * Basis(Vector3.RIGHT, 0.55), Vector3.ZERO, "s09_banco")
+	await _pose_shot(Basis(Vector3.UP, 0.35) * Basis(Vector3.RIGHT, 0.55), Vector3.ZERO, "s09_bench")
 
 	var r: Dictionary = piece.guide_report()
-	print("RISULTATO: sagoma %.1f cm3, intatta al %.1f%%, legno in eccesso %.1f cm3, scarto medio dalla forma %.2f mm, superficie entro 0,75 mm %.0f%%, deviazione delle normali %.1f°" % [
-		r["sagoma_cm3"], r["intatto_pct"], r["eccesso_cm3"], r["scarto_mm"], r["entro_075mm_pct"], r["normali_gradi"]])
-	print("AZIONI: ", stats)
-	# stima del tempo di un giocatore (secondi per azione, più le rotazioni)
-	print("TEMPO: test %.0f s, stima per un giocatore %.1f minuti" % [(Time.get_ticks_msec() - t0) / 1000.0, _human_seconds() / 60.0])
+	print("RESULT: guide %.1f cm3, intact at %.1f%%, excess wood %.1f cm3, mean deviation from the shape %.2f mm, surface within 0.75 mm %.0f%%, normal deviation %.1f°" % [
+		r["guide_volume_cm3"], r["intact_pct"], r["excess_cm3"], r["deviation_mm"], r["within_075mm_pct"], r["normals_deg"]])
+	print("ACTIONS: ", stats)
+	# estimate of a player's time (seconds per action, plus the rotations)
+	print("TIME: test %.0f s, estimate for a player %.1f minutes" % [(Time.get_ticks_msec() - t0) / 1000.0, _human_seconds() / 60.0])
 
 
-# Uovo, coniglietto e altre forme senza coppa: lo stesso giocatore, con un metodo
-# generale. Sega attorno all'ingombro della forma (in ortogonale), coltello in
-# ortogonale sui contorni da tre viste, ascia e scalpello per il grosso rimasto,
-# coltello per arrotondare, carta vetrata.
+# Egg, bunny and other shapes without a bowl: the same player, with a general
+# method. Saw around the footprint of the shape (in orthogonal), knife in
+# orthogonal on the outlines from three views, axe and chisel for the remaining bulk,
+# knife to round off, sandpaper.
 func _run_generic(t0: int) -> void:
 	await _saw_box()
 	await _saw_chamfers()
 	camera.set_ortho(false)
-	_report_phase("sega", t0)
-	await _pose_shot(Basis(Vector3.RIGHT, 0.35), Vector3.ZERO, "s01_sgrossato_con_la_sega")
+	_report_phase("saw", t0)
+	await _pose_shot(Basis(Vector3.RIGHT, 0.35), Vector3.ZERO, "s01_roughed_out_with_saw")
 	for round_i in 8:
 		var n: int = await _ortho_round()
-		print("  giro %d di coltello in ortogonale: %d passate" % [round_i + 1, n])
+		print("  round %d of orthogonal knife: %d strokes" % [round_i + 1, n])
 		if n == 0:
 			break
 	camera.set_ortho(false)
-	_report_phase("coltello in ortogonale", t0)
-	await _pose_shot(Basis(Vector3.RIGHT, 0.35), Vector3.ZERO, "s02_contorni")
+	_report_phase("orthogonal knife", t0)
+	await _pose_shot(Basis(Vector3.RIGHT, 0.35), Vector3.ZERO, "s02_outlines")
 	if "--diag-ortho" in OS.get_cmdline_user_args():
 		return
 	var views := [
@@ -186,31 +186,31 @@ func _run_generic(t0: int) -> void:
 		var n := 0
 		for v in views:
 			n += await _greedy(v[0], v[1], 30, true)
-		print("  giro %d di ascia/scalpello: %d colpi" % [round_i + 1, n])
+		print("  round %d of axe/chisel: %d hits" % [round_i + 1, n])
 		if n < 6:
 			break
-	_report_phase("ascia e scalpello", t0)
+	_report_phase("axe and chisel", t0)
 	await _finish(views, t0)
-	await _pose_shot(Basis(Vector3.RIGHT, 0.45), Vector3.ZERO, "s04_finito_con_sagoma")
+	await _pose_shot(Basis(Vector3.RIGHT, 0.45), Vector3.ZERO, "s04_finished_with_guide")
 	while piece.guide_mode != 0:
 		piece.cycle_guide()
 	wb._update_status()
 	camera.zoom(2.0)
-	await _pose_shot(Basis(Vector3.UP, 0.35) * Basis(Vector3.RIGHT, 0.55), Vector3.ZERO, "s05_finito_tre_quarti")
-	await _pose_shot(BUNNY_UP, RAISED, "s06_finito_in_piedi")
-	await _pose_shot(Basis(Vector3.UP, 0.7) * BUNNY_UP, RAISED, "s07_finito_in_piedi_girato")
-	await _pose_shot(Basis(Vector3.UP, PI * 0.5) * BUNNY_UP, RAISED, "s08_finito_di_lato")
+	await _pose_shot(Basis(Vector3.UP, 0.35) * Basis(Vector3.RIGHT, 0.55), Vector3.ZERO, "s05_finished_three_quarters")
+	await _pose_shot(BUNNY_UP, RAISED, "s06_finished_standing")
+	await _pose_shot(Basis(Vector3.UP, 0.7) * BUNNY_UP, RAISED, "s07_finished_standing_turned")
+	await _pose_shot(Basis(Vector3.UP, PI * 0.5) * BUNNY_UP, RAISED, "s08_finished_from_side")
 	camera.zoom(-2.0)
 	var r: Dictionary = piece.guide_report()
-	print("RISULTATO %s: sagoma %.1f cm3, intatta al %.1f%%, legno in eccesso %.1f cm3, scarto medio dalla forma %.2f mm, superficie entro 0,75 mm %.0f%%, deviazione delle normali %.1f°" % [
-		GuideShapes.NAMES[shape], r["sagoma_cm3"], r["intatto_pct"], r["eccesso_cm3"], r["scarto_mm"], r["entro_075mm_pct"], r["normali_gradi"]])
-	print("AZIONI: ", stats)
-	print("TEMPO: test %.0f s, stima per un giocatore %.1f minuti" % [(Time.get_ticks_msec() - t0) / 1000.0, _human_seconds() / 60.0])
+	print("RESULT %s: guide %.1f cm3, intact at %.1f%%, excess wood %.1f cm3, mean deviation from the shape %.2f mm, surface within 0.75 mm %.0f%%, normal deviation %.1f°" % [
+		GuideShapes.NAMES[shape], r["guide_volume_cm3"], r["intact_pct"], r["excess_cm3"], r["deviation_mm"], r["within_075mm_pct"], r["normals_deg"]])
+	print("ACTIONS: ", stats)
+	print("TIME: test %.0f s, estimate for a player %.1f minutes" % [(Time.get_ticks_msec() - t0) / 1000.0, _human_seconds() / 60.0])
 
 
-# Sega in ortogonale attorno all'ingombro della forma (3 mm di margine), solo
-# dove avanza abbastanza legno. Sopra: tagli in x (verticale) e in z
-# (orizzontale); Davanti: tagli in y (orizzontale).
+# Saw in orthogonal around the footprint of the shape (3 mm margin), only
+# where enough wood is left over. Top: cuts in x (vertical) and in z
+# (horizontal); Front: cuts in y (horizontal).
 func _saw_box() -> void:
 	var bb: AABB = GuideShapes.bounds(shape)
 	var ext: Vector3 = piece.half_extents() - Vector3.ONE * piece.voxel_size * 2.0
@@ -229,7 +229,7 @@ func _saw_box() -> void:
 
 func _saw_ortho(view_i: int, horizontal: bool, local_point: Vector3) -> void:
 	wb.snap_view(view_i)
-	stats["rotazioni"] += 1
+	stats["rotations"] += 1
 	await _frames(30)
 	tools.select_tool(ToolController.SAW)
 	if tools.saw_horizontal != horizontal:
@@ -239,7 +239,7 @@ func _saw_ortho(view_i: int, horizontal: bool, local_point: Vector3) -> void:
 	await _frames(1)
 	tools.press(sp)
 	if tools.saw_dir_local() == Vector3.ZERO:
-		print("ATTENZIONE: il clic della sega non ha colpito il pezzo in ", local_point)
+		print("WARNING: the saw click did not hit the piece at ", local_point)
 		tools.release(sp)
 		return
 	var strokes := 0
@@ -249,7 +249,7 @@ func _saw_ortho(view_i: int, horizontal: bool, local_point: Vector3) -> void:
 		if strokes % 3 == 0:
 			await _frames(1)
 	tools.release(sp)
-	stats["sega (passate)"] += strokes
+	stats["saw (strokes)"] += strokes
 	await _frames(10)
 	while piece.is_checking():
 		await _frames(2)
@@ -262,44 +262,44 @@ func _gd(p: Vector3) -> float:
 	return GuideShapes.dist(shape, p)
 
 
-# Stima del tempo di un giocatore: secondi per azione, più le rotazioni.
+# Estimate of a player's time: seconds per action, plus the rotations.
 func _human_seconds() -> float:
-	return stats["sega (passate)"] * 0.35 + stats["ascia"] * 1.6 + stats["scalpello"] * 0.8 \
-			+ stats["due manici"] * 1.4 + stats["sgorbia"] * 1.5 + stats["coltello"] * 1.2 \
-			+ stats["coltello ortogonale"] * 1.5 + stats["carta vetrata"] * 1.5 + stats["raschietto"] * 1.0 \
-			+ stats["rotazioni"] * 2.0
+	return stats["saw (strokes)"] * 0.35 + stats["axe"] * 1.6 + stats["chisel"] * 0.8 \
+			+ stats["drawknife"] * 1.4 + stats["gouge"] * 1.5 + stats["knife"] * 1.2 \
+			+ stats["orthogonal knife"] * 1.5 + stats["sandpaper"] * 1.5 + stats["scraper"] * 1.0 \
+			+ stats["rotations"] * 2.0
 
 
-# Rifinitura: coltello (gli ultimi mm con la passata sottile), raschietto per
-# gli ultimi decimi, un po' di carta vetrata fine per lisciare le faccette.
+# Finishing: knife (the last mm with the thin stroke), scraper for
+# the last tenths, a bit of fine sandpaper to smooth the facets.
 func _finish(views: Array, t0: int) -> void:
 	for round_i in 2:
 		var n := 0
 		for v in views:
 			n += await _greedy(v[0], v[1], 40, false)
-		print("  giro %d di coltello: %d passate" % [round_i + 1, n])
+		print("  round %d of knife: %d strokes" % [round_i + 1, n])
 		if n < 6:
 			break
-	_report_phase("coltello", t0)
-	await _pose_shot(Basis(Vector3.RIGHT, 0.45), Vector3.ZERO, "s03b_prima_della_rifinitura")
+	_report_phase("knife", t0)
+	await _pose_shot(Basis(Vector3.RIGHT, 0.45), Vector3.ZERO, "s03b_before_finishing")
 	for round_i in 1:
 		var n := 0
 		for v in views:
 			n += await _scrape_view(v[0], v[1], 30)
-		print("  giro %d di raschietto: %d passate" % [round_i + 1, n])
+		print("  round %d of scraper: %d strokes" % [round_i + 1, n])
 		if n < 6:
 			break
-	_report_phase("raschietto", t0)
+	_report_phase("scraper", t0)
 	tools.select_tool(ToolController.SAND)
 	tools.toggle_grit()
 	for v in views:
 		await _sand_view(v[0], v[1], 2)
 	tools.toggle_grit()
-	_report_phase("carta vetrata fine", t0)
+	_report_phase("fine sandpaper", t0)
 
 
-# Raschietto: dove resta ancora qualche decimo sopra la forma, una strofinata
-# corta (circa 12 mm); il giocatore attento si ferma se l'impronta diventa rossa.
+# Scraper: where a few tenths still remain above the shape, a short rub
+# (about 12 mm); the careful player stops if the footprint turns red.
 func _scrape_view(view: Basis, offset: Vector3, spots: int) -> int:
 	await _pose(view, offset)
 	tools.select_tool(ToolController.SCRAPER)
@@ -325,7 +325,7 @@ func _scrape_view(view: Basis, offset: Vector3, spots: int) -> int:
 		tools.fine = s[2] < 0.0006
 		var left: float = tools.scrape_left_at(sp)
 		if not is_nan(left) and left < -WoodPiece.TOL_OVER:
-			stats["passate evitate (rosso)"] += 1
+			stats["strokes avoided (red)"] += 1
 			tools.fine = false
 			continue
 		var start: Vector3 = piece.to_global(s[1])
@@ -336,7 +336,7 @@ func _scrape_view(view: Basis, offset: Vector3, spots: int) -> int:
 			var p: Vector2 = camera.unproject_position(start + cb.x * (0.0016 * k - 0.006))
 			var l2: float = tools.scrape_left_at(p)
 			if not is_nan(l2) and l2 < -WoodPiece.TOL_OVER:
-				stats["passate fermate (rosso)"] += 1
+				stats["strokes stopped (red)"] += 1
 				break
 			tools.pointer_moved(p, p - prev)
 			prev = p
@@ -344,15 +344,15 @@ func _scrape_view(view: Basis, offset: Vector3, spots: int) -> int:
 		tools.release(prev)
 		tools.fine = false
 		done += 1
-		stats["raschietto"] += 1
+		stats["scraper"] += 1
 	if done == 0:
-		stats["rotazioni"] -= 1
+		stats["rotations"] -= 1
 	return done
 
 
-# Smussi con la sega: in ogni vista ortogonale il pezzo si gira di 45° nel piano
-# dello schermo e si sega tangente alla forma (3 mm di margine), da tutte e due
-# le parti. Porta via gli spigoli del blocco in pochi colpi di sega.
+# Chamfers with the saw: in each orthogonal view the piece is turned 45° in the plane
+# of the screen and sawn tangent to the shape (3 mm margin), on both
+# sides. It takes away the edges of the block in a few saw strokes.
 var _inside := PackedVector3Array()
 
 
@@ -381,7 +381,7 @@ func _saw_chamfers() -> void:
 			wb.snap_view(view_i)
 			await _frames(5)
 			wb.roll_step(ang)
-			stats["rotazioni"] += 1
+			stats["rotations"] += 1
 			await _frames(30)
 			var cb: Basis = camera.global_transform.basis
 			var r_world := Vector3(cb.x.x, 0.0, cb.x.z).normalized()
@@ -396,8 +396,8 @@ func _saw_chamfers() -> void:
 				await _saw_at(p_local)
 
 
-# Sega verticale (in ortogonale) nel piano che passa per p_local: cerca lungo la
-# riga sullo schermo un punto di legno su cui cliccare, poi sega fino in fondo.
+# Vertical saw (in orthogonal) in the plane through p_local: looks along the
+# line on the screen for a point of wood to click on, then saws all the way through.
 func _saw_at(p_local: Vector3) -> void:
 	var sp := _screen(p_local)
 	var hit := Vector2(INF, INF)
@@ -424,7 +424,7 @@ func _saw_at(p_local: Vector3) -> void:
 		if strokes % 3 == 0:
 			await _frames(1)
 	tools.release(hit)
-	stats["sega (passate)"] += strokes
+	stats["saw (strokes)"] += strokes
 	await _frames(10)
 	while piece.is_checking():
 		await _frames(2)
@@ -433,29 +433,29 @@ func _saw_at(p_local: Vector3) -> void:
 
 func _report_phase(name: String, t0: int) -> void:
 	var sr: Dictionary = piece.surface_report()
-	print("[%5.0f s] SUPERFICIE dopo %s: errore medio %.2f mm, entro 0,25 mm %.0f%%, entro 0,5 mm %.0f%%, sulla forma per il gioco %.0f%%, oltre la forma %.1f%% (max %.2f mm), ancora da togliere (>0,5 mm) %.1f%%" % [
-		(Time.get_ticks_msec() - t0) / 1000.0, name, sr["errore_medio_mm"], sr["entro_025_pct"], sr["entro_05_pct"],
-		sr["entro_tolleranza_pct"], sr["oltre_forma_pct"], sr["oltre_max_mm"], sr["da_togliere_pct"]])
-	# dove si è andati oltre: riquadro dei punti e punto peggiore (coordinate del pezzo, mm)
-	var op: PackedVector3Array = sr["oltre_punti"]
+	print("[%5.0f s] SURFACE after %s: mean error %.2f mm, within 0.25 mm %.0f%%, within 0.5 mm %.0f%%, on the shape for the game %.0f%%, beyond the shape %.1f%% (max %.2f mm), still to remove (>0.5 mm) %.1f%%" % [
+		(Time.get_ticks_msec() - t0) / 1000.0, name, sr["mean_error_mm"], sr["within_025_pct"], sr["within_05_pct"],
+		sr["within_tolerance_pct"], sr["beyond_shape_pct"], sr["beyond_max_mm"], sr["to_remove_pct"]])
+	# where it went too far: bounding box of the points and worst point (piece coordinates, mm)
+	var op: PackedVector3Array = sr["beyond_points"]
 	if op.size() > 0:
 		var box := AABB(op[0], Vector3.ZERO)
 		for q in op:
 			box = box.expand(q)
-		print("        oltre la forma: %d punti, riquadro da %s a %s mm, peggiore in %s mm" % [
+		print("        beyond the shape: %d points, box from %s to %s mm, worst at %s mm" % [
 			op.size(), (box.position * 1000.0).snapped(Vector3.ONE * 0.1), (box.end * 1000.0).snapped(Vector3.ONE * 0.1),
-			((sr["oltre_max_dove"] as Vector3) * 1000.0).snapped(Vector3.ONE * 0.1)])
+			((sr["beyond_max_where"] as Vector3) * 1000.0).snapped(Vector3.ONE * 0.1)])
 	var r: Dictionary = piece.guide_report()
-	print("[%5.0f s] dopo %s: intatta %.1f%%, eccesso %.1f cm3, scarto %.2f mm, entro 0,75 mm %.0f%%, normali %.1f°, azioni %s" % [
-		(Time.get_ticks_msec() - t0) / 1000.0, name, r["intatto_pct"], r["eccesso_cm3"], r["scarto_mm"],
-		r["entro_075mm_pct"], r["normali_gradi"], stats])
+	print("[%5.0f s] after %s: intact %.1f%%, excess %.1f cm3, deviation %.2f mm, within 0.75 mm %.0f%%, normals %.1f°, actions %s" % [
+		(Time.get_ticks_msec() - t0) / 1000.0, name, r["intact_pct"], r["excess_cm3"], r["deviation_mm"],
+		r["within_075mm_pct"], r["normals_deg"], stats])
 
 
-# --- Azioni del giocatore ---------------------------------------------------------
+# --- Player actions ---------------------------------------------------------
 
 func _pose(view: Basis, offset: Vector3) -> void:
 	piece.set_goal_pose(view, offset)
-	stats["rotazioni"] += 1
+	stats["rotations"] += 1
 	await _frames(25)
 
 
@@ -466,7 +466,7 @@ func _saw(view: Basis, offset: Vector3, click: Vector3, stop: Vector3) -> void:
 	tools.pointer_moved(sp, Vector2.ZERO)
 	tools.press(sp)
 	if tools.saw_dir_local() == Vector3.ZERO:
-		print("ATTENZIONE: il clic della sega non ha colpito il pezzo in ", click)
+		print("WARNING: the saw click did not hit the piece at ", click)
 		tools.release(sp)
 		return
 	var strokes := 0
@@ -481,23 +481,23 @@ func _saw(view: Basis, offset: Vector3, click: Vector3, stop: Vector3) -> void:
 		elif tools.saw_through():
 			break
 	if "--saw-only" in OS.get_cmdline_user_args():
-		print("  sega in %s: %d passate, attraversato=%s, profondità %.1f mm, legno tagliato %.2f cm3" % [
+		print("  saw at %s: %d strokes, through=%s, depth %.1f mm, wood cut %.2f cm3" % [
 			click, strokes, tools.saw_through(), float(tools._saw["depth"]) * 1000.0, float(tools._saw["cut"]) * 1e6])
 	tools.release(sp)
-	stats["sega (passate)"] += strokes
+	stats["saw (strokes)"] += strokes
 	await _frames(10)
 	while piece.is_checking():
 		await _frames(2)
 	await _frames(20)
 
 
-# Il giocatore guarda il pezzo, trova dove c'è ancora legno fuori dalla sagoma
-# e interviene: ascia se ce n'è molto, scalpello se meno, coltello per gli ultimi mm.
+# The player looks at the piece, finds where there is still wood outside the guide shape
+# and intervenes: axe if there is a lot, chisel if less, knife for the last mm.
 func _greedy(view: Basis, offset: Vector3, max_actions: int, rough: bool) -> int:
 	await _pose(view, offset)
 	var done := await _greedy_here(max_actions, rough)
 	if done == 0:
-		stats["rotazioni"] -= 1 # qui non c'era niente da fare: un giocatore non ci sarebbe andato
+		stats["rotations"] -= 1 # there was nothing to do here: a player wouldn't have gone there
 	return done
 
 
@@ -520,13 +520,13 @@ func _greedy_here(max_actions: int, rough: bool) -> int:
 				break
 		if too_close:
 			continue
-		# il pezzo è cambiato dalle azioni precedenti: guardo di nuovo
+		# the piece has changed from the previous actions: look again
 		var res: Dictionary = piece.raycast(camera.project_ray_origin(sp), camera.project_ray_normal(sp))
 		if res.is_empty():
 			continue
 		var lp: Vector3 = piece.to_local(res["position"])
 		var d := _gd(lp)
-		# la coppa si scava con la sgorbia, non con ascia e scalpello
+		# the bowl is hollowed with the gouge, not with axe and chisel
 		if rough and shape == GuideShapes.SPOON and _in_bowl_hollow(lp):
 			continue
 		if rough:
@@ -539,8 +539,8 @@ func _greedy_here(max_actions: int, rough: bool) -> int:
 		else:
 			if d < (FINE_MARGIN if careful else KNIFE_MARGIN):
 				continue
-			# tanto legno: coltello a due manici (fette larghe); poco: coltello;
-			# gli ultimi millimetri con la passata sottile (Maiusc)
+			# a lot of wood: drawknife (wide slices); little: knife;
+			# the last millimeters with the thin stroke (Shift)
 			if d > DRAWKNIFE_MARGIN:
 				await _knife_away(sp, lp, res["normal"], ToolController.DRAWKNIFE, 0.014)
 			elif d >= KNIFE_MARGIN or not careful:
@@ -555,7 +555,7 @@ func _greedy_here(max_actions: int, rough: bool) -> int:
 
 
 func _axe(sp: Vector2, d: float) -> void:
-	# carica il colpo quanto basta per non arrivare alla sagoma
+	# charge the hit just enough not to reach the guide shape
 	var k := clampf((d - 0.003) / 0.0138, 0.45, 1.25)
 	var c := clampf((k - 0.45) / 0.8, 0.0, 1.0)
 	tools.select_tool(ToolController.AXE)
@@ -566,7 +566,7 @@ func _axe(sp: Vector2, d: float) -> void:
 		await _frames(1)
 		guard += 1
 	tools.release(sp)
-	stats["ascia"] += 1
+	stats["axe"] += 1
 	await _frames(1)
 
 
@@ -575,11 +575,11 @@ func _chisel(sp: Vector2) -> void:
 	tools.pointer_moved(sp, Vector2.ZERO)
 	tools.press(sp)
 	tools.release(sp)
-	stats["scalpello"] += 1
+	stats["chisel"] += 1
 	await _frames(1)
 
 
-# Passata breve di coltello (o due manici) che si allontana dalla sagoma.
+# Short knife (or drawknife) stroke that moves away from the guide shape.
 func _knife_away(sp: Vector2, lp: Vector3, n_world: Vector3, tool_id: int, length: float) -> void:
 	var g := _spoon_grad(lp)
 	var gw: Vector3 = piece.global_transform.basis * g
@@ -593,18 +593,18 @@ func _knife_away(sp: Vector2, lp: Vector3, n_world: Vector3, tool_id: int, lengt
 	for i in range(1, 5):
 		pts.append(camera.unproject_position(start + t * (length * i / 4.0)))
 	if await _careful_stroke(pts) > 0:
-		stats["due manici" if tool_id == ToolController.DRAWKNIFE else "coltello"] += 1
+		stats["drawknife" if tool_id == ToolController.DRAWKNIFE else "knife"] += 1
 
 
-# Passata come la farebbe un giocatore attento: se l'anteprima è già rossa
-# (la passata andrebbe oltre la forma) non comincia; durante la passata guarda
-# dove sta andando la lama e si ferma prima del tratto che andrebbe oltre.
-# Restituisce i tratti fatti (-1 = non cominciata).
+# Stroke as a careful player would make it: if the preview is already red
+# (the stroke would go beyond the shape) it doesn't start; during the stroke it looks
+# at where the blade is going and stops before the stretch that would go too far.
+# Returns the segments done (-1 = not started).
 func _careful_stroke(pts: Array[Vector2]) -> int:
 	tools.pointer_moved(pts[0], Vector2.ZERO)
-	await _frames(3) # l'anteprima si aggiorna (sul profilo ogni 3 frame)
+	await _frames(3) # the preview updates (on the profile every 3 frames)
 	if careful and not is_nan(tools.pass_left) and tools.pass_left < -WoodPiece.TOL_OVER:
-		stats["passate evitate (rosso)"] += 1
+		stats["strokes avoided (red)"] += 1
 		return -1
 	tools.press(pts[0])
 	var prev := pts[0]
@@ -613,7 +613,7 @@ func _careful_stroke(pts: Array[Vector2]) -> int:
 		if careful:
 			var left: float = tools.pass_left_at(pts[i])
 			if not is_nan(left) and left < -WoodPiece.TOL_OVER:
-				stats["passate fermate (rosso)"] += 1
+				stats["strokes stopped (red)"] += 1
 				break
 		tools.pointer_moved(pts[i], pts[i] - prev)
 		prev = pts[i]
@@ -623,23 +623,23 @@ func _careful_stroke(pts: Array[Vector2]) -> int:
 	return done
 
 
-# Coltello in vista ortogonale (Sopra = contorno, Davanti = profilo): il giocatore
-# guarda il bordo del pezzo, vede quanto manca alla linea a matita e, dove manca
-# più di ~3 mm, fa una passata dritta lungo il bordo (toglie 2,2 mm per tutto lo
-# spessore) senza mai avvicinarsi alla linea a meno di 1 mm.
+# Knife in orthogonal view (Top = outline, Front = profile): the player
+# looks at the edge of the piece, sees how much is missing to the pencil line and, where more
+# than ~3 mm is missing, makes a straight stroke along the edge (removes 2.2 mm through the whole
+# thickness) without ever getting closer to the line than 1 mm.
 func _ortho_trim(view_i: int, max_passes: int, tilt_axis := 0, tilt := 0.0) -> int:
 	wb.snap_view(view_i)
-	stats["rotazioni"] += 1
+	stats["rotations"] += 1
 	await _frames(10)
 	if tilt != 0.0:
-		# vista diagonale: dalla vista della faccia, 45° con le frecce
+		# diagonal view: from the face view, 45° with the arrows
 		var cbt: Basis = camera.global_transform.basis
 		piece.rotate_step(cbt.x if tilt_axis == 0 else cbt.y, tilt)
 	await _frames(30)
 	_under_cache.clear()
 	tools.select_tool(ToolController.KNIFE)
 	var cb: Basis = camera.global_transform.basis
-	var px: float = get_viewport().get_visible_rect().size.y / camera.size / 1000.0 # pixel per mm
+	var px: float = get_viewport().get_visible_rect().size.y / camera.size / 1000.0 # pixels per mm
 	var rect := _piece_screen_rect()
 	var cands := []
 	var step := 6.0
@@ -675,7 +675,7 @@ func _ortho_trim(view_i: int, max_passes: int, tilt_axis := 0, tilt := 0.0) -> i
 				break
 		if near:
 			continue
-		# il bordo può essersi spostato con le passate precedenti: lo ritrovo
+		# the edge may have moved with the previous strokes: find it again
 		var e: Dictionary = tools._ortho_edge(e2 - n2 * 2.0)
 		if e.is_empty():
 			continue
@@ -688,11 +688,11 @@ func _ortho_trim(view_i: int, max_passes: int, tilt_axis := 0, tilt := 0.0) -> i
 		var ld := _line_dist(e2, n2, px)
 		if ld <= (1.2 if careful else 3.4):
 			continue
-		# passata normale (2,2 mm) se c'è spazio, altrimenti sottile (0,6 mm);
-		# il nuovo bordo resta ad almeno 1 mm (0,5 per la sottile) dalla linea
-		# il coltello taglia fino al cursore: fetta grossa (fino a 5 mm) quando la
-		# linea è lontana, sottile (Maiusc, 0,6 mm) negli ultimi millimetri; il
-		# nuovo bordo resta ad almeno 1 mm dalla linea (0,5 mm per la sottile)
+		# normal stroke (2.2 mm) if there is room, otherwise thin (0.6 mm);
+		# the new edge stays at least 1 mm (0.5 for the thin one) from the line
+		# the knife cuts up to the cursor: thick slice (up to 5 mm) when the
+		# line is far, thin (Shift, 0.6 mm) in the last millimeters; the
+		# new edge stays at least 1 mm from the line (0.5 mm for the thin one)
 		var margin := 1.0 if ld > 3.0 else 0.5
 		var depth_mm := clampf(ld - margin, 0.4, 5.0)
 		var thin := depth_mm < 0.75
@@ -700,7 +700,7 @@ func _ortho_trim(view_i: int, max_passes: int, tilt_axis := 0, tilt := 0.0) -> i
 			depth_mm = 0.6
 		var check_mm := depth_mm + margin
 		var inset := 1.5 if thin else depth_mm * px
-		# tratto dritto lungo il bordo dove il nuovo bordo resta ad almeno 1 mm dalla linea
+		# straight stretch along the edge where the new edge stays at least 1 mm from the line
 		var t2 := Vector2(-n2.y, n2.x)
 		var s_lo := 0.0
 		var s_hi := 0.0
@@ -710,8 +710,8 @@ func _ortho_trim(view_i: int, max_passes: int, tilt_axis := 0, tilt := 0.0) -> i
 			s_lo -= 1.0
 		if s_hi - s_lo < 4.0:
 			continue
-		# il coltello prende il bordo dove si clicca: se all'inizio del tratto il
-		# bordo è storto o più in là (curva), parto dal punto controllato
+		# the knife takes the edge where you click: if at the start of the stretch the
+		# edge is crooked or further away (curve), start from the checked point
 		var es: Dictionary = tools._ortho_edge(e2 + t2 * s_lo * px - n2 * 1.5)
 		if es.is_empty():
 			s_lo = 0.0
@@ -732,30 +732,30 @@ func _ortho_trim(view_i: int, max_passes: int, tilt_axis := 0, tilt := 0.0) -> i
 		var diag := "--diag-ortho" in OS.get_cmdline_user_args()
 		var before := 0.0
 		if diag:
-			before = piece.surface_report()["oltre_max_mm"]
+			before = piece.surface_report()["beyond_max_mm"]
 		var made := await _careful_stroke(pts)
 		tools.fine = false
 		if diag and made > 0:
 			var sr: Dictionary = piece.surface_report()
-			if float(sr["oltre_max_mm"]) > before + 0.3:
-				print("    DIAG vista %d: passata %s da %s, n2=%s, tratti %d, prevista %.2f mm -> oltre max %.2f mm in %s" % [
-					view_i, "sottile" if thin else "normale", pts[0].snapped(Vector2.ONE), n2.snapped(Vector2.ONE * 0.01), made,
-					tools.pass_left * 1000.0, sr["oltre_max_mm"], ((sr["oltre_max_dove"] as Vector3) * 1000.0).snapped(Vector3.ONE * 0.1)])
+			if float(sr["beyond_max_mm"]) > before + 0.3:
+				print("    DIAG view %d: %s stroke from %s, n2=%s, segments %d, predicted %.2f mm -> beyond max %.2f mm at %s" % [
+					view_i, "thin" if thin else "normal", pts[0].snapped(Vector2.ONE), n2.snapped(Vector2.ONE * 0.01), made,
+					tools.pass_left * 1000.0, sr["beyond_max_mm"], ((sr["beyond_max_where"] as Vector3) * 1000.0).snapped(Vector3.ONE * 0.1)])
 		if made > 0:
 			done += 1
-			stats["coltello ortogonale"] += 1
+			stats["orthogonal knife"] += 1
 	return done
 
 
-# Un giro di coltello in ortogonale: le tre viste delle facce e quattro viste
-# diagonali (45° con le frecce), così il contorno si rifila da più direzioni.
+# A round of knife in orthogonal: the three face views and four diagonal
+# views (45° with the arrows), so the outline is trimmed from several directions.
 func _ortho_round() -> int:
 	var n := 0
 	for v: Array in [[0, 0, 0.0], [2, 0, 0.0], [5, 0, 0.0],
 			[2, 0, PI / 4.0], [2, 0, -PI / 4.0], [0, 1, PI / 4.0], [0, 1, -PI / 4.0]]:
 		var k: int = await _ortho_trim(v[0], 40, v[1], v[2])
 		if k == 0:
-			stats["rotazioni"] -= 1
+			stats["rotations"] -= 1
 		n += k
 	return n
 
@@ -764,7 +764,7 @@ func _hit(sp: Vector2) -> bool:
 	return not piece.raycast(camera.project_ray_origin(sp), camera.project_ray_normal(sp)).is_empty()
 
 
-# Distanza (mm) dal bordo alla linea a matita, andando verso l'interno.
+# Distance (mm) from the edge to the pencil line, going inward.
 func _line_dist(e2: Vector2, n2: Vector2, px: float) -> float:
 	var s := 0.5
 	while s < 30.0:
@@ -774,8 +774,8 @@ func _line_dist(e2: Vector2, n2: Vector2, px: float) -> float:
 	return 30.0
 
 
-# In ortogonale: sotto questo punto dello schermo, attraverso tutto il pezzo,
-# c'è la sagoma? (cioè: il punto sta dentro la linea a matita)
+# In orthogonal: under this screen point, through the whole piece,
+# is there the guide shape? (that is: the point is inside the pencil line)
 func _guide_under(sp: Vector2) -> bool:
 	var key := Vector2i(roundi(sp.x * 2.0), roundi(sp.y * 2.0))
 	if _under_cache.has(key):
@@ -798,9 +798,9 @@ func _guide_under(sp: Vector2) -> bool:
 	return found
 
 
-# La coppa: passate di sgorbia lungo il cucchiaio, riga per riga, a strati.
+# The bowl: gouge strokes along the spoon, row by row, in layers.
 func _hollow_bowl() -> void:
-	# il pezzo inclinato verso di sé: si vede bene il fondo della coppa
+	# the piece tilted toward oneself: the bottom of the bowl is clearly visible
 	await _pose(Basis(Vector3.RIGHT, 0.6), Vector3.ZERO)
 	tools.select_tool(ToolController.GOUGE)
 	for layer in 9:
@@ -834,7 +834,7 @@ func _hollow_bowl() -> void:
 			if run.size() >= 2:
 				await _gouge_run(run, careful and run_min < 0.0036)
 				strokes += 1
-		print("  strato %d di sgorbia: %d passate" % [layer + 1, strokes])
+		print("  layer %d of gouge: %d strokes" % [layer + 1, strokes])
 		if strokes == 0:
 			break
 
@@ -844,14 +844,14 @@ func _gouge_run(run: Array[Vector2], thin := false) -> void:
 	var made := await _careful_stroke(run)
 	tools.fine = false
 	if made > 0:
-		stats["sgorbia"] += 1
+		stats["gouge"] += 1
 
 
 func _sand_view(view: Basis, offset: Vector3, spots: int) -> void:
 	await _pose(view, offset)
 	tools.select_tool(ToolController.SAND)
 	var pts := _samples(12.0)
-	# prima dove sporge di più (creste e gradini), mai dove è già sotto la forma
+	# first where it sticks out most (ridges and steps), never where it is already below the shape
 	pts.sort_custom(func(a, b): return a[2] > b[2])
 	var used: Array[Vector3] = []
 	var done := 0
@@ -871,7 +871,7 @@ func _sand_view(view: Basis, offset: Vector3, spots: int) -> void:
 		if careful:
 			var left: float = tools.sand_left_at(sp)
 			if not is_nan(left) and left < -WoodPiece.TOL_OVER:
-				stats["passate evitate (rosso)"] += 1
+				stats["strokes avoided (red)"] += 1
 				used.append(s[1])
 				continue
 		tools.pointer_moved(sp, Vector2.ZERO)
@@ -879,11 +879,11 @@ func _sand_view(view: Basis, offset: Vector3, spots: int) -> void:
 		var prev := sp
 		for k in 14:
 			var p := sp + Vector2(sin(k * 1.1) * 14.0, cos(k * 1.7) * 8.0)
-			# la carta qui consumerebbe la forma: il giocatore attento si ferma
+			# the paper here would wear away the shape: the careful player stops
 			if careful and k % 3 == 0:
 				var left2: float = tools.sand_left_at(p)
 				if not is_nan(left2) and left2 < -WoodPiece.TOL_OVER:
-					stats["passate fermate (rosso)"] += 1
+					stats["strokes stopped (red)"] += 1
 					break
 			tools.pointer_moved(p, p - prev)
 			prev = p
@@ -891,12 +891,12 @@ func _sand_view(view: Basis, offset: Vector3, spots: int) -> void:
 		tools.release(prev)
 		used.append(s[1])
 		done += 1
-		stats["carta vetrata"] += 1
+		stats["sandpaper"] += 1
 
 
-# --- Strumenti del test --------------------------------------------------------------
+# --- Test utilities --------------------------------------------------------------
 
-# Punti della superficie visibili da qui: [schermo, punto locale, distanza dalla sagoma].
+# Surface points visible from here: [screen, local point, distance from the guide shape].
 func _samples(step: float) -> Array:
 	var rect := _piece_screen_rect()
 	var out := []
@@ -928,12 +928,12 @@ func _piece_screen_rect() -> Rect2:
 				else:
 					r = r.expand(p)
 	var vp := Rect2(Vector2.ZERO, get_viewport().get_visible_rect().size)
-	# l'interfaccia in basso copre il pezzo: lì non si clicca
+	# the interface at the bottom covers the piece: no clicking there
 	vp.size.y -= 150.0
 	return r.intersection(vp)
 
 
-# Sopra la coppa (dentro il bordo, sopra il fondo dell'incavo).
+# Above the bowl (inside the rim, above the bottom of the hollow).
 func _in_bowl_hollow(p: Vector3) -> bool:
 	return p.y > 0.002 and pow((p.x - 0.052) / 0.031, 2.0) + pow(p.z / 0.0198, 2.0) < 1.0
 
@@ -952,7 +952,7 @@ func _screen(local_point: Vector3) -> Vector2:
 
 func _pose_shot(view: Basis, offset: Vector3, shot_name: String) -> void:
 	await _pose(view, offset)
-	tools.visible = false # nelle foto niente attrezzo davanti al pezzo
+	tools.visible = false # in the photos no tool in front of the piece
 	await _frames(20)
 	await _shot(shot_name)
 	tools.visible = true
@@ -970,4 +970,4 @@ func _shot(shot_name: String) -> void:
 	var img := get_viewport().get_texture().get_image()
 	var path := shots.path_join(shot_name + ".png")
 	img.save_png(path)
-	print("foto: ", path)
+	print("photo: ", path)

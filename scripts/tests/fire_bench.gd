@@ -1,21 +1,21 @@
 extends SceneTree
-# Micro-misure del modulo legna (usa e getta): costo di LogFactory.make,
-# del bilancio termico per toppa, della texture di stato e del rifacimento
-# della mesh. godot --headless --path . -s res://scripts/tests/fire_bench.gd
+# Micro-measurements of the firewood module (throwaway): cost of LogFactory.make,
+# of the heat balance per patch, of the state texture and of the mesh
+# rebuild. godot --headless --path . -s res://scripts/tests/fire_bench.gd
 const LogFactory := preload("res://scripts/fire/log_factory.gd")
 
 func _init() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 5
 	var t0 := Time.get_ticks_usec()
-	var lg = LogFactory.make(LogFactory.params_for("tondo", rng, "beech", 0.15, 0.30, 0.10))
-	print("make tondo 30x10: %.1f ms" % ((Time.get_ticks_usec() - t0) * 0.001))
+	var lg = LogFactory.make(LogFactory.params_for("round", rng, "beech", 0.15, 0.30, 0.10))
+	print("make round 30x10: %.1f ms" % ((Time.get_ticks_usec() - t0) * 0.001))
 	t0 = Time.get_ticks_usec()
-	var lq = LogFactory.make(LogFactory.params_for("quarto", rng, "oak", 0.15, 0.36, 0.17))
-	print("make quarto 36x17: %.1f ms" % ((Time.get_ticks_usec() - t0) * 0.001))
+	var lq = LogFactory.make(LogFactory.params_for("quarter", rng, "oak", 0.15, 0.36, 0.17))
+	print("make quarter 36x17: %.1f ms" % ((Time.get_ticks_usec() - t0) * 0.001))
 	t0 = Time.get_ticks_usec()
-	var lk = LogFactory.make(LogFactory.params_for("legnetto", rng, "spruce", 0.12, 0.28, 0.03))
-	print("make legnetto: %.1f ms" % ((Time.get_ticks_usec() - t0) * 0.001))
+	var lk = LogFactory.make(LogFactory.params_for("kindling", rng, "spruce", 0.12, 0.28, 0.03))
+	print("make kindling: %.1f ms" % ((Time.get_ticks_usec() - t0) * 0.001))
 	var sg := PackedFloat32Array()
 	sg.resize(lg.ns * 14)
 	for s in lg.ns:
@@ -31,7 +31,7 @@ func _init() -> void:
 	for i in lg.patch_count():
 		if lg.patch_area(i) > 0.0:
 			np += 1
-	print("patches attive: %d / %d" % [np, lg.patch_count()])
+	print("active patches: %d / %d" % [np, lg.patch_count()])
 	t0 = Time.get_ticks_usec()
 	var n := 500
 	for k in n:

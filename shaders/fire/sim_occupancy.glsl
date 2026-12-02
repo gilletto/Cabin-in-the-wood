@@ -1,8 +1,8 @@
 #[compute]
 #version 450
-// Griglia grossolana (blocchi di 4^3 celle) con il massimo di temperatura e fumo: il
-// raymarch salta i blocchi vuoti invece di campionarli tutti. Il margine di 2 celle copre
-// il filtro trilineare e la deformazione del dettaglio nel raymarch.
+// Coarse grid (blocks of 4^3 cells) with the maximum of temperature and smoke: the
+// raymarch skips the empty blocks instead of sampling them all. The margin of 2 cells covers
+// the trilinear filter and the detail deformation in the raymarch.
 
 #include "sim_common.glsli"
 
@@ -15,7 +15,7 @@ void main() {
 	ivec3 C = (N + 3) / 4;
 	if (any(greaterThanEqual(id, C))) return;
 	ivec3 lo = max(id * 4 - 2, ivec3(0));
-	ivec3 hi = min(id * 4 + 6, N); // esclusivo
+	ivec3 hi = min(id * 4 + 6, N); // exclusive
 	float m = 0.0;
 	for (int z = lo.z; z < hi.z; z++) {
 		for (int y = lo.y; y < hi.y; y++) {

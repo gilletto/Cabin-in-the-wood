@@ -36,7 +36,7 @@ last_shadow_lod = 0
 lod0_range = 128.0
 
 [sub_resource type="Terrain3DTextureAsset" id="Terrain3DTextureAsset_bygmr"]
-name = "foglie"
+name = "leaves"
 albedo_texture = ExtResource("1_ey67n")
 normal_texture = ExtResource("2_c3gcl")
 ao_strength = 0.6
@@ -45,7 +45,7 @@ detiling_rotation = 0.25
 detiling_shift = 0.25
 
 [sub_resource type="Terrain3DTextureAsset" id="Terrain3DTextureAsset_4wnd4"]
-name = "aghi"
+name = "needles"
 id = 1
 albedo_texture = ExtResource("3_7voex")
 normal_texture = ExtResource("4_oq0sj")
@@ -55,7 +55,7 @@ detiling_rotation = 0.25
 detiling_shift = 0.25
 
 [sub_resource type="Terrain3DTextureAsset" id="Terrain3DTextureAsset_n4u5i"]
-name = "fango"
+name = "mud"
 id = 2
 albedo_texture = ExtResource("5_bji3k")
 normal_texture = ExtResource("6_pr2vr")
@@ -65,7 +65,7 @@ detiling_rotation = 0.25
 detiling_shift = 0.25
 
 [sub_resource type="Terrain3DTextureAsset" id="Terrain3DTextureAsset_gpkxk"]
-name = "sentiero"
+name = "path"
 id = 3
 albedo_texture = ExtResource("7_5jsxg")
 normal_texture = ExtResource("8_5lrha")
@@ -75,7 +75,7 @@ detiling_rotation = 0.25
 detiling_shift = 0.25
 
 [sub_resource type="Terrain3DTextureAsset" id="Terrain3DTextureAsset_r42cg"]
-name = "erba"
+name = "grass"
 id = 4
 albedo_texture = ExtResource("9_e0wbf")
 normal_texture = ExtResource("10_b4mus")
@@ -85,7 +85,7 @@ detiling_rotation = 0.25
 detiling_shift = 0.25
 
 [sub_resource type="Terrain3DTextureAsset" id="Terrain3DTextureAsset_13p43"]
-name = "roccia"
+name = "rock"
 id = 5
 albedo_texture = ExtResource("11_mhbw5")
 normal_texture = ExtResource("12_wxiv2")
@@ -95,7 +95,7 @@ detiling_rotation = 0.25
 detiling_shift = 0.25
 
 [sub_resource type="Terrain3DTextureAsset" id="Terrain3DTextureAsset_wum1b"]
-name = "ghiaia"
+name = "gravel"
 id = 6
 albedo_texture = ExtResource("13_jlstl")
 normal_texture = ExtResource("14_yn2he")

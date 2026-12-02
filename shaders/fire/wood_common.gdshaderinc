@@ -1,8 +1,8 @@
-// Funzioni comuni per legna da ardere e braci.
-// Rumori, Voronoi 3D con gradiente analitico, venatura volumetrica (copiata da
-// shaders/wood_grain.gdshader, che è del banco e non va toccato), cortecce per
-// specie e colore del corpo nero. Tutto in spazio locale del ciocco, in metri:
-// asse lungo = +X, midollo in (pith.x, pith.y) = (y, z).
+// Common functions for firewood and embers.
+// Noises, 3D Voronoi with analytic gradient, volumetric grain (copied from
+// shaders/wood_grain.gdshader, which belongs to the bench and must not be touched), barks per
+// species and black-body colour. All in local space of the log, in metres:
+// long axis = +X, pith at (pith.x, pith.y) = (y, z).
 
 float wc_hash13(vec3 p3) {
 	p3 = fract(p3 * 0.1031);
@@ -43,14 +43,14 @@ float wc_fbm(vec3 p) {
 	return s;
 }
 
-// due ottave: per le maschere che non hanno bisogno di dettaglio fine
+// two octaves: for masks that do not need fine detail
 float wc_fbm2(vec3 p) {
 	return 0.6667 * wc_vnoise(p) + 0.3333 * wc_vnoise(p * 2.13 + vec3(7.1, 3.3, 9.7));
 }
 
-// Voronoi 3D "a bordi" (Quilez): distanza dal bordo di cella più vicino, con
-// il gradiente (verso l'interno della cella) per il rilievo senza derivate di
-// schermo, e un numero casuale per cella. q in unità di cella.
+// 3D "edge" Voronoi (Quilez): distance to the nearest cell edge, with
+// the gradient (toward the inside of the cell) for relief without screen-space
+// derivatives, and a random number per cell. q in cell units.
 float wc_voronoi(vec3 q, out vec3 grad, out float cell_id) {
 	vec3 n = floor(q);
 	vec3 f = fract(q);
@@ -94,8 +94,8 @@ float wc_voronoi(vec3 q, out vec3 grad, out float cell_id) {
 	return md;
 }
 
-// Colore del corpo nero: Planck a tre lunghezze d'onda (rosso 610, verde 549,
-// blu 468 nm), normalizzato sul rosso. Sotto i 3000 K il rosso domina sempre.
+// Black-body colour: Planck at three wavelengths (red 610, green 549,
+// blue 468 nm), normalised on red. Below 3000 K red always dominates.
 vec3 wc_blackbody(float t_kelvin) {
 	vec3 lam = vec3(610.0, 549.0, 468.0);
 	vec3 x = 14388000.0 / (lam * max(t_kelvin, 300.0)); // hc/k in nm·K
@@ -103,9 +103,9 @@ vec3 wc_blackbody(float t_kelvin) {
 	return b / max(max(b.r, b.g), b.b);
 }
 
-// Quanto brilla una superficie a t_c °C (HDR, curva tarata a occhio sul fisico
-// ~T^4 ristretto al visibile: invisibile sotto il punto di Draper, rosso cupo
-// a 550, ciliegia a 700, arancio vivo a 900).
+// How much a surface at t_c °C glows (HDR, curve tuned by eye on the physical
+// ~T^4 restricted to the visible: invisible below the Draper point, dark red
+// at 550, cherry at 700, bright orange at 900).
 float wc_glow_radiance(float t_c) {
 	float x = clamp((t_c - 480.0) / 420.0, 0.0, 2.0);
 	return 2.8 * pow(x, 2.6);
@@ -115,8 +115,8 @@ vec3 wc_ember_emission(float t_c) {
 	return wc_blackbody(t_c + 273.15) * wc_glow_radiance(t_c);
 }
 
-// Venatura dell'interno (stessa ricetta di wood_grain.gdshader): anelli
-// deformati attorno al midollo, fibre lungo X, macchie, alburno più chiaro.
+// Grain of the interior (same recipe as wood_grain.gdshader): rings
+// deformed around the pith, fibres along X, blotches, lighter sapwood.
 vec3 wc_wood_interior(vec3 p, vec2 pith, float radius, float bark_th, float sap_w,
 		float ring_density, float ring_wobble, vec3 early_c, vec3 late_c, vec3 sap_c,
 		float fiber_strength, out float late_amt) {
@@ -137,11 +137,11 @@ vec3 wc_wood_interior(vec3 p, vec2 pith, float radius, float bark_th, float sap_
 	return col;
 }
 
-// Corteccia per specie. style: 0 faggio (grigia, liscia, chiazzata),
-// 1 quercia (scura, solcata a rete), 2 betulla (bianca, lenticelle scure),
-// 3 abete (bruna, a placche che si sfogliano).
-// Ritorna il colore; height = rilievo in metri (0 = fondo dei solchi),
-// hgrad = gradiente del rilievo in spazio locale, rough = rugosità.
+// Bark per species. style: 0 beech (grey, smooth, blotchy),
+// 1 oak (dark, furrowed in a net), 2 birch (white, dark lenticels),
+// 3 spruce (brown, in flaking plates).
+// Returns the colour; height = relief in metres (0 = bottom of the furrows),
+// hgrad = gradient of the relief in local space, rough = roughness.
 vec3 wc_bark(vec3 p, float seed, int style, vec3 bark_c, vec3 bark_d,
 		out float height, out vec3 hgrad, out float rough) {
 	vec3 ps = p + vec3(seed * 3.7, seed * 1.3, seed * 2.1);
@@ -150,15 +150,15 @@ vec3 wc_bark(vec3 p, float seed, int style, vec3 bark_c, vec3 bark_d,
 	hgrad = vec3(0.0);
 	rough = 0.8;
 	if (style == 1) {
-		// quercia: creste lunghe e ruvide separate da solchi profondi che si
-		// biforcano e si riuniscono lungo il tronco (isolinee di un rumore
-		// molto allungato lungo X: danno proprio quella rete a maglie lunghe)
+		// oak: long rough ridges separated by deep furrows that
+		// fork and rejoin along the trunk (isolines of a noise
+		// strongly stretched along X: they give exactly that long-meshed net)
 		vec3 sc = vec3(7.0, 75.0, 75.0);
 		vec3 wq = ps + vec3(0.0, wc_fbm2(ps * vec3(4.0, 30.0, 30.0)), wc_fbm2(ps * vec3(4.0, 30.0, 30.0) + 5.0)) * 0.012;
 		float v0 = wc_fbm(wq * sc) * 6.0;
 		float fz = abs(fract(v0) - 0.5);
 		float ridge = smoothstep(0.03, 0.17, fz);
-		// gradiente con differenze finite (solo qui: la quercia ha rilievo vero)
+		// gradient with finite differences (only here: the oak has real relief)
 		float e = 0.0012;
 		float vy = wc_fbm((wq + vec3(0.0, e, 0.0)) * sc) * 6.0;
 		float vz = wc_fbm((wq + vec3(0.0, 0.0, e)) * sc) * 6.0;
@@ -175,14 +175,14 @@ vec3 wc_bark(vec3 p, float seed, int style, vec3 bark_c, vec3 bark_d,
 		ridge_c = mix(ridge_c, ridge_c * vec3(0.9, 0.92, 0.95), smoothstep(0.5, 0.7, wc_vnoise(ps * vec3(20.0, 50.0, 50.0))));
 		vec3 furrow_c = mix(bark_d, bark_d * vec3(1.9, 1.4, 1.0), wc_vnoise(ps * 300.0));
 		col = mix(furrow_c, ridge_c, ridge);
-		// licheni grigio-verdi sulle creste, qua e là
+		// grey-green lichens on the ridges, here and there
 		float lich = smoothstep(0.64, 0.74, wc_fbm(ps * vec3(14.0, 30.0, 30.0))) * ridge;
 		col = mix(col, vec3(0.45, 0.48, 0.38), lich * 0.55);
 		rough = mix(1.0, 0.88, ridge);
 	} else if (style == 2) {
-		// betulla: bianco gessoso con sfumature calde, lenticelle orizzontali
-		// scure (trattini corti attorno al tronco), fasce che si sfogliano,
-		// chiazze nere ruvide (zone vecchie e cicatrici dei rami)
+		// birch: chalky white with warm shades, horizontal lenticels
+		// dark (short dashes around the trunk), flaking bands,
+		// rough black blotches (old areas and branch scars)
 		float m = wc_fbm(ps * vec3(10.0, 25.0, 25.0));
 		col = bark_c * (0.9 + 0.12 * m);
 		col = mix(col, col * vec3(0.96, 0.9, 0.84), smoothstep(0.5, 0.8, wc_fbm2(ps * vec3(45.0, 6.0, 6.0))));
@@ -197,7 +197,7 @@ vec3 wc_bark(vec3 p, float seed, int style, vec3 bark_c, vec3 bark_d,
 					vec3 gg = vec3(float(i), float(j), float(k));
 					vec3 h = wc_hash33(n + gg + vec3(seed));
 					vec3 r = gg + h - f;
-					// trattino: sottile lungo X (~1 mm), corto attorno al tronco (3-12 mm)
+					// dash: thin along X (~1 mm), short around the trunk (3-12 mm)
 					float len = 0.14 + 0.4 * h.x * h.x;
 					float th = 0.08 + 0.07 * h.y;
 					float dd = length(vec3(r.x / th, r.y / len, r.z / len));
@@ -213,10 +213,10 @@ vec3 wc_bark(vec3 p, float seed, int style, vec3 bark_c, vec3 bark_d,
 		height = 0.0004 * (1.0 - dash) + 0.0015 * blot * crack;
 		rough = mix(0.7, 0.95, max(dash, blot));
 	} else if (style == 3) {
-		// abete: scaglie sottili e tondeggianti che si sovrappongono (il bordo
-		// basso di ogni scaglia è sollevato e fa ombra), bruno-rossiccio con
-		// zone grigie di scorza vecchia, qualche goccia di resina. Niente righe
-		// scure tra le scaglie: la separazione la fa il rilievo.
+		// spruce: thin rounded scales that overlap (the lower
+		// edge of each scale is raised and casts a shadow), reddish brown with
+		// grey areas of old bark, a few drops of resin. No dark
+		// lines between the scales: the separation is made by the relief.
 		vec3 s = vec3(1.0 / 0.016, 1.0 / 0.012, 1.0 / 0.012);
 		vec3 w = vec3(wc_fbm2(ps * 45.0), wc_fbm2(ps * 45.0 + 3.0), wc_fbm2(ps * 45.0 + 6.0)) - 0.5;
 		vec3 g;
@@ -227,7 +227,7 @@ vec3 wc_bark(vec3 p, float seed, int style, vec3 bark_c, vec3 bark_d,
 		col = bark_c * (0.88 + 0.24 * id);
 		col = mix(col, vec3(0.40, 0.37, 0.35) * (0.9 + 0.2 * id), weather * 0.5);
 		col *= 0.88 + 0.24 * wc_vnoise(ps * vec3(60.0, 260.0, 260.0));
-		// orlo sollevato verso +X (le scaglie si embricano lungo il tronco)
+		// edge raised toward +X (the scales overlap along the trunk)
 		float lift = (1.0 - smoothstep(0.03, 0.22, e)) * smoothstep(-0.2, 0.6, g.x);
 		col *= 1.0 + 0.18 * lift;
 		col = mix(col, bark_d, gap * 0.55);
@@ -238,8 +238,8 @@ vec3 wc_bark(vec3 p, float seed, int style, vec3 bark_c, vec3 bark_d,
 		col = mix(col, vec3(0.72, 0.42, 0.1), resin * 0.8);
 		rough = mix(0.95, 0.85, 1.0 - gap) - resin * 0.6;
 	} else {
-		// faggio: grigio liscio quasi "pelle", chiazze più chiare/scure e
-		// verdastre (alghe), puntini di licheni, sottili grinze orizzontali
+		// beech: smooth grey almost like "skin", lighter/darker blotches and
+		// greenish ones (algae), lichen dots, thin horizontal wrinkles
 		float m = wc_fbm(ps * vec3(5.0, 22.0, 22.0));
 		float m2 = wc_fbm2(ps * vec3(30.0, 70.0, 70.0));
 		col = mix(bark_d, bark_c, smoothstep(0.2, 0.8, m));
@@ -259,19 +259,19 @@ vec3 wc_bark(vec3 p, float seed, int style, vec3 bark_c, vec3 bark_d,
 	return col;
 }
 
-// Partizione irregolare di una coordinata: bordi in k + jitter(k), così le
-// celle hanno larghezze diverse. period > 0 = coordinata periodica (angolo).
-// idx = indice della cella, f = posizione 0..1 dentro, w = larghezza (unità).
+// Irregular partition of a coordinate: edges at k + jitter(k), so the
+// cells have different widths. period > 0 = periodic coordinate (angle).
+// idx = cell index, f = position 0..1 inside, w = width (units).
 void wc_jit_cells(float u, float seed, float period, out float idx, out float f, out float w) {
 	float k = floor(u);
 	float km = period > 0.0 ? mod(k, period) : k;
 	float kl = period > 0.0 ? mod(k - 1.0, period) : k - 1.0;
 	float kh = period > 0.0 ? mod(k + 1.0, period) : k + 1.0;
 	float kh2 = period > 0.0 ? mod(k + 2.0, period) : k + 2.0;
-	// bordo j in j + jitter(j), jitter entro ±0,35: il punto u sta tra i bordi
-	// k e k+1, oppure prima del bordo k, oppure dopo il bordo k+1 (quando quel
-	// bordo cade prima di k+1). L'ultimo caso va trattato a parte, altrimenti
-	// f esce da 0..1 e la "crepa" diventa una fascia piena larga mezzo blocco.
+	// edge j at j + jitter(j), jitter within ±0.35: the point u lies between the edges
+	// k and k+1, or before edge k, or after edge k+1 (when that
+	// edge falls before k+1). The last case must be handled separately, otherwise
+	// f leaves 0..1 and the "crack" becomes a full band half a block wide.
 	float b0 = k + 0.7 * (wc_hash13(vec3(km, seed, 1.0)) - 0.5);
 	float b1 = k + 1.0 + 0.7 * (wc_hash13(vec3(kh, seed, 1.0)) - 0.5);
 	float lo;
@@ -293,20 +293,20 @@ void wc_jit_cells(float u, float seed, float period, out float idx, out float f,
 	f = (u - lo) / w;
 }
 
-// Crettatura del carbone ("pelle di coccodrillo"). Il legno carbonizzato si
-// ritira più di traverso che lungo la fibra: si apre in colonne parallele
-// all'asse, poi ogni colonna si spezza di traverso con un passo suo, sfalsato
-// rispetto alle vicine (blocchi rettangolari irregolari, non un nido d'ape).
-// Le crepe trasversali sono le più aperte, quelle lungo la fibra più sottili.
-// Sulle facce esterne le colonne girano attorno al midollo, sugli spacchi
-// crescono col raggio, sulle teste diventano crepe radiali + qualche anello.
-// crk 0..1: le crepe si aprono una a una e si allargano col carbone; una parte
-// resta chiusa anche a carbone pieno.
-// Ritorna la distanza in metri dal bordo della crepa più vicina (< 0 = dentro).
-// Fuori: grad = direzione (locale) in cui cresce quella distanza, bid = caso per
-// blocco, e_l/e_t e g_l/g_t = distanza e direzione dalla crepa lungo la fibra e
-// da quella trasversale (servono al rilievo bombato senza pieghe sulle diagonali),
-// hw = semi-larghezza della crepa più vicina (m) per il profilo della crepa.
+// Cracking of the char ("crocodile skin"). Charred wood
+// shrinks more across than along the grain: it opens in columns parallel
+// to the axis, then each column breaks across with its own pitch, staggered
+// relative to the neighbours (irregular rectangular blocks, not a honeycomb).
+// The transverse cracks are the most open, those along the grain thinner.
+// On the outer faces the columns wrap around the pith, on the splits
+// they grow with the radius, on the heads they become radial cracks + a few rings.
+// crk 0..1: the cracks open one by one and widen with the char; a part
+// stays closed even with full char.
+// Returns the distance in metres from the edge of the nearest crack (< 0 = inside).
+// Outside: grad = direction (local) in which that distance grows, bid = random per
+// block, e_l/e_t and g_l/g_t = distance and direction from the crack along the grain and
+// from the transverse one (needed for the domed relief without creases on the diagonals),
+// hw = half-width of the nearest crack (m) for the crack profile.
 float wc_char_cracks(vec3 p, vec3 n, vec2 pith, float radius, float side, float endf, float crk,
 		float seed, out vec3 grad, out float bid, out float e_l, out float e_t, out vec3 g_l,
 		out vec3 g_t, out float hw) {
@@ -314,24 +314,24 @@ float wc_char_cracks(vec3 p, vec3 n, vec2 pith, float radius, float side, float 
 	float r = max(length(d), 1e-4);
 	float ang = atan(d.y, d.x);
 	vec2 wn = vec2(wc_fbm2(p * vec3(25.0, 45.0, 45.0) + seed), wc_fbm2(p * vec3(30.0, 55.0, 55.0) + seed + 7.0)) - 0.5;
-	// le colonne serpeggiano poco (±0,5 colonne): abbastanza per non sembrare
-	// righe tirate, non tanto da diventare strisce oblique lungo il ciocco
+	// the columns meander little (±0.5 columns): enough not to look like
+	// ruled lines, not so much as to become oblique stripes along the log
 	float drift = (wc_fbm2(p * vec3(7.0, 16.0, 16.0) + seed * 1.7 + 3.0) - 0.5) * 1.0;
-	// larghezza delle colonne diversa da ciocco a ciocco (12-19 mm)
+	// width of the columns different from log to log (12-19 mm)
 	float cw = mix(0.012, 0.019, wc_hash13(vec3(seed, 4.1, 9.3)));
 	float u;
 	float colw;
 	vec3 du_dir;
 	float period = 0.0;
 	if (side > 0.5 && radius < 0.3) {
-		// faccia esterna (o testa): colonne attorno al midollo
+		// outer face (or head): columns around the pith
 		float ncol = max(floor(TAU * radius / cw), 3.0);
 		u = (ang / TAU + 0.5) * ncol + wn.x * 0.25 + drift;
 		colw = TAU * r / ncol;
 		du_dir = vec3(0.0, -d.y, d.x) / r;
 		period = ncol;
 	} else {
-		// spacco o legnetto (raggio "infinito"): colonne lungo la faccia piana
+		// split or kindling ("infinite" radius): columns along the flat face
 		vec2 t = vec2(-n.z, n.y);
 		float tl = length(t);
 		t = tl > 0.2 ? t / tl : vec2(1.0, 0.0);
@@ -344,12 +344,12 @@ float wc_char_cracks(vec3 p, vec3 n, vec2 pith, float radius, float side, float 
 	float wu;
 	wc_jit_cells(u, seed, period, ci, fu, wu);
 	float hc = wc_hash13(vec3(ci, seed, 3.7));
-	// blocchi lunghi da poco meno a poco più della larghezza della colonna
+	// blocks long from a bit less to a bit more than the column width
 	float lt = cw * mix(0.75, 1.35, hc);
-	// crepe trasversali un po' oblique, ogni colonna a modo suo
+	// slightly oblique transverse cracks, each column in its own way
 	float vrow = p.x / lt + hc * 7.0 + wn.y * 0.45 + (fu - 0.5) * (hc - 0.5) * 0.7;
 	if (endf > 0.5) {
-		// testa: qualche anello che si stacca al posto delle crepe trasversali
+		// head: a few rings that detach in place of the transverse cracks
 		lt = 0.013;
 		vrow = r / lt + wn.y * 0.5;
 	}
@@ -361,9 +361,9 @@ float wc_char_cracks(vec3 p, vec3 n, vec2 pith, float radius, float side, float 
 	float dl = min(fu, 1.0 - fu) * wu * colw;
 	float dt = min(fv, 1.0 - fv) * wv * lt;
 	float nu = fu < 0.5 ? ci : (period > 0.0 ? mod(ci + 1.0, period) : ci + 1.0);
-	// crepa lungo la fibra a tratti di lunghezza variabile: l'apertura passa
-	// morbida da un tratto all'altro, così una crepa che si chiude si assottiglia
-	// fino a sparire invece di finire di colpo
+	// crack along the grain in stretches of variable length: the opening passes
+	// smoothly from one stretch to the next, so a crack that closes thins
+	// until it disappears instead of ending abruptly
 	float lx = p.x / 0.03 + hc * 3.0 + wn.y * 0.8;
 	float lk = floor(lx);
 	float lf = smoothstep(0.15, 0.85, fract(lx));
@@ -371,27 +371,27 @@ float wc_char_cracks(vec3 p, vec3 n, vec2 pith, float radius, float side, float 
 	float seg_l1 = wc_hash13(vec3(nu, lk + 1.0, seed + 1.0));
 	float seg_l = mix(seg_l0, seg_l1, lf);
 	float seg_t = wc_hash13(vec3(ci, fv < 0.5 ? bi : bi + 1.0, seed + 2.0));
-	// lungo la fibra se ne apre solo una parte: le colonne restano unite a tratti
-	// e i blocchi non diventano strisce lunghe quanto il ciocco
+	// along the grain only part of them open: the columns stay joined in stretches
+	// and the blocks do not become stripes as long as the log
 	float open_l = mix(clamp((crk * 0.62 - seg_l0) * 6.0, 0.0, 1.0), clamp((crk * 0.62 - seg_l1) * 6.0, 0.0, 1.0), lf);
 	float open_t = clamp((crk * 0.95 - seg_t * 0.85 - 0.04) * 6.0, 0.0, 1.0);
 	if (endf > 0.5) {
 		open_t *= 0.35;
 	}
-	// semi-larghezze: sottili all'inizio (0,03-0,05 mm), col carbone profondo
-	// fino a ~0,3 mm lungo la fibra e ~0,6 mm di traverso (crepe di 1-1,5 mm)
+	// half-widths: thin at the start (0.03-0.05 mm), with deep char
+	// up to ~0.3 mm along the grain and ~0.6 mm across (cracks of 1-1.5 mm)
 	float wl = 0.00003 + 0.0002 * crk * crk * (0.3 + seg_l);
 	float wt = 0.00005 + 0.00045 * crk * crk * (0.3 + seg_t);
-	// la crepa trasversale si assottiglia verso le estremità se lì non incontra
-	// una crepa lungo la fibra aperta (niente T tronche)
+	// the transverse crack thins toward the ends if there it does not meet
+	// an open crack along the grain (no truncated Ts)
 	float tend = smoothstep(0.0, 0.35, min(fu, 1.0 - fu));
 	wt *= mix(0.25 + 0.75 * tend, 1.0, open_l);
-	// larghezza che cambia lungo la crepa e bordi frastagliati (in proporzione)
+	// width that changes along the crack and jagged edges (in proportion)
 	float wv2 = 0.45 + 1.1 * wc_vnoise(p * vec3(70.0, 90.0, 90.0) + seed);
 	float jag = (wc_vnoise(p * 900.0 + seed * 3.0) - 0.5);
 	float hl = wl * open_l * wv2;
 	float ht = wt * open_t * wv2;
-	// crepa chiusa = nessun bordo (spinge via la distanza)
+	// closed crack = no edge (pushes the distance away)
 	e_l = dl - hl + (1.0 - open_l) * 0.012 + jag * (0.00006 + hl * 0.5);
 	e_t = dt - ht + (1.0 - open_t) * 0.012 + jag * (0.00006 + ht * 0.5);
 	g_l = du_dir * (fu < 0.5 ? 1.0 : -1.0);
@@ -406,8 +406,8 @@ float wc_char_cracks(vec3 p, vec3 n, vec2 pith, float radius, float side, float 
 	return e_t;
 }
 
-// Normale perturbata da un gradiente di rilievo (spazio locale): toglie la
-// componente tangente del gradiente.
+// Normal perturbed by a relief gradient (local space): removes the
+// tangent component of the gradient.
 vec3 wc_bump(vec3 n, vec3 hgrad, float k) {
 	vec3 t = hgrad - dot(hgrad, n) * n;
 	return normalize(n - t * k);

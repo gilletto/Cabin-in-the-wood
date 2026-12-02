@@ -1,30 +1,30 @@
-# Cortecce dei ciocchi del camino
+# Fireplace log barks
 
-Una corteccia fotografica per specie, tutte CC0. Le usa `scripts/fire/bark_textures.gd`.
-Come per il pezzo sul banco, la foto si vede solo negli stili grafici realistici (F6:
-"Realistico neutro" e "Semi-realistico caldo"); negli altri stili resta la corteccia
-procedurale. I legnetti non hanno corteccia. Quando il ciocco brucia la foto sparisce sotto
-carbone e cenere.
+One photographic bark per species, all CC0. They are used by `scripts/fire/bark_textures.gd`.
+As with the piece on the bench, the photo is only visible in the realistic graphic styles (F6:
+"Neutral realistic" and "Warm semi-realistic"); in the other styles the procedural bark
+stays. Kindling has no bark. When the log burns the photo disappears under
+charcoal and ash.
 
-| Cartella | Texture | Fonte | Modifiche |
+| Folder | Texture | Source | Changes |
 |---|---|---|---|
-| `faggio/`  | Bark005 (liscia, grigio-verde) | https://ambientcg.com/view?id=Bark005 | AO + rugosità uniti in `_arm` |
-| `quercia/` | jolcham_oak_bark_01 (solcata) | https://polyhaven.com/a/jolcham_oak_bark_01 | nessuna (importata a 1024 px) |
-| `betulla/` | BirchBark01 (bianca a placche) | https://www.cgbookcase.com/textures/birch-bark-01 | da PNG a JPG, normal DirectX convertita in OpenGL (verde invertito), AO + rugosità uniti in `_arm` |
-| `abete/`   | Bark014 | https://ambientcg.com/view?id=Bark014 | AO + rugosità uniti in `_arm` |
+| `beech/`  | Bark005 (smooth, grey-green) | https://ambientcg.com/view?id=Bark005 | AO + roughness merged into `_arm` |
+| `oak/`    | jolcham_oak_bark_01 (furrowed) | https://polyhaven.com/a/jolcham_oak_bark_01 | none (imported at 1024 px) |
+| `birch/`  | BirchBark01 (white, in plates) | https://www.cgbookcase.com/textures/birch-bark-01 | PNG to JPG, DirectX normal converted to OpenGL (green inverted), AO + roughness merged into `_arm` |
+| `spruce/` | Bark014 | https://ambientcg.com/view?id=Bark014 | AO + roughness merged into `_arm` |
 
-File per specie: `<nome>_diff_1k.jpg` (colore), `<nome>_nor_gl_1k.jpg` (normal map OpenGL),
-`<nome>_arm_1k.jpg` (rosso = AO, verde = rugosità, blu = 0). In tutte il tronco va dall'alto
-in basso dell'immagine.
+Files per species: `<name>_diff_1k.jpg` (colour), `<name>_nor_gl_1k.jpg` (OpenGL normal map),
+`<name>_arm_1k.jpg` (red = AO, green = roughness, blue = 0). In all of them the trunk runs from the top
+to the bottom of the image.
 
-## Per cambiarne una
-1. Metti i tre file nella cartella della specie e aggiorna `name` in `SETS`
+## To change one
+1. Put the three files in the species folder and update `name` in `SETS`
    (`scripts/fire/bark_textures.gd`).
-2. Normal map: solo la versione OpenGL; nel `.import` deve esserci `compress/normal_map=1`.
-3. Regola in `SETS` le proporzioni (`tile`: metri attorno e lungo il ciocco per ogni
-   ripetizione, con lo stesso rapporto larghezza/altezza della foto), la tinta (`tint`) e quanto
-   togliere il verde del muschio (`desat`).
-4. Aggiorna `CREDITS.md`.
+2. Normal map: OpenGL version only; the `.import` must contain `compress/normal_map=1`.
+3. Adjust in `SETS` the proportions (`tile`: metres around and along the log for each
+   repetition, with the same width/height ratio as the photo), the tint (`tint`) and how much to
+   remove the moss green (`desat`).
+4. Update `CREDITS.md`.
 
-Prova rapida: `godot --path . -s res://scripts/tests/fire_bark_test.gd -- --shots=<cartella>`
-(fila di ciocchi di ogni specie, con e senza foto, e le teste da vicino).
+Quick test: `godot --path . -s res://scripts/tests/fire_bark_test.gd -- --shots=<folder>`
+(a row of logs of each species, with and without the photo, and the close-up ends).

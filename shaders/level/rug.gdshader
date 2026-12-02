@@ -1,10 +1,10 @@
-// Tappeto ovale di stoffa intrecciata (come nelle baite): anelli concentrici
-// di treccia a tre capi in colori caldi. Va su un PlaneMesh; fuori dall'ovale
-// i frammenti vengono scartati.
+// Oval rug of woven cloth (as in mountain cabins): concentric rings
+// of three-strand braid in warm colors. It goes on a PlaneMesh; outside the oval
+// the fragments are discarded.
 shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx;
 
-uniform vec2 half_size = vec2(0.75, 0.55); // semiassi dell'ovale (metri)
+uniform vec2 half_size = vec2(0.75, 0.55); // semi-axes of the oval (meters)
 uniform float braid_width = 0.026;
 uniform vec3 col_a : source_color = vec3(0.45, 0.12, 0.08);
 uniform vec3 col_b : source_color = vec3(0.55, 0.4, 0.22);
@@ -37,8 +37,8 @@ void vertex() {
 
 void fragment() {
 	vec2 p = v_pos.xz;
-	// "distanza" dal bordo di un ovale allungato: anelli paralleli al contorno
-	float ex = half_size.x - half_size.y; // tratto rettilineo centrale
+	// "distance" from the edge of an elongated oval: rings parallel to the outline
+	float ex = half_size.x - half_size.y; // central straight stretch
 	vec2 q = vec2(max(abs(p.x) - ex, 0.0), p.y);
 	float r = length(q);
 	float edge = half_size.y - r;
@@ -48,22 +48,22 @@ void fragment() {
 	float ring = r / braid_width;
 	float idx = floor(ring);
 	float f = fract(ring);
-	// tre capi intrecciati: segmenti obliqui alternati lungo l'anello
+	// three woven strands: alternating oblique segments along the ring
 	float ang = (abs(p.x) <= ex) ? (p.x + sign(p.y) * 0.0) : (ex * sign(p.x) + atan(q.y, q.x) * r);
 	float s = ang / braid_width * 1.6 + (f - 0.5) * 1.4 * (mod(idx, 2.0) * 2.0 - 1.0);
 	float strand = fract(s);
 	float which = mod(floor(s), 3.0);
-	// colore dell'anello: a blocchi, come le strisce di stoffa riciclata
+	// ring color: in blocks, like strips of recycled cloth
 	float band = floor(idx / 3.0);
 	float pick = hash11(band * 3.7 + 1.0);
 	vec3 base = pick < 0.3 ? col_a : (pick < 0.55 ? col_b : (pick < 0.8 ? col_c : col_d));
 	vec3 alt = mix(base, col_d, 0.35);
 	vec3 col = which < 0.5 ? base : (which < 1.5 ? alt : base * 0.85);
-	// rilievo dei capi: ogni capo è un cilindretto
+	// relief of the strands: each strand is a small cylinder
 	float bump = sin(strand * PI) * sin(f * PI);
 	col *= 0.55 + 0.55 * bump;
 	col *= 0.85 + 0.3 * vnoise2(p * 140.0);
-	// bordo un po' consumato e scuro
+	// slightly worn and dark edge
 	col *= mix(0.7, 1.0, smoothstep(0.0, 0.03, edge));
 	ALBEDO = col;
 	ROUGHNESS = 0.95;

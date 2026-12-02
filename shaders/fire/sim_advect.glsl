@@ -1,7 +1,7 @@
 #[compute]
 #version 450
-// Avvezione semi-lagrangiana (ritraccia RK2 al punto medio, trilineare via sampler).
-// Velocità sempre qui; gli scalari qui o, in qualità alta, corretti dopo da sim_mac.
+// Semi-Lagrangian advection (RK2 midpoint backtrace, trilinear via sampler).
+// Velocity always here; scalars here or, at high quality, corrected afterwards by sim_mac.
 
 #include "sim_common.glsli"
 
@@ -17,7 +17,7 @@ void main() {
 	if (any(greaterThanEqual(id, N))) return;
 	uint flags = uint(imageLoad(obs_in, id).g + 0.5);
 	if ((flags & F_SOLID) != 0u) {
-		// Velocità nulla nel ciocco; gli scalari estrapolati (sim_forces) restano.
+		// Zero velocity inside the log; the extrapolated scalars (sim_forces) stay.
 		imageStore(vel_out, id, vec4(0.0));
 		imageStore(scal_out, id, texelFetch(scal_tex, id, 0));
 		return;

@@ -6,17 +6,17 @@
    2.684,
    2.905
   ],
-  "use": "colpo di coltello che toglie un truciolo (corsa breve)",
-  "edits": "mono, tratto 2.684-2.905 s, passa-alto 250 Hz, inizio a 8 ms prima dell'attacco (2.692 s), coda abbassata dopo 200 ms (tau 40 ms) contro il fondo, dissolvenze 8/60 ms, picco -3 dBFS, poi -0.5 dB per pareggiare il volume",
+  "use": "knife stroke taking off a shaving (short stroke)",
+  "edits": "mono, section 2.684-2.905 s, high-pass 250 Hz, start 8 ms before the attack (2.692 s), tail lowered after 200 ms (tau 40 ms) against the background, fades 8/60 ms, peak -3 dBFS, then -0.5 dB to even out the loudness",
   "dur": 0.221,
   "channels": 1,
   "peak_dbfs": -3.5,
   "lufs": -20.0,
-  "attacco_ms": 10.0,
-  "coda_db": -26.2,
-  "secondo_evento_db": 0.0,
-  "centroide_hz": 2521,
-  "campioni_saturi": 0
+  "attack_ms": 10.0,
+  "tail_db": -26.2,
+  "second_event_db": 0.0,
+  "centroid_hz": 2521,
+  "clipped_samples": 0
  },
  {
   "file": "bench_knife_02.wav",
@@ -25,17 +25,17 @@
    3.672,
    3.905
   ],
-  "use": "colpo di coltello che toglie un truciolo",
-  "edits": "mono, tratto 3.672-3.905 s, passa-alto 250 Hz, inizio a 8 ms prima dell'attacco (3.680 s), coda abbassata dopo 170 ms (tau 40 ms) contro il fondo, dissolvenze 8/60 ms, picco -3 dBFS, poi -2.6 dB per pareggiare il volume",
+  "use": "knife stroke taking off a shaving",
+  "edits": "mono, section 3.672-3.905 s, high-pass 250 Hz, start 8 ms before the attack (3.680 s), tail lowered after 170 ms (tau 40 ms) against the background, fades 8/60 ms, peak -3 dBFS, then -2.6 dB to even out the loudness",
   "dur": 0.233,
   "channels": 1,
   "peak_dbfs": -5.6,
   "lufs": -20.0,
-  "attacco_ms": 10.0,
-  "coda_db": -27.0,
-  "secondo_evento_db": 0.0,
-  "centroide_hz": 2752,
-  "campioni_saturi": 0
+  "attack_ms": 10.0,
+  "tail_db": -27.0,
+  "second_event_db": 0.0,
+  "centroid_hz": 2752,
+  "clipped_samples": 0
  },
  {
   "file": "bench_knife_03.wav",
@@ -44,17 +44,17 @@
    7.184,
    7.37
   ],
-  "use": "colpo di coltello deciso, truciolo corto",
-  "edits": "mono, tratto 7.184-7.370 s, passa-alto 250 Hz, inizio a 8 ms prima dell'attacco (7.192 s), coda abbassata dopo 130 ms (tau 40 ms) contro il fondo, dissolvenze 8/60 ms, picco -3 dBFS, poi -3.9 dB per pareggiare il volume",
+  "use": "decisive knife stroke, short shaving",
+  "edits": "mono, section 7.184-7.370 s, high-pass 250 Hz, start 8 ms before the attack (7.192 s), tail lowered after 130 ms (tau 40 ms) against the background, fades 8/60 ms, peak -3 dBFS, then -3.9 dB to even out the loudness",
   "dur": 0.186,
   "channels": 1,
   "peak_dbfs": -6.9,
   "lufs": -20.0,
-  "attacco_ms": 10.0,
-  "coda_db": -36.5,
-  "secondo_evento_db": 0.0,
-  "centroide_hz": 1883,
-  "campioni_saturi": 0
+  "attack_ms": 10.0,
+  "tail_db": -36.5,
+  "second_event_db": 0.0,
+  "centroid_hz": 1883,
+  "clipped_samples": 0
  },
  {
   "file": "bench_knife_04.wav",
@@ -63,17 +63,17 @@
    27.556,
    27.725
   ],
-  "use": "lama che rade il legno (truciolo sottile)",
-  "edits": "mono, tratto 27.556-27.725 s, passa-alto 200 Hz, inizio a 8 ms prima dell'attacco (27.564 s), dissolvenze 8/50 ms, picco -3 dBFS, poi -2.1 dB per pareggiare il volume",
+  "use": "blade shaving the wood (thin shaving)",
+  "edits": "mono, section 27.556-27.725 s, high-pass 200 Hz, start 8 ms before the attack (27.564 s), fades 8/50 ms, peak -3 dBFS, then -2.1 dB to even out the loudness",
   "dur": 0.169,
   "channels": 1,
   "peak_dbfs": -5.1,
   "lufs": -20.0,
-  "attacco_ms": 0.0,
-  "coda_db": -28.1,
-  "secondo_evento_db": 0.0,
-  "centroide_hz": 7467,
-  "campioni_saturi": 0
+  "attack_ms": 0.0,
+  "tail_db": -28.1,
+  "second_event_db": 0.0,
+  "centroid_hz": 7467,
+  "clipped_samples": 0
  },
  {
   "file": "bench_knife_05.wav",
@@ -82,17 +82,17 @@
    4.343,
    4.6
   ],
-  "use": "colpo di coltello (whittling), rumore del nastro abbassato in coda",
-  "edits": "mono, tratto 4.343-4.600 s, passa-alto 300 Hz, passa-basso 11 kHz, inizio a 8 ms prima dell'attacco (4.351 s), coda abbassata dopo 120 ms (tau 60 ms) contro il fondo, dissolvenze 8/70 ms, picco -3 dBFS",
+  "use": "knife stroke (whittling), tape noise lowered in the tail",
+  "edits": "mono, section 4.343-4.600 s, high-pass 300 Hz, low-pass 11 kHz, start 8 ms before the attack (4.351 s), tail lowered after 120 ms (tau 60 ms) against the background, fades 8/70 ms, peak -3 dBFS",
   "dur": 0.257,
   "channels": 1,
   "peak_dbfs": -3.0,
   "lufs": -20.8,
-  "attacco_ms": 0.0,
-  "coda_db": -55.2,
-  "secondo_evento_db": 0.0,
-  "centroide_hz": 3772,
-  "campioni_saturi": 0
+  "attack_ms": 0.0,
+  "tail_db": -55.2,
+  "second_event_db": 0.0,
+  "centroid_hz": 3772,
+  "clipped_samples": 0
  },
  {
   "file": "bench_knife_06.wav",
@@ -101,17 +101,17 @@
    10.003,
    10.23
   ],
-  "use": "colpo di coltello secco (whittling)",
-  "edits": "mono, tratto 10.003-10.230 s, passa-alto 300 Hz, passa-basso 11 kHz, inizio a 8 ms prima dell'attacco (10.011 s), coda abbassata dopo 90 ms (tau 60 ms) contro il fondo, dissolvenze 8/70 ms, picco -3 dBFS",
+  "use": "dry knife stroke (whittling)",
+  "edits": "mono, section 10.003-10.230 s, high-pass 300 Hz, low-pass 11 kHz, start 8 ms before the attack (10.011 s), tail lowered after 90 ms (tau 60 ms) against the background, fades 8/70 ms, peak -3 dBFS",
   "dur": 0.227,
   "channels": 1,
   "peak_dbfs": -3.0,
   "lufs": -22.0,
-  "attacco_ms": 10.0,
-  "coda_db": -58.1,
-  "secondo_evento_db": 0.0,
-  "centroide_hz": 2726,
-  "campioni_saturi": 0
+  "attack_ms": 10.0,
+  "tail_db": -58.1,
+  "second_event_db": 0.0,
+  "centroid_hz": 2726,
+  "clipped_samples": 0
  },
  {
   "file": "bench_knife_07.wav",
@@ -120,17 +120,17 @@
    11.517,
    11.76
   ],
-  "use": "colpo di coltello con truciolo che si stacca",
-  "edits": "mono, tratto 11.517-11.760 s, passa-alto 300 Hz, passa-basso 11 kHz, inizio a 8 ms prima dell'attacco (11.525 s), coda abbassata dopo 110 ms (tau 60 ms) contro il fondo, dissolvenze 8/70 ms, picco -3 dBFS, poi -0.1 dB per pareggiare il volume",
+  "use": "knife stroke with a shaving coming off",
+  "edits": "mono, section 11.517-11.760 s, high-pass 300 Hz, low-pass 11 kHz, start 8 ms before the attack (11.525 s), tail lowered after 110 ms (tau 60 ms) against the background, fades 8/70 ms, peak -3 dBFS, then -0.1 dB to even out the loudness",
   "dur": 0.243,
   "channels": 1,
   "peak_dbfs": -3.1,
   "lufs": -20.0,
-  "attacco_ms": 0.0,
-  "coda_db": -53.1,
-  "secondo_evento_db": 0.0,
-  "centroide_hz": 3037,
-  "campioni_saturi": 0
+  "attack_ms": 0.0,
+  "tail_db": -53.1,
+  "second_event_db": 0.0,
+  "centroid_hz": 3037,
+  "clipped_samples": 0
  },
  {
   "file": "bench_gouge_01.wav",
@@ -139,17 +139,17 @@
    0.04,
    0.228
   ],
-  "use": "sgorbia che scava (intaglio, colpo intero già tagliato dall'autore)",
-  "edits": "mono, tratto 0.040-0.228 s, passa-alto 120 Hz, inizio a 8 ms prima dell'attacco (0.048 s), dissolvenze 6/50 ms, picco -3 dBFS, poi -1.9 dB per pareggiare il volume",
+  "use": "gouge digging (carving, whole stroke already cut by the author)",
+  "edits": "mono, section 0.040-0.228 s, high-pass 120 Hz, start 8 ms before the attack (0.048 s), fades 6/50 ms, peak -3 dBFS, then -1.9 dB to even out the loudness",
   "dur": 0.188,
   "channels": 1,
   "peak_dbfs": -4.9,
   "lufs": -20.3,
-  "attacco_ms": 10.0,
-  "coda_db": -27.2,
-  "secondo_evento_db": 0.0,
-  "centroide_hz": 730,
-  "campioni_saturi": 0
+  "attack_ms": 10.0,
+  "tail_db": -27.2,
+  "second_event_db": 0.0,
+  "centroid_hz": 730,
+  "clipped_samples": 0
  },
  {
   "file": "bench_gouge_02.wav",
@@ -158,17 +158,17 @@
    0.028,
    0.37
   ],
-  "use": "sgorbia che scava, corsa più lunga",
-  "edits": "mono, tratto 0.028-0.370 s, passa-alto 120 Hz, inizio a 8 ms prima dell'attacco (0.036 s), dissolvenze 6/70 ms, picco -3 dBFS, poi -1.8 dB per pareggiare il volume",
+  "use": "gouge digging, longer stroke",
+  "edits": "mono, section 0.028-0.370 s, high-pass 120 Hz, start 8 ms before the attack (0.036 s), fades 6/70 ms, peak -3 dBFS, then -1.8 dB to even out the loudness",
   "dur": 0.342,
   "channels": 1,
   "peak_dbfs": -4.8,
   "lufs": -20.3,
-  "attacco_ms": 20.0,
-  "coda_db": -56.9,
-  "secondo_evento_db": 0.0,
-  "centroide_hz": 1004,
-  "campioni_saturi": 0
+  "attack_ms": 20.0,
+  "tail_db": -56.9,
+  "second_event_db": 0.0,
+  "centroid_hz": 1004,
+  "clipped_samples": 0
  },
  {
   "file": "bench_gouge_03.wav",
@@ -177,17 +177,17 @@
    0.1,
    0.4
   ],
-  "use": "sgorbia che scava, corsa piena",
-  "edits": "mono, tratto 0.100-0.400 s, passa-alto 120 Hz, inizio a 8 ms prima dell'attacco (0.108 s), dissolvenze 6/70 ms, picco -3 dBFS",
+  "use": "gouge digging, full stroke",
+  "edits": "mono, section 0.100-0.400 s, high-pass 120 Hz, start 8 ms before the attack (0.108 s), fades 6/70 ms, peak -3 dBFS",
   "dur": 0.3,
   "channels": 1,
   "peak_dbfs": -3.0,
   "lufs": -22.3,
-  "attacco_ms": 10.0,
-  "coda_db": -69.4,
-  "secondo_evento_db": 0.0,
-  "centroide_hz": 856,
-  "campioni_saturi": 0
+  "attack_ms": 10.0,
+  "tail_db": -69.4,
+  "second_event_db": 0.0,
+  "centroid_hz": 856,
+  "clipped_samples": 0
  },
  {
   "file": "bench_gouge_04.wav",
@@ -196,17 +196,17 @@
    5.26,
    5.495
   ],
-  "use": "scalpello/sgorbia che spinge nel legno",
-  "edits": "mono, tratto 5.260-5.495 s, passa-alto 120 Hz, inizio a 8 ms prima dell'attacco (5.268 s), dissolvenze 8/60 ms, picco -3 dBFS",
+  "use": "chisel/gouge pushing into the wood",
+  "edits": "mono, section 5.260-5.495 s, high-pass 120 Hz, start 8 ms before the attack (5.268 s), fades 8/60 ms, peak -3 dBFS",
   "dur": 0.235,
   "channels": 1,
   "peak_dbfs": -3.0,
   "lufs": -22.2,
-  "attacco_ms": 10.0,
-  "coda_db": -26.2,
-  "secondo_evento_db": 0.0,
-  "centroide_hz": 958,
-  "campioni_saturi": 0
+  "attack_ms": 10.0,
+  "tail_db": -26.2,
+  "second_event_db": 0.0,
+  "centroid_hz": 958,
+  "clipped_samples": 0
  },
  {
   "file": "bench_gouge_05.wav",
@@ -215,17 +215,17 @@
    5.531,
    5.86
   ],
-  "use": "sgorbia che spinge nel legno, corsa lunga",
-  "edits": "mono, tratto 5.531-5.860 s, passa-alto 120 Hz, inizio a 8 ms prima dell'attacco (5.539 s), dissolvenze 8/70 ms, picco -3 dBFS, poi -4.2 dB per pareggiare il volume",
+  "use": "gouge pushing into the wood, long stroke",
+  "edits": "mono, section 5.531-5.860 s, high-pass 120 Hz, start 8 ms before the attack (5.539 s), fades 8/70 ms, peak -3 dBFS, then -4.2 dB to even out the loudness",
   "dur": 0.329,
   "channels": 1,
   "peak_dbfs": -7.2,
   "lufs": -20.3,
-  "attacco_ms": 0.0,
-  "coda_db": -18.0,
-  "secondo_evento_db": 12.1,
-  "centroide_hz": 496,
-  "campioni_saturi": 0
+  "attack_ms": 0.0,
+  "tail_db": -18.0,
+  "second_event_db": 12.1,
+  "centroid_hz": 496,
+  "clipped_samples": 0
  },
  {
   "file": "bench_gouge_06.wav",
@@ -234,17 +234,17 @@
    6.888,
    7.225
   ],
-  "use": "sgorbia che spinge nel legno e si ferma",
-  "edits": "mono, tratto 6.888-7.225 s, passa-alto 120 Hz, inizio a 8 ms prima dell'attacco (6.896 s), dissolvenze 8/70 ms, picco -3 dBFS",
+  "use": "gouge pushing into the wood and stopping",
+  "edits": "mono, section 6.888-7.225 s, high-pass 120 Hz, start 8 ms before the attack (6.896 s), fades 8/70 ms, peak -3 dBFS",
   "dur": 0.337,
   "channels": 1,
   "peak_dbfs": -3.0,
   "lufs": -20.4,
-  "attacco_ms": 10.0,
-  "coda_db": -18.8,
-  "secondo_evento_db": 0.0,
-  "centroide_hz": 590,
-  "campioni_saturi": 0
+  "attack_ms": 10.0,
+  "tail_db": -18.8,
+  "second_event_db": 0.0,
+  "centroid_hz": 590,
+  "clipped_samples": 0
  },
  {
   "file": "bench_drawknife_01.wav",
@@ -253,17 +253,17 @@
    17.07,
    17.56
   ],
-  "use": "passata di pialletto completa: la lama entra, fetta lunga, esce",
-  "edits": "mono, tratto 17.070-17.560 s, passa-alto 150 Hz, inizio a 8 ms prima dell'attacco (17.078 s), dissolvenze 8/90 ms, picco -3 dBFS",
+  "use": "complete plane pass: the blade enters, long slice, exits",
+  "edits": "mono, section 17.070-17.560 s, high-pass 150 Hz, start 8 ms before the attack (17.078 s), fades 8/90 ms, peak -3 dBFS",
   "dur": 0.49,
   "channels": 1,
   "peak_dbfs": -3.0,
   "lufs": -16.3,
-  "attacco_ms": 10.0,
-  "coda_db": -51.9,
-  "secondo_evento_db": 0.0,
-  "centroide_hz": 2958,
-  "campioni_saturi": 0
+  "attack_ms": 10.0,
+  "tail_db": -51.9,
+  "second_event_db": 0.0,
+  "centroid_hz": 2958,
+  "clipped_samples": 0
  },
  {
   "file": "bench_drawknife_02.wav",
@@ -272,17 +272,17 @@
    14.683,
    15.0
   ],
-  "use": "passata breve di pialletto",
-  "edits": "mono, tratto 14.683-15.000 s, passa-alto 150 Hz, inizio a 8 ms prima dell'attacco (14.691 s), dissolvenze 8/80 ms, picco -3 dBFS",
+  "use": "short plane pass",
+  "edits": "mono, section 14.683-15.000 s, high-pass 150 Hz, start 8 ms before the attack (14.691 s), fades 8/80 ms, peak -3 dBFS",
   "dur": 0.317,
   "channels": 1,
   "peak_dbfs": -3.0,
   "lufs": -17.6,
-  "attacco_ms": 10.0,
-  "coda_db": -44.3,
-  "secondo_evento_db": 0.0,
-  "centroide_hz": 3946,
-  "campioni_saturi": 0
+  "attack_ms": 10.0,
+  "tail_db": -44.3,
+  "second_event_db": 0.0,
+  "centroid_hz": 3946,
+  "clipped_samples": 0
  },
  {
   "file": "bench_drawknife_03.wav",
@@ -291,17 +291,17 @@
    16.17,
    16.58
   ],
-  "use": "passata di pialletto che cresce (fetta che si allarga)",
-  "edits": "mono, tratto 16.170-16.580 s, passa-alto 150 Hz, inizio a 8 ms prima dell'attacco (16.178 s), dissolvenze 12/90 ms, picco -3 dBFS",
+  "use": "growing plane pass (slice that widens)",
+  "edits": "mono, section 16.170-16.580 s, high-pass 150 Hz, start 8 ms before the attack (16.178 s), fades 12/90 ms, peak -3 dBFS",
   "dur": 0.41,
   "channels": 1,
   "peak_dbfs": -3.0,
   "lufs": -16.4,
-  "attacco_ms": 0.0,
-  "coda_db": -48.0,
-  "secondo_evento_db": 0.0,
-  "centroide_hz": 3222,
-  "campioni_saturi": 0
+  "attack_ms": 0.0,
+  "tail_db": -48.0,
+  "second_event_db": 0.0,
+  "centroid_hz": 3222,
+  "clipped_samples": 0
  },
  {
   "file": "bench_drawknife_04.wav",
@@ -310,17 +310,17 @@
    4.36,
    4.96
   ],
-  "use": "seconda metà di una passata lunga, fino all'uscita dal pezzo",
-  "edits": "mono, tratto 4.360-4.960 s, passa-alto 150 Hz, dissolvenze 15/60 ms, picco -3 dBFS",
+  "use": "second half of a long pass, up to leaving the piece",
+  "edits": "mono, section 4.360-4.960 s, high-pass 150 Hz, fades 15/60 ms, peak -3 dBFS",
   "dur": 0.6,
   "channels": 1,
   "peak_dbfs": -3.0,
   "lufs": -16.3,
-  "attacco_ms": 10.0,
-  "coda_db": -33.5,
-  "secondo_evento_db": 0.0,
-  "centroide_hz": 3226,
-  "campioni_saturi": 0
+  "attack_ms": 10.0,
+  "tail_db": -33.5,
+  "second_event_db": 0.0,
+  "centroid_hz": 3226,
+  "clipped_samples": 0
  },
  {
   "file": "bench_drawknife_05.wav",
@@ -329,17 +329,17 @@
    7.388,
    7.92
   ],
-  "use": "passata breve e completa di pialletto",
-  "edits": "mono, tratto 7.388-7.920 s, passa-alto 150 Hz, inizio a 8 ms prima dell'attacco (7.396 s), dissolvenze 8/70 ms, picco -3 dBFS",
+  "use": "short, complete plane pass",
+  "edits": "mono, section 7.388-7.920 s, high-pass 150 Hz, start 8 ms before the attack (7.396 s), fades 8/70 ms, peak -3 dBFS",
   "dur": 0.532,
   "channels": 1,
   "peak_dbfs": -3.0,
   "lufs": -16.0,
-  "attacco_ms": 0.0,
-  "coda_db": -40.5,
-  "secondo_evento_db": 0.0,
-  "centroide_hz": 1783,
-  "campioni_saturi": 0
+  "attack_ms": 0.0,
+  "tail_db": -40.5,
+  "second_event_db": 0.0,
+  "centroid_hz": 1783,
+  "clipped_samples": 0
  },
  {
   "file": "bench_drawknife_06.wav",
@@ -348,17 +348,17 @@
    10.131,
    10.62
   ],
-  "use": "inizio di una passata lunga di pialletto (la lama entra)",
-  "edits": "mono, tratto 10.131-10.620 s, passa-alto 150 Hz, inizio a 8 ms prima dell'attacco (10.139 s), dissolvenze 8/80 ms, picco -3 dBFS, poi -1.1 dB per pareggiare il volume",
+  "use": "start of a long plane pass (the blade enters)",
+  "edits": "mono, section 10.131-10.620 s, high-pass 150 Hz, start 8 ms before the attack (10.139 s), fades 8/80 ms, peak -3 dBFS, then -1.1 dB to even out the loudness",
   "dur": 0.489,
   "channels": 1,
   "peak_dbfs": -4.1,
   "lufs": -15.6,
-  "attacco_ms": 10.0,
-  "coda_db": -16.7,
-  "secondo_evento_db": 0.0,
-  "centroide_hz": 2669,
-  "campioni_saturi": 0
+  "attack_ms": 10.0,
+  "tail_db": -16.7,
+  "second_event_db": 0.0,
+  "centroid_hz": 2669,
+  "clipped_samples": 0
  },
  {
   "file": "bench_scraper_01.wav",
@@ -367,17 +367,17 @@
    5.708,
    5.96
   ],
-  "use": "raschiata breve sul legno",
-  "edits": "mono, tratto 5.708-5.960 s, passa-alto 300 Hz, inizio a 8 ms prima dell'attacco (5.716 s), dissolvenze 8/60 ms, picco -3 dBFS, poi -1.3 dB per pareggiare il volume",
+  "use": "short scrape on the wood",
+  "edits": "mono, section 5.708-5.960 s, high-pass 300 Hz, start 8 ms before the attack (5.716 s), fades 8/60 ms, peak -3 dBFS, then -1.3 dB to even out the loudness",
   "dur": 0.252,
   "channels": 1,
   "peak_dbfs": -4.3,
   "lufs": -18.2,
-  "attacco_ms": 10.0,
-  "coda_db": -29.3,
-  "secondo_evento_db": 0.0,
-  "centroide_hz": 4283,
-  "campioni_saturi": 0
+  "attack_ms": 10.0,
+  "tail_db": -29.3,
+  "second_event_db": 0.0,
+  "centroid_hz": 4283,
+  "clipped_samples": 0
  },
  {
   "file": "bench_scraper_02.wav",
@@ -386,17 +386,17 @@
    6.912,
    7.11
   ],
-  "use": "raschiata breve sul legno",
-  "edits": "mono, tratto 6.912-7.110 s, passa-alto 300 Hz, inizio a 8 ms prima dell'attacco (6.920 s), dissolvenze 8/50 ms, picco -3 dBFS",
+  "use": "short scrape on the wood",
+  "edits": "mono, section 6.912-7.110 s, high-pass 300 Hz, start 8 ms before the attack (6.920 s), fades 8/50 ms, peak -3 dBFS",
   "dur": 0.198,
   "channels": 1,
   "peak_dbfs": -3.0,
   "lufs": -18.6,
-  "attacco_ms": 10.0,
-  "coda_db": -22.4,
-  "secondo_evento_db": 0.0,
-  "centroide_hz": 4758,
-  "campioni_saturi": 0
+  "attack_ms": 10.0,
+  "tail_db": -22.4,
+  "second_event_db": 0.0,
+  "centroid_hz": 4758,
+  "clipped_samples": 0
  },
  {
   "file": "bench_scraper_03.wav",
@@ -405,17 +405,17 @@
    13.716,
    13.925
   ],
-  "use": "raschiata breve sul legno",
-  "edits": "mono, tratto 13.716-13.925 s, passa-alto 300 Hz, inizio a 8 ms prima dell'attacco (13.724 s), dissolvenze 8/50 ms, picco -3 dBFS",
+  "use": "short scrape on the wood",
+  "edits": "mono, section 13.716-13.925 s, high-pass 300 Hz, start 8 ms before the attack (13.724 s), fades 8/50 ms, peak -3 dBFS",
   "dur": 0.209,
   "channels": 1,
   "peak_dbfs": -3.0,
   "lufs": -20.2,
-  "attacco_ms": 10.0,
-  "coda_db": -18.4,
-  "secondo_evento_db": 0.0,
-  "centroide_hz": 3528,
-  "campioni_saturi": 0
+  "attack_ms": 10.0,
+  "tail_db": -18.4,
+  "second_event_db": 0.0,
+  "centroid_hz": 3528,
+  "clipped_samples": 0
  },
  {
   "file": "bench_scraper_04.wav",
@@ -424,17 +424,17 @@
    29.866,
    30.035
   ],
-  "use": "lama tenuta di traverso che raschia il legno",
-  "edits": "mono, tratto 29.866-30.035 s, passa-alto 250 Hz, inizio a 8 ms prima dell'attacco (29.874 s), dissolvenze 8/50 ms, picco -3 dBFS",
+  "use": "blade held crosswise scraping the wood",
+  "edits": "mono, section 29.866-30.035 s, high-pass 250 Hz, start 8 ms before the attack (29.874 s), fades 8/50 ms, peak -3 dBFS",
   "dur": 0.169,
   "channels": 1,
   "peak_dbfs": -3.0,
   "lufs": -19.5,
-  "attacco_ms": 0.0,
-  "coda_db": -19.0,
-  "secondo_evento_db": 0.0,
-  "centroide_hz": 8246,
-  "campioni_saturi": 0
+  "attack_ms": 0.0,
+  "tail_db": -19.0,
+  "second_event_db": 0.0,
+  "centroid_hz": 8246,
+  "clipped_samples": 0
  },
  {
   "file": "bench_scraper_05.wav",
@@ -443,17 +443,17 @@
    6.25,
    6.47
   ],
-  "use": "velo sottilissimo (pialletto regolato fine): fruscio acuto da raschietto",
-  "edits": "mono, tratto 6.250-6.470 s, passa-alto 400 Hz, dissolvenze 12/70 ms, picco -3 dBFS, poi -3.2 dB per pareggiare il volume",
+  "use": "very thin veil (plane set fine): high scraper-like hiss",
+  "edits": "mono, section 6.250-6.470 s, high-pass 400 Hz, fades 12/70 ms, peak -3 dBFS, then -3.2 dB to even out the loudness",
   "dur": 0.22,
   "channels": 1,
   "peak_dbfs": -6.2,
   "lufs": -18.2,
-  "attacco_ms": 0.0,
-  "coda_db": -15.3,
-  "secondo_evento_db": 0.0,
-  "centroide_hz": 6695,
-  "campioni_saturi": 0
+  "attack_ms": 0.0,
+  "tail_db": -15.3,
+  "second_event_db": 0.0,
+  "centroid_hz": 6695,
+  "clipped_samples": 0
  },
  {
   "file": "bench_saw_01.wav",
@@ -462,17 +462,17 @@
    2.285,
    2.605
   ],
-  "use": "corsa di taglio (forte)",
-  "edits": "mono, tratto 2.285-2.605 s, passa-alto 120 Hz, inizio a 8 ms prima dell'attacco (2.293 s), dissolvenze 8/60 ms, picco -3 dBFS",
+  "use": "cutting stroke (strong)",
+  "edits": "mono, section 2.285-2.605 s, high-pass 120 Hz, start 8 ms before the attack (2.293 s), fades 8/60 ms, peak -3 dBFS",
   "dur": 0.32,
   "channels": 1,
   "peak_dbfs": -3.0,
   "lufs": -19.1,
-  "attacco_ms": 10.0,
-  "coda_db": -45.6,
-  "secondo_evento_db": 0.0,
-  "centroide_hz": 1887,
-  "campioni_saturi": 0
+  "attack_ms": 10.0,
+  "tail_db": -45.6,
+  "second_event_db": 0.0,
+  "centroid_hz": 1887,
+  "clipped_samples": 0
  },
  {
   "file": "bench_saw_02.wav",
@@ -481,17 +481,17 @@
    2.617,
    2.995
   ],
-  "use": "corsa di ritorno (leggera)",
-  "edits": "mono, tratto 2.617-2.995 s, passa-alto 120 Hz, inizio a 8 ms prima dell'attacco (2.625 s), dissolvenze 8/60 ms, picco -3 dBFS, poi -2.5 dB per pareggiare il volume",
+  "use": "return stroke (light)",
+  "edits": "mono, section 2.617-2.995 s, high-pass 120 Hz, start 8 ms before the attack (2.625 s), fades 8/60 ms, peak -3 dBFS, then -2.5 dB to even out the loudness",
   "dur": 0.378,
   "channels": 1,
   "peak_dbfs": -5.5,
   "lufs": -17.1,
-  "attacco_ms": 10.0,
-  "coda_db": -20.7,
-  "secondo_evento_db": 0.0,
-  "centroide_hz": 3325,
-  "campioni_saturi": 0
+  "attack_ms": 10.0,
+  "tail_db": -20.7,
+  "second_event_db": 0.0,
+  "centroid_hz": 3325,
+  "clipped_samples": 0
  },
  {
   "file": "bench_saw_03.wav",
@@ -500,17 +500,17 @@
    6.671,
    6.995
   ],
-  "use": "corsa di taglio (forte)",
-  "edits": "mono, tratto 6.671-6.995 s, passa-alto 120 Hz, inizio a 8 ms prima dell'attacco (6.679 s), dissolvenze 8/60 ms, picco -3 dBFS",
+  "use": "cutting stroke (strong)",
+  "edits": "mono, section 6.671-6.995 s, high-pass 120 Hz, start 8 ms before the attack (6.679 s), fades 8/60 ms, peak -3 dBFS",
   "dur": 0.324,
   "channels": 1,
   "peak_dbfs": -3.0,
   "lufs": -18.9,
-  "attacco_ms": 10.0,
-  "coda_db": -50.7,
-  "secondo_evento_db": 9.0,
-  "centroide_hz": 1359,
-  "campioni_saturi": 0
+  "attack_ms": 10.0,
+  "tail_db": -50.7,
+  "second_event_db": 9.0,
+  "centroid_hz": 1359,
+  "clipped_samples": 0
  },
  {
   "file": "bench_saw_04.wav",
@@ -519,17 +519,17 @@
    8.425,
    8.805
   ],
-  "use": "corsa di ritorno (leggera)",
-  "edits": "mono, tratto 8.425-8.805 s, passa-alto 120 Hz, inizio a 8 ms prima dell'attacco (8.433 s), dissolvenze 8/60 ms, picco -3 dBFS, poi -0.9 dB per pareggiare il volume",
+  "use": "return stroke (light)",
+  "edits": "mono, section 8.425-8.805 s, high-pass 120 Hz, start 8 ms before the attack (8.433 s), fades 8/60 ms, peak -3 dBFS, then -0.9 dB to even out the loudness",
   "dur": 0.38,
   "channels": 1,
   "peak_dbfs": -3.9,
   "lufs": -17.1,
-  "attacco_ms": 10.0,
-  "coda_db": -34.3,
-  "secondo_evento_db": 0.0,
-  "centroide_hz": 4333,
-  "campioni_saturi": 0
+  "attack_ms": 10.0,
+  "tail_db": -34.3,
+  "second_event_db": 0.0,
+  "centroid_hz": 4333,
+  "clipped_samples": 0
  },
  {
   "file": "bench_saw_05.wav",
@@ -538,17 +538,17 @@
    3.883,
    4.195
   ],
-  "use": "corsa di taglio (forte)",
-  "edits": "mono, tratto 3.883-4.195 s, passa-alto 120 Hz, inizio a 8 ms prima dell'attacco (3.891 s), dissolvenze 8/60 ms, picco -3 dBFS",
+  "use": "cutting stroke (strong)",
+  "edits": "mono, section 3.883-4.195 s, high-pass 120 Hz, start 8 ms before the attack (3.891 s), fades 8/60 ms, peak -3 dBFS",
   "dur": 0.312,
   "channels": 1,
   "peak_dbfs": -3.0,
   "lufs": -18.9,
-  "attacco_ms": 10.0,
-  "coda_db": -39.3,
-  "secondo_evento_db": 0.0,
-  "centroide_hz": 2895,
-  "campioni_saturi": 0
+  "attack_ms": 10.0,
+  "tail_db": -39.3,
+  "second_event_db": 0.0,
+  "centroid_hz": 2895,
+  "clipped_samples": 0
  },
  {
   "file": "bench_saw_06.wav",
@@ -557,17 +557,17 @@
    4.195,
    4.53
   ],
-  "use": "corsa di ritorno (leggera)",
-  "edits": "mono, tratto 4.195-4.530 s, passa-alto 120 Hz, inizio a 8 ms prima dell'attacco (4.203 s), dissolvenze 8/60 ms, picco -3 dBFS",
+  "use": "return stroke (light)",
+  "edits": "mono, section 4.195-4.530 s, high-pass 120 Hz, start 8 ms before the attack (4.203 s), fades 8/60 ms, peak -3 dBFS",
   "dur": 0.335,
   "channels": 1,
   "peak_dbfs": -3.0,
   "lufs": -17.6,
-  "attacco_ms": 0.0,
-  "coda_db": -27.9,
-  "secondo_evento_db": 0.0,
-  "centroide_hz": 3755,
-  "campioni_saturi": 0
+  "attack_ms": 0.0,
+  "tail_db": -27.9,
+  "second_event_db": 0.0,
+  "centroid_hz": 3755,
+  "clipped_samples": 0
  },
  {
   "file": "bench_saw_07.wav",
@@ -576,17 +576,17 @@
    3.021,
    3.255
   ],
-  "use": "corsa di sega",
-  "edits": "mono, tratto 3.021-3.255 s, passa-alto 150 Hz, inizio a 8 ms prima dell'attacco (3.029 s), dissolvenze 8/50 ms, picco -3 dBFS, poi -7.3 dB per pareggiare il volume",
+  "use": "saw stroke",
+  "edits": "mono, section 3.021-3.255 s, high-pass 150 Hz, start 8 ms before the attack (3.029 s), fades 8/50 ms, peak -3 dBFS, then -7.3 dB to even out the loudness",
   "dur": 0.234,
   "channels": 1,
   "peak_dbfs": -10.3,
   "lufs": -17.1,
-  "attacco_ms": 10.0,
-  "coda_db": -36.0,
-  "secondo_evento_db": 0.0,
-  "centroide_hz": 4443,
-  "campioni_saturi": 0
+  "attack_ms": 10.0,
+  "tail_db": -36.0,
+  "second_event_db": 0.0,
+  "centroid_hz": 4443,
+  "clipped_samples": 0
  },
  {
   "file": "bench_saw_08.wav",
@@ -595,17 +595,17 @@
    5.935,
    6.235
   ],
-  "use": "corsa di sega decisa",
-  "edits": "mono, tratto 5.935-6.235 s, passa-alto 150 Hz, inizio a 8 ms prima dell'attacco (5.943 s), dissolvenze 8/60 ms, picco -3 dBFS, poi -4.1 dB per pareggiare il volume",
+  "use": "decisive saw stroke",
+  "edits": "mono, section 5.935-6.235 s, high-pass 150 Hz, start 8 ms before the attack (5.943 s), fades 8/60 ms, peak -3 dBFS, then -4.1 dB to even out the loudness",
   "dur": 0.3,
   "channels": 1,
   "peak_dbfs": -7.1,
   "lufs": -17.1,
-  "attacco_ms": 10.0,
-  "coda_db": -51.7,
-  "secondo_evento_db": 0.0,
-  "centroide_hz": 4414,
-  "campioni_saturi": 0
+  "attack_ms": 10.0,
+  "tail_db": -51.7,
+  "second_event_db": 0.0,
+  "centroid_hz": 4414,
+  "clipped_samples": 0
  },
  {
   "file": "bench_sandpaper_01.wav",
@@ -614,17 +614,17 @@
    1.23,
    1.45
   ],
-  "use": "una passata di carta vetrata",
-  "edits": "mono, tratto 1.230-1.450 s, passa-alto 200 Hz, dissolvenze 25/60 ms, picco -3 dBFS",
+  "use": "one sandpaper pass",
+  "edits": "mono, section 1.230-1.450 s, high-pass 200 Hz, fades 25/60 ms, peak -3 dBFS",
   "dur": 0.22,
   "channels": 1,
   "peak_dbfs": -3.0,
   "lufs": -16.2,
-  "attacco_ms": 20.0,
-  "coda_db": -34.3,
-  "secondo_evento_db": 0.0,
-  "centroide_hz": 5918,
-  "campioni_saturi": 0
+  "attack_ms": 20.0,
+  "tail_db": -34.3,
+  "second_event_db": 0.0,
+  "centroid_hz": 5918,
+  "clipped_samples": 0
  },
  {
   "file": "bench_sandpaper_02.wav",
@@ -633,17 +633,17 @@
    2.315,
    2.53
   ],
-  "use": "una passata di carta vetrata",
-  "edits": "mono, tratto 2.315-2.530 s, passa-alto 200 Hz, dissolvenze 25/60 ms, picco -3 dBFS",
+  "use": "one sandpaper pass",
+  "edits": "mono, section 2.315-2.530 s, high-pass 200 Hz, fades 25/60 ms, peak -3 dBFS",
   "dur": 0.215,
   "channels": 1,
   "peak_dbfs": -3.0,
   "lufs": -14.9,
-  "attacco_ms": 10.0,
-  "coda_db": -27.5,
-  "secondo_evento_db": 0.0,
-  "centroide_hz": 5941,
-  "campioni_saturi": 0
+  "attack_ms": 10.0,
+  "tail_db": -27.5,
+  "second_event_db": 0.0,
+  "centroid_hz": 5941,
+  "clipped_samples": 0
  },
  {
   "file": "bench_sandpaper_03.wav",
@@ -652,17 +652,17 @@
    1.44,
    1.705
   ],
-  "use": "una passata di carta vetrata",
-  "edits": "mono, tratto 1.440-1.705 s, passa-alto 200 Hz, dissolvenze 25/60 ms, picco -3 dBFS, poi -0.2 dB per pareggiare il volume",
+  "use": "one sandpaper pass",
+  "edits": "mono, section 1.440-1.705 s, high-pass 200 Hz, fades 25/60 ms, peak -3 dBFS, then -0.2 dB to even out the loudness",
   "dur": 0.265,
   "channels": 1,
   "peak_dbfs": -3.2,
   "lufs": -14.2,
-  "attacco_ms": 10.0,
-  "coda_db": -18.5,
-  "secondo_evento_db": 0.0,
-  "centroide_hz": 5167,
-  "campioni_saturi": 0
+  "attack_ms": 10.0,
+  "tail_db": -18.5,
+  "second_event_db": 0.0,
+  "centroid_hz": 5167,
+  "clipped_samples": 0
  },
  {
   "file": "bench_sandpaper_04.wav",
@@ -671,17 +671,17 @@
    0.845,
    1.05
   ],
-  "use": "una passata di carta vetrata",
-  "edits": "mono, tratto 0.845-1.050 s, passa-alto 200 Hz, dissolvenze 25/60 ms, picco -3 dBFS",
+  "use": "one sandpaper pass",
+  "edits": "mono, section 0.845-1.050 s, high-pass 200 Hz, fades 25/60 ms, peak -3 dBFS",
   "dur": 0.205,
   "channels": 1,
   "peak_dbfs": -3.0,
   "lufs": -15.2,
-  "attacco_ms": 30.0,
-  "coda_db": -33.9,
-  "secondo_evento_db": 0.0,
-  "centroide_hz": 4020,
-  "campioni_saturi": 0
+  "attack_ms": 30.0,
+  "tail_db": -33.9,
+  "second_event_db": 0.0,
+  "centroid_hz": 4020,
+  "clipped_samples": 0
  },
  {
   "file": "bench_sandpaper_05.wav",
@@ -690,17 +690,17 @@
    1.0,
    1.3
   ],
-  "use": "tratto centrale di una passata lunga",
-  "edits": "mono, tratto 1.000-1.300 s, passa-alto 200 Hz, dissolvenze 25/60 ms, picco -3 dBFS, poi -0.9 dB per pareggiare il volume",
+  "use": "middle section of a long pass",
+  "edits": "mono, section 1.000-1.300 s, high-pass 200 Hz, fades 25/60 ms, peak -3 dBFS, then -0.9 dB to even out the loudness",
   "dur": 0.3,
   "channels": 1,
   "peak_dbfs": -3.9,
   "lufs": -14.2,
-  "attacco_ms": 10.0,
-  "coda_db": -16.3,
-  "secondo_evento_db": 0.0,
-  "centroide_hz": 4537,
-  "campioni_saturi": 0
+  "attack_ms": 10.0,
+  "tail_db": -16.3,
+  "second_event_db": 0.0,
+  "centroid_hz": 4537,
+  "clipped_samples": 0
  },
  {
   "file": "bench_sandpaper_06.wav",
@@ -709,16 +709,16 @@
    1.28,
    1.56
   ],
-  "use": "due passate corte e veloci (grana 60, più ruvida)",
-  "edits": "mono, tratto 1.280-1.560 s, passa-alto 200 Hz, dissolvenze 25/60 ms, picco -3 dBFS",
+  "use": "two short, fast passes (60 grit, rougher)",
+  "edits": "mono, section 1.280-1.560 s, high-pass 200 Hz, fades 25/60 ms, peak -3 dBFS",
   "dur": 0.28,
   "channels": 1,
   "peak_dbfs": -3.0,
   "lufs": -15.8,
-  "attacco_ms": 10.0,
-  "coda_db": -15.8,
-  "secondo_evento_db": 0.0,
-  "centroide_hz": 6818,
-  "campioni_saturi": 0
+  "attack_ms": 10.0,
+  "tail_db": -15.8,
+  "second_event_db": 0.0,
+  "centroid_hz": 6818,
+  "clipped_samples": 0
  }
 ]

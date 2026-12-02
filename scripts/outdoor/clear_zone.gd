@@ -1,9 +1,9 @@
 @tool
 extends Node3D
-## Una zona dove il bosco automatico non mette niente (alberi, sassi, piante):
-## per lasciare spazio a quello che si sistema a mano. Nell'editor si vede come
-## un cilindro azzurro trasparente; in gioco non c'è.
-## Si aggiunge come nodo sotto "AMano" (scena scenes/forest/pieces/clear_zone.tscn).
+## A zone where the automatic forest puts nothing (trees, rocks, plants):
+## to leave room for what is arranged by hand. In the editor it shows as
+## a transparent light-blue cylinder; in game it is not there.
+## Added as a node under "HandPlaced" (scene scenes/forest/pieces/clear_zone.tscn).
 
 @export var zone_radius := 5.0:
 	set(v):
@@ -28,7 +28,7 @@ func _update_gizmo() -> void:
 		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 		_gizmo.material_override = mat
-		add_child(_gizmo) # senza owner: non finisce nella scena salvata
+		add_child(_gizmo) # without owner: it does not end up in the saved scene
 	var cyl := CylinderMesh.new()
 	cyl.top_radius = zone_radius
 	cyl.bottom_radius = zone_radius
@@ -37,7 +37,7 @@ func _update_gizmo() -> void:
 	_gizmo.position = Vector3(0.0, 2.0, 0.0)
 
 
-## Raggio nel piano (la model_scale del nodo conta).
+## Radius in the plane (the node's scale counts).
 func radius() -> float:
 	var s := global_transform.basis.get_scale()
 	return zone_radius * maxf(s.x, s.z)

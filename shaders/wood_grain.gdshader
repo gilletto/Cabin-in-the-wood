@@ -1,15 +1,15 @@
-// Venatura volumetrica del legno.
-// Il colore non arriva da una texture "incollata": viene calcolato dalla
-// posizione 3D del punto dentro il tronco (anelli attorno al midollo, fibre
-// lungo l'asse X locale). Così ogni taglio, buco o scavo mostra la venatura giusta.
+// Volumetric wood grain.
+// The color does not come from a "pasted" texture: it is computed from the
+// 3D position of the point inside the log (rings around the pith, fibers
+// along the local X axis). So every cut, hole or hollow shows the right grain.
 shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx;
 
-uniform vec2 pith_yz = vec2(0.0365, 0.0);   // dove passa il midollo (asse lungo X)
+uniform vec2 pith_yz = vec2(0.0365, 0.0);   // where the pith passes (axis along X)
 uniform float log_radius = 0.065;
 uniform float bark_thickness = 0.0045;
 uniform float sapwood_width = 0.014;
-uniform float ring_density = 210.0;         // anelli per metro
+uniform float ring_density = 210.0;         // rings per meter
 uniform float ring_wobble = 0.0025;
 uniform vec3 early_color : source_color = vec3(0.86, 0.71, 0.52);
 uniform vec3 late_color : source_color = vec3(0.64, 0.44, 0.27);
@@ -19,55 +19,55 @@ uniform vec3 bark_dark : source_color = vec3(0.12, 0.09, 0.07);
 uniform float fiber_strength = 0.12;
 uniform float wood_roughness = 0.7;
 
-// Corteccia fotografica (facoltativa, preset di look): texture CC0 avvolta
-// attorno al tronco con una proiezione cilindrica (niente UV sul pezzo).
-// Solo sulla superficie esterna della corteccia: le facce tagliate che
-// attraversano lo strato di corteccia tengono l'anello procedurale.
-// Con bark_tex_mix = 0 non si campiona niente: aspetto e costo di sempre.
+// Photographic bark (optional, look presets): CC0 texture wrapped
+// around the log with a cylindrical projection (no UVs on the piece).
+// Only on the outer surface of the bark: the cut faces that
+// cross the bark layer keep the procedural ring.
+// With bark_tex_mix = 0 nothing is sampled: same look and cost as always.
 uniform sampler2D bark_albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
-// normal map senza filtro anisotropo: sulla corteccia non si vede e costa banda
+// normal map without anisotropic filter: on the bark it is not visible and costs bandwidth
 uniform sampler2D bark_normal : hint_normal, filter_linear_mipmap, repeat_enable;
 uniform sampler2D bark_arm : filter_linear_mipmap, repeat_enable;
 uniform float bark_tex_mix = 0.0;
-uniform float bark_tile = 0.12;           // metri di corteccia per ogni ripetizione
-uniform float bark_normal_strength = 1.0;  // 0 = la normal map non si legge nemmeno
-uniform float bark_use_arm = 1.0;          // 0 = niente lettura AO/rugosità (qualità Bassa)
-// correzione del colore della foto: desaturazione (0..1, che toglie anche il verde
-// del muschio: il verde non supera più il rosso) e tinta che la moltiplica.
-// I valori di default non cambiano niente.
+uniform float bark_tile = 0.12;           // meters of bark per repetition
+uniform float bark_normal_strength = 1.0;  // 0 = the normal map is not even read
+uniform float bark_use_arm = 1.0;          // 0 = no AO/roughness read (Low quality)
+// photo color correction: desaturation (0..1, which also removes the green
+// of the moss: green no longer exceeds red) and a tint that multiplies it.
+// The default values change nothing.
 uniform vec3 bark_tint : source_color = vec3(1.0);
 uniform float bark_desat = 0.0;
-// 0..1: legno più morbido e "disegnato" (meno fibre e macchie, anelli più
-// tenui, colore chiaro un po' più caldo, corteccia più piatta). 0 = come sempre.
+// 0..1: softer, "drawn" wood (fewer fibers and spots, fainter rings,
+// light color a bit warmer, flatter bark). 0 = as always.
 uniform float stylize = 0.0;
 
-// I ritagli staccati usano lo stesso materiale: con questo spostamento
-// la venatura resta continua con il pezzo da cui vengono.
+// The detached cut-outs use the same material: with this offset
+// the grain stays continuous with the piece they come from.
 instance uniform vec3 grain_offset = vec3(0.0);
-// 0 sul cucchiaio campione: niente segni a matita
+// 0 on the sample spoon: no pencil marks
 instance uniform float marks_on = 1.0;
 
-// Sagoma guida come segni "a matita" sul legno (texture 3D: distanza dalla
-// sagoma in voxel, + fuori, fino a ~10). Contorno grigio-grafite dove la
-// superficie incontra la sagoma, curve di livello blu (quanto manca), e il
-// rosso solo per l'errore: dove si è scavato dentro la sagoma.
+// Guide shape as "pencil" marks on the wood (3D texture: distance from the
+// shape in voxels, + outside, up to ~10). Graphite-gray outline where the
+// surface meets the shape, blue contour lines (how much is missing), and
+// red only for the error: where it was carved into the shape.
 uniform float guide_marks = 0.0;
 uniform sampler3D guide_tex : filter_linear, repeat_disable;
-uniform sampler2D guide_top : filter_linear, repeat_disable;  // sagoma vista dall'alto (x, z)
-uniform sampler2D guide_side : filter_linear, repeat_disable; // profilo di lato (x, y)
-uniform sampler2D guide_end : filter_linear, repeat_disable;  // sagoma vista di testa (y, z)
+uniform sampler2D guide_top : filter_linear, repeat_disable;  // shape seen from above (x, z)
+uniform sampler2D guide_side : filter_linear, repeat_disable; // side profile (x, y)
+uniform sampler2D guide_end : filter_linear, repeat_disable;  // shape seen from the end (y, z)
 uniform vec3 guide_origin = vec3(0.0);
 uniform vec3 guide_dims = vec3(1.0);
 uniform float guide_voxel = 0.0015;
-uniform float guide_over = 0.67; // tolleranza: il rosso comincia oltre questo (voxel, TOL_OVER in wood_piece.gd)
-uniform vec3 pencil_color : source_color = vec3(0.27, 0.28, 0.30); // grigio grafite
+uniform float guide_over = 0.67; // tolerance: red starts beyond this (voxels, TOL_OVER in wood_piece.gd)
+uniform vec3 pencil_color : source_color = vec3(0.27, 0.28, 0.30); // graphite gray
 uniform vec3 excess_color : source_color = vec3(0.86, 0.32, 0.22);
 uniform vec3 iso_color : source_color = vec3(0.22, 0.36, 0.62);
 
 varying vec3 v_pos;
 varying vec3 v_nrm;
 
-// Linea a matita larga circa 2 pixel dove il campo d passa per lo zero.
+// Pencil line about 2 pixels wide where the field d crosses zero.
 float pencil(float d) {
 	return 1.0 - smoothstep(1.0, 2.2, abs(d) / max(fwidth(d), 1e-4));
 }
@@ -114,54 +114,54 @@ void fragment() {
 	vec3 p = v_pos;
 	vec2 d = p.yz - pith_yz;
 	float r = length(d);
-	// anelli leggermente deformati: il tronco non è un cilindro perfetto
+	// slightly deformed rings: the log is not a perfect cylinder
 	float warp = fbm(vec3(p.x * 4.0, p.y * 28.0, p.z * 28.0)) - 0.5;
 	float ring = fract((r + warp * ring_wobble * 4.0) * ring_density);
 	float late = smoothstep(0.6, 0.9, ring) * (1.0 - smoothstep(0.95, 1.0, ring));
-	// stile: anelli più tenui e legno chiaro un po' più caldo e luminoso
+	// style: fainter rings and light wood a bit warmer and brighter
 	float sty = clamp(stylize, 0.0, 1.0);
 	late *= 1.0 - 0.45 * sty;
 	vec3 early = mix(early_color, min(early_color * vec3(1.06, 1.02, 0.94) + vec3(0.03, 0.02, 0.0), vec3(1.0)), sty);
 	vec3 col = mix(early, late_color, late);
-	// fibre: rumore fine, allungato lungo la venatura (asse X)
+	// fibers: fine noise, stretched along the grain (X axis)
 	float fib = vnoise(vec3(p.x * 45.0, p.y * 650.0, p.z * 650.0));
 	float fib2 = vnoise(vec3(p.x * 9.0, p.y * 160.0, p.z * 160.0));
 	float detail = 1.0 - 0.7 * sty;
 	col *= 1.0 - fiber_strength * detail * (fib - 0.5) - 0.1 * detail * (fib2 - 0.5);
-	// macchie di colore su larga scala
+	// large-scale color patches
 	float blotch = 1.0 - 0.75 * sty;
 	col *= 1.0 - 0.1 * blotch + 0.2 * blotch * fbm(p * 9.0 + vec3(3.0));
-	// alburno più chiaro verso l'esterno
+	// sapwood lighter toward the outside
 	float inner = log_radius - bark_thickness;
 	float sap = smoothstep(inner - sapwood_width, inner - sapwood_width * 0.35, r);
 	col = mix(col, sap_color * (0.96 + 0.08 * fib), sap * 0.55);
-	// corteccia, con fessure allungate lungo il tronco (con lo stile, fessure
-	// meno scure: corteccia più piatta)
+	// bark, with cracks elongated along the log (with the style, less dark
+	// cracks: flatter bark)
 	float bn = fbm(vec3(p.x * 14.0, p.y * 95.0, p.z * 95.0));
 	float bark = smoothstep(inner - 0.0006, inner + 0.0006, r + (bn - 0.5) * 0.003);
-	// con lo stile: placche chiare e piatte, fessure scure, strette e nette (due toni)
+	// with the style: light flat plates, dark, narrow and sharp cracks (two tones)
 	vec3 bdark = mix(bark_dark, bark_color * 0.8, 0.3 * sty);
 	vec3 bcol = mix(bdark, mix(bark_color, bark_color * vec3(1.25, 1.15, 1.0), sty),
 			mix(smoothstep(0.3, 0.7, bn), smoothstep(0.37, 0.42, bn), sty));
 	col = mix(col, bcol, bark);
 	float rough = mix(wood_roughness - 0.12 * late, 0.95, bark);
 	if (bark_tex_mix > 0.001) {
-		// asse del tronco = X locale; d = (y, z) rispetto al midollo.
-		// Angolo misurato dal basso (-Y): la cucitura dell'atan cade in alto,
-		// dove il mezzo tronco non ha corteccia.
+		// log axis = local X; d = (y, z) relative to the pith.
+		// Angle measured from the bottom (-Y): the atan seam falls at the top,
+		// where the half log has no bark.
 		vec3 radial = vec3(0.0, d.x, d.y) / max(r, 1e-5);
 		vec3 n_geo = normalize(v_nrm);
 		float facing = abs(dot(n_geo, radial));
-		// solo la superficie esterna, non le facce tagliate; il rumore della
-		// corteccia rompe un po' il bordo
+		// only the outer surface, not the cut faces; the bark noise
+		// breaks the edge a little
 		float w = bark * smoothstep(0.5, 0.85, facing + (bn - 0.5) * 0.25);
 		w *= clamp(bark_tex_mix, 0.0, 1.0);
 		float ang = atan(-d.y, -d.x);
-		// numero intero di ripetizioni attorno al tronco: la cucitura dell'atan non
-		// si vede su nessun pezzo (anche sui ciocchi con la corteccia tutta intorno)
+		// integer number of repetitions around the log: the atan seam is not
+		// visible on any piece (even on the logs with bark all around)
 		float k = max(floor(TAU * log_radius / bark_tile + 0.5), 1.0) / TAU;
 		vec2 uv = vec2(ang * k, -p.x / bark_tile);
-		// derivate calcolate a mano (continue anche sulla cucitura dell'atan)
+		// hand-computed derivatives (continuous also across the atan seam)
 		vec2 dd_x = dFdx(d);
 		vec2 dd_y = dFdy(d);
 		float r2 = max(r * r, 1e-10);
@@ -177,13 +177,13 @@ void fragment() {
 			AO = mix(1.0, t_arm.r, w);
 			AO_LIGHT_AFFECT = 0.25 * w;
 		}
-		// base tangente in spazio oggetto: T = verso in cui cresce u (attorno al
-		// tronco), B = verso l'alto dell'immagine (= -v = +X), N = normale della mesh
-		// (solo dove c'è corteccia: sulle facce tagliate la base degenera)
+		// tangent basis in object space: T = direction in which u grows (around the
+		// log), B = image up direction (= -v = +X), N = mesh normal
+		// (only where there is bark: on the cut faces the basis degenerates)
 		if (w > 0.001 && bark_normal_strength > 0.001) {
 			vec2 t_nxy = textureGrad(bark_normal, uv, g_x, g_y).rg * 2.0 - 1.0;
 			t_nxy *= bark_normal_strength;
-			// la mappa (OpenGL) può arrivare compressa a due canali: ricostruisco z
+			// the (OpenGL) map may arrive compressed to two channels: z is reconstructed
 			vec3 t_n = normalize(vec3(t_nxy, sqrt(max(1.0 - dot(t_nxy, t_nxy), 0.0))));
 			vec3 tan_dir = vec3(0.0, -d.y, d.x) / max(r, 1e-5);
 			vec3 T = tan_dir - n_geo * dot(tan_dir, n_geo);
@@ -195,7 +195,7 @@ void fragment() {
 			vec3 n_obj = normalize(T * t_n.x + B * t_n.y + n_geo * t_n.z);
 			n_obj = normalize(mix(n_geo, n_obj, w));
 			vec3 n_view = normalize(mat3(VIEW_MATRIX) * (mat3(MODEL_MATRIX) * n_obj));
-			// stesso verso della normale interpolata (facce viste da dietro)
+			// same direction as the interpolated normal (faces seen from behind)
 			NORMAL = dot(n_view, NORMAL) < 0.0 ? -n_view : n_view;
 		}
 	}
@@ -207,34 +207,34 @@ void fragment() {
 		float side = texture(guide_side, uvw.xy).r;
 		float endv = texture(guide_end, uvw.yz).r;
 		vec3 n = normalize(v_nrm);
-		// legno sicuramente da togliere (fuori dalla sagoma vista dall'alto o di
-		// lato, a più di 3 mm dalla forma): non si segna, basta il contorno a
-		// matita; serve solo a non riempirlo di curve di livello
+		// wood surely to be removed (outside the shape seen from above or from
+		// the side, more than 3 mm from the form): not marked, the pencil outline
+		// is enough; it only serves to avoid filling it with contour lines
 		float waste = smoothstep(0.4, 1.2, max(max(top, side), endv)) * smoothstep(1.6, 2.6, g);
-		// curve di livello: quanto manca alla forma, ogni 1,5 mm (più marcate ogni
-		// 3 mm), come su una mappa. Scavando gli anelli si stringono e spariscono.
+		// contour lines: how much is missing to the shape, every 1.5 mm (bolder every
+		// 3 mm), like on a map. When carving the rings tighten and disappear.
 		float lv = g / 2.0;
 		float iso = pencil((fract(g + 0.5) - 0.5) * 1.0) * 0.35;
 		iso = max(iso, pencil((fract(lv + 0.5) - 0.5) * 2.0) * 0.7);
 		iso *= smoothstep(0.6, 1.0, g) * (1.0 - smoothstep(8.0, 9.5, g)) * (1.0 - waste);
 		col = mix(col, iso_color, iso);
-		// errore, l'unico rosso: si è scavato dentro la sagoma
-		// solo oltre la tolleranza (1 mm), pieno mezzo millimetro più in là
+		// error, the only red: it was carved into the shape
+		// only beyond the tolerance (1 mm), full half a millimeter further
 		float deep = 1.0 - smoothstep(-guide_over - 0.35, -guide_over, g);
 		col = mix(col, excess_color * 0.8, deep * 0.6);
-		// contorni a matita: sagoma dall'alto sulle facce sopra/sotto, profilo
-		// sulle facce laterali, e la forma vera dove la superficie la incontra
+		// pencil outlines: shape from above on the top/bottom faces, profile
+		// on the side faces, and the real form where the surface meets it
 		float line = pencil(top) * smoothstep(0.35, 0.6, abs(n.y));
 		line = max(line, pencil(side) * smoothstep(0.35, 0.6, abs(n.z)));
 		line = max(line, pencil(endv) * smoothstep(0.35, 0.6, abs(n.x)));
 		line = max(line, pencil(g));
-		// grafite sul legno: tratto un po' irregolare (la mina salta sulle fibre)
+		// graphite on the wood: slightly irregular stroke (the lead skips on the fibers)
 		line *= 0.6 + 0.4 * vnoise(vec3(p.x * 900.0, p.y * 2600.0, p.z * 2600.0));
 		col = mix(col, pencil_color, line * 0.85);
 		graphite = line;
 	}
 	ALBEDO = col;
-	// la grafite è leggermente lucida rispetto al legno
+	// the graphite is slightly glossy compared to the wood
 	ROUGHNESS = mix(rough, 0.45, graphite * 0.6);
 	SPECULAR = 0.4;
 }

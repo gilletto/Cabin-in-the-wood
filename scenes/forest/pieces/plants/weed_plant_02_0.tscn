@@ -10,6 +10,6 @@ model = "weed_plant_02"
 autumn = 0.6
 view_distance = 28.0
 
-[node name="Modello" type="MeshInstance3D" parent="." unique_id=87108132]
+[node name="Model" type="MeshInstance3D" parent="." unique_id=87108132]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.024088494, 0.008562882, -0.0343384)
 mesh = ExtResource("2_ail2n")

@@ -1,7 +1,7 @@
 #[compute]
 #version 450
-// Un'iterazione di Jacobi per la pressione (partenza a caldo dal passo precedente).
-// Neumann su pareti e ciocchi (si usa la pressione centrale), Dirichlet p = 0 sui bordi aperti.
+// One Jacobi iteration for the pressure (warm start from the previous step).
+// Neumann on walls and logs (the central pressure is used), Dirichlet p = 0 on the open edges.
 
 #include "sim_common.glsli"
 

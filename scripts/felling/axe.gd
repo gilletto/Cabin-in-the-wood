@@ -1,48 +1,48 @@
 extends Node3D
-## L'ascia in mano (prima persona), alla maniera di I Cut Trees: si vede l'oggetto
-## che arriva, col manico verso di sé e la testa sul punto mirato.
-##  - il lato si sceglie da solo: mirando la parte sinistra del tronco l'ascia
-##    arriva da sinistra, mirando la destra da destra (al centro resta l'ultimo);
-##    la lama entra di traverso, verso il centro del tronco;
-##  - rotellina = inclinazione della lama (passi di 15°, 0-60°); clic destro =
-##    dritta <-> 45° (la tacca: colpi dritti sotto, inclinati sopra);
-##  - tasto sinistro tenuto + mouse tirato indietro (verso di sé) = alzare l'ascia
-##    lungo l'arco: più si alza, più forte è il colpo (punto dolce poco prima del
-##    massimo); lasciando il tasto l'ascia torna avanti sull'arco e si pianta;
-##  - una linea sottile sul tronco segna dove entra il filo (bianca = va bene,
-##    rossa = troppo lontano / troppo in alto o in basso).
-## Si aggancia alla telecamera del giocatore.
+## The axe in hand (first person), in the style of I Cut Trees: you see the tool
+## coming in, with the handle towards you and the head on the aimed point.
+##  - the side is chosen automatically: aiming at the left part of the trunk the axe
+##    comes from the left, aiming at the right from the right (in the middle the last
+##    one stays); the blade enters sideways, towards the centre of the trunk;
+##  - wheel = blade tilt (steps of 15°, 0-60°); right click =
+##    straight <-> 45° (the notch: straight hits below, tilted ones above);
+##  - left button held + mouse pulled back (towards you) = raise the axe
+##    along the arc: the higher it goes, the stronger the hit (sweet spot just before
+##    the maximum); releasing the button the axe swings forward along the arc and sinks in;
+##  - a thin line on the trunk marks where the edge enters (white = fine,
+##    red = too far / too high or too low).
+## It attaches to the player's camera.
 
 const AXE_SCENE := "res://assets/nature/tools/wooden_axe_02/wooden_axe_02.gltf"
 const FellingTree := preload("res://scripts/felling/felling_tree.gd")
-const REACH := 2.0 ## metri dagli occhi al punto colpito
-const PULL := 230.0 ## pixel di mouse per alzare l'ascia del tutto
+const REACH := 2.0 ## metres from the eyes to the hit point
+const PULL := 230.0 ## mouse pixels to raise the axe all the way
 const STRIKE_TIME := 0.14
 const STUCK_TIME := 0.25
 const BACK_TIME := 0.35
 const SOUND_DIR := "res://assets/audio/forest/"
 const TILT_MAX := 60.0
-## Modello (wooden_axe_02): manico lungo +Y, impugnatura in basso, testa in alto,
-## filo della lama verso +Z. Punti nel sistema del modello:
-const EDGE_POINT := Vector3(0.0, 0.36, 0.17) ## a metà del filo
-const GRIP_POINT := Vector3(0.0, -0.22, 0.0) ## dove la tengono le mani
-## Le mani (spalla) stanno di lato rispetto agli occhi: da qui parte il manico.
+## Model (wooden_axe_02): handle along +Y, grip at the bottom, head at the top,
+## blade edge towards +Z. Points in the model's frame:
+const EDGE_POINT := Vector3(0.0, 0.36, 0.17) ## at the middle of the edge
+const GRIP_POINT := Vector3(0.0, -0.22, 0.0) ## where the hands hold it
+## The hands (shoulder) sit to the side of the eyes: the handle starts from here.
 const SHOULDER := 0.32
-## Arco: quanto è indietro l'ascia "pronta" e alzata del tutto (gradi).
+## Arc: how far back the axe is when "ready" and fully raised (degrees).
 const READY_BACK := 14.0
 const RAISED_BACK := 58.0
-## Quanto la lama "pronta" resta staccata dal legno (metri, all'indietro lungo il colpo).
+## How far the "ready" blade stays off the wood (metres, backwards along the strike).
 const HOVER := 0.07
 
 signal message(text: String)
 signal report_ready(report: Dictionary)
 signal shake(strength: float)
 
-var forest: Node = null ## forest.gd (alberi da abbattere)
+var forest: Node = null ## forest.gd (trees to fell)
 var enabled := false
-var tilt_deg := 0.0 ## inclinazione della lama: 0 dritta, 60 molto inclinata
-var side := 1.0 ## +1 colpo da destra, -1 da sinistra (fra i due: si sta spostando)
-var state := "riposo" ## riposo, carica, colpo, piantata, ritorno
+var tilt_deg := 0.0 ## blade tilt: 0 straight, 60 strongly tilted
+var side := 1.0 ## +1 hit from the right, -1 from the left (in between: it is moving)
+var state := "idle" ## idle, charging, strike, stuck, return
 var power := 0.0
 
 var _axe: Node3D
@@ -63,9 +63,9 @@ var _locked_tilt := 0.0
 var _locked_side := 1.0
 var _locked_handle := Vector3.FORWARD
 var _hit := false
-var _from_back := 0.0 ## angolo d'arco da cui parte il movimento corrente
-var _back := READY_BACK ## angolo d'arco attuale (0 = lama sul punto mirato)
-var _side_shown := 1.0 ## lato mostrato (segue side con un po' di morbidezza)
+var _from_back := 0.0 ## arc angle the current movement starts from
+var _back := READY_BACK ## current arc angle (0 = blade on the aimed point)
+var _side_shown := 1.0 ## side shown (follows side with a bit of smoothing)
 var _tilt_shown := 0.0
 var _rmb := false
 var _target_axis := Vector3.ZERO
@@ -82,7 +82,7 @@ const LEAF_COLORS := {"beech": Color(0.82, 0.45, 0.14), "oak": Color(0.62, 0.45,
 	"birch": Color(0.94, 0.78, 0.24), "spruce": Color(0.22, 0.28, 0.13)}
 
 
-## Foglie un po' diverse tra loro (variazione di chiarezza).
+## Leaves slightly different from each other (variation in lightness).
 func _leaf_ramp() -> Gradient:
 	var g := Gradient.new()
 	g.set_color(0, Color(0.75, 0.72, 0.7))
@@ -115,7 +115,7 @@ func set_enabled(on: bool) -> void:
 	if _ui != null:
 		_ui.visible = on
 	if not on:
-		state = "riposo"
+		state = "idle"
 		_pull = 0.0
 		power = 0.0
 		_rmb = false
@@ -127,14 +127,14 @@ func tilt() -> float:
 
 
 func hint_text() -> String:
-	return "Ascia: sinistro tenuto + mouse indietro, poi lascia = colpo   " + \
-		"Rotellina / destro: inclinazione (%d°)" % int(tilt())
+	return tr("Axe: hold left + mouse back, then release = strike   ") + \
+		tr("Wheel / right click: tilt (%d°)") % int(tilt())
 
 
-# --- Mira ---------------------------------------------------------------------------
+# --- Aiming ---------------------------------------------------------------------------
 
 func _physics_process(_delta: float) -> void:
-	if not enabled or state == "carica" or state == "colpo" or state == "piantata" or _cam == null:
+	if not enabled or state == "charging" or state == "strike" or state == "stuck" or _cam == null:
 		return
 	_aim()
 
@@ -158,7 +158,7 @@ func _aim() -> void:
 		_marker.visible = false
 		return
 	_target_tree = ft
-	if not ft.is_ready() or ft.state == "cade" or ft.state == "a_terra":
+	if not ft.is_ready() or ft.state == "falling" or ft.state == "fallen":
 		_marker.visible = false
 		return
 	var p: Variant = ft.raycast(from, fwd, REACH + 1.2)
@@ -168,7 +168,7 @@ func _aim() -> void:
 	var point: Vector3 = p
 	var axis := ft.axis_world(ft.local_height(point))
 	_target_axis = axis
-	# il lato si sceglie da solo: dove si mira rispetto all'asse del tronco
+	# the side is chosen automatically: where you aim relative to the trunk axis
 	var right := _cam.global_transform.basis.x
 	right.y = 0.0
 	right = right.normalized()
@@ -186,17 +186,17 @@ func _aim() -> void:
 	var dist := from.distance_to(point)
 	var h := ft.local_height(point)
 	if dist > REACH:
-		_target_msg = "Avvicinati"
+		_target_msg = "Get closer"
 	elif h > FellingTree.CUT_MAX:
-		_target_msg = "Più in basso"
+		_target_msg = "Lower"
 	elif h < FellingTree.CUT_MIN:
-		_target_msg = "Più in alto"
+		_target_msg = "Higher"
 	else:
 		_target_ok = true
 	_place_marker(point, sw, tilt(), _target_ok)
 
 
-## Manico: dalle mani (di lato agli occhi, dal lato del colpo) alla testa sul punto.
+## Handle: from the hands (beside the eyes, on the side of the hit) to the head on the point.
 func _handle_for(point: Vector3, from_side: float) -> Vector3:
 	var right := _cam.global_transform.basis.x
 	right.y = 0.0
@@ -210,8 +210,8 @@ func _handle_for(point: Vector3, from_side: float) -> Vector3:
 	return h.normalized()
 
 
-## Direzione in cui viaggia la lama (orizzontale): perpendicolare al manico (il
-## filo è parallelo al manico) e verso il centro del tronco.
+## Direction the blade travels (horizontal): perpendicular to the handle (the
+## edge is parallel to the handle) and towards the centre of the trunk.
 func _swing_for(point: Vector3, axis: Vector3, from_side: float) -> Vector3:
 	var h := _handle_for(point, from_side)
 	var s := Vector3.UP.cross(h).normalized()
@@ -222,7 +222,7 @@ func _swing_for(point: Vector3, axis: Vector3, from_side: float) -> Vector3:
 	return s
 
 
-# --- Ingresso -----------------------------------------------------------------------
+# --- Input -----------------------------------------------------------------------
 
 func _input(event: InputEvent) -> void:
 	if not enabled or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
@@ -231,9 +231,9 @@ func _input(event: InputEvent) -> void:
 	if mb != null:
 		match mb.button_index:
 			MOUSE_BUTTON_LEFT:
-				if mb.pressed and state == "riposo" and not _rmb:
+				if mb.pressed and state == "idle" and not _rmb:
 					_begin_charge()
-				elif not mb.pressed and state == "carica":
+				elif not mb.pressed and state == "charging":
 					_release()
 				get_viewport().set_input_as_handled()
 			MOUSE_BUTTON_RIGHT:
@@ -253,19 +253,19 @@ func _input(event: InputEvent) -> void:
 				get_viewport().set_input_as_handled()
 	elif event is InputEventMouseMotion:
 		var rel := (event as InputEventMouseMotion).relative
-		if state == "carica":
-			# alzare l'ascia: mouse verso di sé (in giù sullo schermo)
+		if state == "charging":
+			# raise the axe: mouse towards you (down on the screen)
 			_pull = clampf(_pull + rel.y, 0.0, PULL * 1.15)
 			power = clampf(_pull / PULL, 0.0, 1.0)
 			get_viewport().set_input_as_handled()
 
 
 func _tilt_changed() -> void:
-	message.emit("Lama: %s" % ("dritta" if tilt() < 1.0 else "inclinata %d°" % int(round(tilt()))))
+	message.emit(tr("Blade: %s") % (tr("straight") if tilt() < 1.0 else tr("tilted %d°") % int(round(tilt()))))
 
 
 func _begin_charge() -> void:
-	state = "carica"
+	state = "charging"
 	_pull = 0.0
 	power = 0.0
 	_locked_side = 1.0 if side >= 0.0 else -1.0
@@ -281,13 +281,13 @@ func _release() -> void:
 	_from_back = _back
 	_t = 0.0
 	if power < 0.12:
-		state = "ritorno"
+		state = "return"
 		return
-	state = "colpo"
+	state = "strike"
 	_hit = false
 
 
-# --- Animazione ------------------------------------------------------------------------
+# --- Animation ------------------------------------------------------------------------
 
 func _process(delta: float) -> void:
 	if not _forest_hooked and forest != null and forest.has_signal("tree_hit"):
@@ -301,7 +301,7 @@ func _process(delta: float) -> void:
 	_tilt_shown = lerpf(_tilt_shown, tilt_deg, k)
 	var aiming := _target_ok and _target_tree != null
 	match state:
-		"riposo":
+		"idle":
 			if aiming:
 				_back = lerpf(_back, READY_BACK, k)
 				_set_world(_arc_pose(_target_point, _swing_for(_target_point, _target_axis, _side_shown), _tilt_shown, _handle_for(_target_point, _side_shown), _back, HOVER), k)
@@ -309,14 +309,14 @@ func _process(delta: float) -> void:
 				_back = READY_BACK
 				var bob := sin(Time.get_ticks_msec() * 0.0021) * 0.004
 				_axe.transform = _axe.transform.interpolate_with(_hold_pose().translated_local(Vector3(0, bob, 0)), k)
-		"carica":
+		"charging":
 			var goal := lerpf(READY_BACK, RAISED_BACK, power)
 			_back = lerpf(_back, goal, 1.0 - exp(-delta * 18.0))
 			if _locked_tree != null:
 				_set_world(_arc_pose(_locked_point, _locked_swing, _locked_tilt, _locked_handle, _back, HOVER), 1.0)
 			else:
 				_axe.transform = _axe.transform.interpolate_with(_hold_pose().rotated_local(Vector3.RIGHT, deg_to_rad(-60.0 * power)), k)
-		"colpo":
+		"strike":
 			_t += delta / STRIKE_TIME
 			var e := _ease_in(minf(_t, 1.0))
 			_back = lerpf(_from_back, 0.0, e)
@@ -326,18 +326,18 @@ func _process(delta: float) -> void:
 				_axe.transform = _axe.transform.interpolate_with(_hold_pose().rotated_local(Vector3.RIGHT, deg_to_rad(40.0)), e)
 			if _t >= 1.0:
 				_impact()
-				state = "piantata" if _hit else "ritorno"
+				state = "stuck" if _hit else "return"
 				_t = 0.0
 				_from_back = _back
-		"piantata":
+		"stuck":
 			_t += delta / STUCK_TIME
 			var shake_k := (1.0 - _t) * 1.5
 			_set_world(_arc_pose(_locked_point, _locked_swing, _locked_tilt, _locked_handle, sin(_t * 50.0) * shake_k), 1.0)
 			if _t >= 1.0:
-				state = "ritorno"
+				state = "return"
 				_t = 0.0
 				_from_back = 0.0
-		"ritorno":
+		"return":
 			_t += delta / BACK_TIME
 			_back = lerpf(_from_back, READY_BACK, _ease_out(minf(_t, 1.0)))
 			if _locked_tree != null and aiming:
@@ -345,7 +345,7 @@ func _process(delta: float) -> void:
 			else:
 				_axe.transform = _axe.transform.interpolate_with(_hold_pose(), _ease_out(minf(_t, 1.0)))
 			if _t >= 1.0:
-				state = "riposo"
+				state = "idle"
 	if _ui != null:
 		_ui.queue_redraw()
 
@@ -358,7 +358,7 @@ static func _ease_out(x: float) -> float:
 	return 1.0 - pow(1.0 - x, 3.0)
 
 
-## Posa a riposo (niente da colpire): ascia tenuta di fianco, testa in su.
+## Rest pose (nothing to hit): axe held at the side, head up.
 func _hold_pose() -> Transform3D:
 	var hands := Vector3(0.3, -0.44, -0.4)
 	var head := Vector3(-0.22, 0.82, -0.52)
@@ -369,29 +369,29 @@ func _hold_pose() -> Transform3D:
 	return Transform3D(b, hands - b * GRIP_POINT)
 
 
-## Posa dell'ascia nel mondo lungo l'arco del colpo.
-##  point: dove il filo tocca il legno; swing: direzione in cui viaggia la lama
-##  (orizzontale); tilt: inclinazione in gradi; handle: direzione del manico
-##  (orizzontale, dalle mani alla testa); back: gradi d'arco indietro (0 = lama
-##  nel legno); hover: quanto la lama resta staccata dal legno.
-## A colpo arrivato il manico va dalle mani alla testa (verso il legno), il filo è
-## parallelo al manico e la lama guarda nella direzione di viaggio, piegata in giù
-## di tilt. Indietro sull'arco si ruota attorno alla normale del piano del colpo,
-## con il perno vicino alle mani.
+## Pose of the axe in the world along the strike arc.
+##  point: where the edge touches the wood; swing: direction the blade travels
+##  (horizontal); tilt: tilt in degrees; handle: handle direction
+##  (horizontal, from the hands to the head); back: arc degrees backwards (0 = blade
+##  in the wood); hover: how far the blade stays off the wood.
+## When the hit lands the handle goes from the hands to the head (towards the wood), the
+## edge is parallel to the handle and the blade faces the travel direction, bent down
+## by tilt. Backwards along the arc it rotates around the normal of the strike plane,
+## with the pivot near the hands.
 func _arc_pose(point: Vector3, swing: Vector3, tilt_d: float, handle: Vector3, back: float, hover := 0.0) -> Transform3D:
 	var s := Vector3(swing.x, 0.0, swing.z).normalized()
 	var a := deg_to_rad(tilt_d)
-	var t := (s * cos(a) - Vector3.UP * sin(a)).normalized() # viaggio della lama
+	var t := (s * cos(a) - Vector3.UP * sin(a)).normalized() # blade travel
 	var y := Vector3(handle.x, 0.0, handle.z).normalized()
 	var z := (t - y * t.dot(y)).normalized()
 	var x := y.cross(z).normalized()
 	var b := Basis(x, y, z)
 	point -= t * hover
 	var hit_xf := Transform3D(b, point - b * EDGE_POINT)
-	# perno dell'arco: un po' oltre le mani, lungo il manico
+	# arc pivot: a bit beyond the hands, along the handle
 	var pivot := point - y * 0.95
-	var n := t.cross(y).normalized() # normale del piano dell'arco
-	# il verso: tornando indietro la testa deve allontanarsi dal legno (contro t)
+	var n := t.cross(y).normalized() # normal of the arc plane
+	# the direction: going back the head must move away from the wood (against t)
 	var probe := (point - pivot).rotated(n, 0.1) + pivot
 	if (probe - point).dot(t) > 0.0:
 		n = -n
@@ -400,13 +400,13 @@ func _arc_pose(point: Vector3, swing: Vector3, tilt_d: float, handle: Vector3, b
 	return to_pivot * rot * to_pivot.affine_inverse() * hit_xf
 
 
-## Mette l'ascia (figlia della telecamera) nella posa data nel mondo.
+## Puts the axe (child of the camera) in the given pose in the world.
 func _set_world(world: Transform3D, k: float) -> void:
 	var local := _cam.global_transform.affine_inverse() * world
 	_axe.transform = _axe.transform.interpolate_with(local, k)
 
 
-# --- Il colpo arriva ----------------------------------------------------------------------
+# --- The hit lands ----------------------------------------------------------------------
 
 func _impact() -> void:
 	var ft := _locked_tree
@@ -437,19 +437,19 @@ func _on_creak(level: float, ft: FellingTree) -> void:
 	if _creak_cool <= 0.0:
 		_creak_cool = 2.5 - level
 		_play("tree_creak", ft.global_position + Vector3.UP * 1.2, -4.0 + level * 4.0)
-		message.emit("L'albero scricchiola…" if level < 0.6 else "Sta per cadere!")
+		message.emit(tr("The tree creaks…") if level < 0.6 else tr("It's about to fall!"))
 
 
 func _on_fell(report: Dictionary, ft: FellingTree) -> void:
-	# la cerniera che si strappa, poi il fruscio della chioma che scende
+	# the hinge tearing, then the rustle of the crown coming down
 	_play("tree_creak", ft.global_position + Vector3.UP * 1.2, 4.0)
 	_play("leaves_rustle", ft.global_position + Vector3.UP * ft.tree_height * 0.6, 0.0, 30.0)
-	message.emit("Cade!")
+	message.emit(tr("Timber!"))
 	report_ready.emit(report)
 
 
-## Lo schianto: tonfo profondo, rami che si spezzano, foglie e polvere; la visuale
-## trema tanto più quanto si è vicini.
+## The crash: deep thud, breaking branches, leaves and dust; the view
+## shakes more the closer you are.
 func _on_landed(strength: float, ft: FellingTree) -> void:
 	var at := ft.impact_point
 	var dist := _cam.global_position.distance_to(at)
@@ -473,7 +473,7 @@ func _on_landed(strength: float, ft: FellingTree) -> void:
 		return
 
 
-## Un albero preso in pieno dal fusto che cade: schiocco dei rami e foglie.
+## A tree hit squarely by the falling trunk: snapping branches and leaves.
 func _on_tree_hit(point: Vector3, strength: float) -> void:
 	_play("tree_creak", point, -2.0 + strength * 4.0, 30.0)
 	_play("leaves_rustle", point, -2.0, 25.0)
@@ -485,8 +485,8 @@ func _on_tree_hit(point: Vector3, strength: float) -> void:
 	l.finished.connect(l.queue_free)
 
 
-## Il tonfo "nel petto": una parte non posizionale, così l'impatto si sente anche
-## se il punto è lontano o coperto (volume in base alla distanza).
+## The thud "in the chest": a non-positional part, so the impact is heard even
+## if the point is far away or covered (volume based on distance).
 func _flat_thump(k: float) -> void:
 	if not _sounds.has("tree_thud"):
 		return
@@ -500,7 +500,7 @@ func _flat_thump(k: float) -> void:
 	pl.finished.connect(pl.queue_free)
 
 
-# --- Effetti --------------------------------------------------------------------------
+# --- Effects --------------------------------------------------------------------------
 
 func _make_marker() -> void:
 	_marker = MeshInstance3D.new()
@@ -583,7 +583,7 @@ func _make_particles() -> void:
 	_leaves.color = Color(1, 1, 1)
 	_leaves.color_initial_ramp = _leaf_ramp()
 	add_child(_leaves)
-	# polvere e briciole di foglie secche sollevate dall'urto
+	# dust and crumbs of dry leaves raised by the impact
 	_dust = CPUParticles3D.new()
 	_dust.top_level = true
 	_dust.emitting = false
@@ -635,7 +635,7 @@ func _load_sounds() -> void:
 		if not name.ends_with(".wav") and not name.ends_with(".ogg"):
 			continue
 		var key := name.get_basename()
-		# ascia_colpo_03 -> ascia_colpo
+		# axe_hit_03 -> axe_hit
 		var parts := key.rsplit("_", true, 1)
 		if parts.size() == 2 and parts[1].is_valid_int():
 			key = parts[0]
@@ -669,7 +669,7 @@ func _play(key: String, at: Vector3, db: float, unit := 8.0) -> void:
 	p.finished.connect(p.queue_free)
 
 
-# --- Interfaccia: forza del colpo e inclinazione -------------------------------------------
+# --- Interface: strike power and tilt -------------------------------------------
 
 func _make_ui() -> void:
 	var layer := CanvasLayer.new()
@@ -686,8 +686,8 @@ func _draw_ui() -> void:
 	var sz := _ui.size
 	var c := sz * 0.5
 	var font := ThemeDB.fallback_font
-	# lato del colpo e inclinazione della lama: un trattino che gira (la lama vista
-	# di taglio) con una freccetta dal lato da cui arriva il colpo
+	# side of the hit and blade tilt: a small dash that turns (the blade seen
+	# edge-on) with a little arrow on the side the hit comes from
 	var a := deg_to_rad(_tilt_shown) * (1.0 if _side_shown >= 0.0 else -1.0)
 	var d := Vector2(cos(a), sin(a)) * 14.0
 	var lc := Color(1, 1, 1, 0.55 if not _rmb else 0.9)
@@ -697,10 +697,10 @@ func _draw_ui() -> void:
 	_ui.draw_line(o + Vector2(sx, 0), o + Vector2(sx * 0.55, 0), lc, 2.0, true)
 	_ui.draw_line(o + Vector2(sx * 0.55, 0), o + Vector2(sx * 0.75, -5), lc, 2.0, true)
 	_ui.draw_line(o + Vector2(sx * 0.55, 0), o + Vector2(sx * 0.75, 5), lc, 2.0, true)
-	if _target_msg != "" and state == "riposo":
-		_ui.draw_string(font, c + Vector2(22, -14), _target_msg, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(1, 1, 1, 0.8))
-	if state == "carica":
-		# barra della forza: si riempie alzando l'ascia, verde nel punto dolce
+	if _target_msg != "" and state == "idle":
+		_ui.draw_string(font, c + Vector2(22, -14), tr(_target_msg), HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(1, 1, 1, 0.8))
+	if state == "charging":
+		# power bar: fills as the axe is raised, green in the sweet spot
 		var w := 110.0
 		var r := Rect2(c + Vector2(-w * 0.5, 46), Vector2(w, 6))
 		_ui.draw_rect(r, Color(0, 0, 0, 0.35))

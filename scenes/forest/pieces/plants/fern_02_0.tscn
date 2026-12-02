@@ -10,6 +10,6 @@ model = "fern_02"
 autumn = 0.65
 view_distance = 48.0
 
-[node name="Modello" type="MeshInstance3D" parent="." unique_id=890384614]
+[node name="Model" type="MeshInstance3D" parent="." unique_id=890384614]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.03326887, 0.03051028, -0.024970412)
 mesh = ExtResource("2_knn8l")

@@ -1,6 +1,6 @@
 extends Node3D
-## Scena del banco da lavoro: collega visuale, pezzo di legno, attrezzi,
-## trucioli e interfaccia, e smista i comandi di mouse e tastiera.
+## Workbench scene: connects the view, the piece of wood, the tools,
+## the shavings and the interface, and dispatches mouse and keyboard commands.
 
 const BenchCamera := preload("res://scripts/bench_camera.gd")
 const WoodPiece := preload("res://scripts/wood/wood_piece.gd")
@@ -11,20 +11,20 @@ const Sfx := preload("res://scripts/fx/sfx.gd")
 const GuideShapes := preload("res://scripts/wood/guide_shapes.gd")
 const LookPresets := preload("res://scripts/level/look_presets.gd")
 
-const QUALITY_NAMES := ["Bassa", "Media", "Alta"]
-## Viste da editor 3D: [nome, faccia del pezzo verso di te, lato del pezzo in alto sullo schermo].
-## L'ultima (3/4) è la posa di partenza.
+const QUALITY_NAMES := ["Low", "Medium", "High"]
+## 3D-editor-style views: [name, piece face towards you, piece side at the top of the screen].
+## The last one (3/4) is the starting pose.
 const VIEWS := [
-	["Sopra", Vector3(0, 1, 0), Vector3(0, 0, -1)],
-	["Sotto", Vector3(0, -1, 0), Vector3(0, 0, 1)],
-	["Davanti", Vector3(0, 0, 1), Vector3(0, 1, 0)],
-	["Dietro", Vector3(0, 0, -1), Vector3(0, 1, 0)],
-	["Sinistra", Vector3(-1, 0, 0), Vector3(0, 1, 0)],
-	["Destra", Vector3(1, 0, 0), Vector3(0, 1, 0)],
+	["Top", Vector3(0, 1, 0), Vector3(0, 0, -1)],
+	["Bottom", Vector3(0, -1, 0), Vector3(0, 0, 1)],
+	["Front", Vector3(0, 0, 1), Vector3(0, 1, 0)],
+	["Back", Vector3(0, 0, -1), Vector3(0, 1, 0)],
+	["Left", Vector3(-1, 0, 0), Vector3(0, 1, 0)],
+	["Right", Vector3(1, 0, 0), Vector3(0, 1, 0)],
 	["3/4", Vector3.ZERO, Vector3.ZERO],
 ]
-const STEP_ANGLE := PI / 12.0 ## 15° per le frecce
-const GUIDE_NAMES := ["spenta", "visibile", "visibile e protetta"]
+const STEP_ANGLE := PI / 12.0 ## 15° for the arrow keys
+const GUIDE_NAMES := ["off", "visible", "visible and protected"]
 
 @onready var camera: BenchCamera = $Camera
 @onready var piece: WoodPiece = $WoodPiece
@@ -37,11 +37,11 @@ var quality := 1
 var _rewind_hold := 0.0
 var _rewind_timer := 0.0
 var _rotating := false
-var _alt_rotating := false ## rotazione con Alt + tasto sinistro (trackpad)
+var _alt_rotating := false ## rotation with Alt + left button (trackpad)
 var _panning := false
 var _perf_timer := 0.0
-## Stili grafici (F6). Il banco li gestisce solo quando è la scena principale:
-## dentro la casetta se ne occupa cabin.gd (che aggiorna anche look_name).
+## Graphic styles (F6). The bench handles them only when it is the main scene:
+## inside the cabin cabin.gd takes care of it (and also updates look_name).
 var looks: LookPresets = null
 var look_name: String = LookPresets.NAMES[0]
 var _standalone := false
@@ -82,17 +82,17 @@ func _ready() -> void:
 		_spoon_test.call_deferred()
 	elif "--views" in OS.get_cmdline_user_args():
 		_views_test.call_deferred()
-	elif "--campione" in OS.get_cmdline_user_args():
+	elif "--reference" in OS.get_cmdline_user_args():
 		_reference_test.call_deferred()
 	elif "--marks" in OS.get_cmdline_user_args():
 		_marks_test.call_deferred()
-	elif "--carta" in OS.get_cmdline_user_args():
+	elif "--sandpaper" in OS.get_cmdline_user_args():
 		_sand_test.call_deferred()
 	elif "--saw" in OS.get_cmdline_user_args():
 		_saw_test.call_deferred()
 	elif "--knife" in OS.get_cmdline_user_args():
 		_knife_ortho_test.call_deferred()
-	elif "--analisi" in OS.get_cmdline_user_args():
+	elif "--analysis" in OS.get_cmdline_user_args():
 		_analysis_test.call_deferred()
 	elif "--looks" in OS.get_cmdline_user_args() and _standalone:
 		_looks_test.call_deferred()
@@ -103,7 +103,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		var mb := event as InputEventMouseButton
 		match mb.button_index:
 			MOUSE_BUTTON_LEFT:
-				# trackpad: Alt + trascina = ruota (Alt + Maiusc = sposta), come in Blender
+				# trackpad: Alt + drag = rotate (Alt + Shift = move), as in Blender
 				if mb.pressed and mb.alt_pressed and not tools.is_busy():
 					_rotating = true
 					_alt_rotating = true
@@ -115,7 +115,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				else:
 					tools.release(mb.position)
 			MOUSE_BUTTON_RIGHT:
-				# anche mentre si sega: il piano del taglio gira con il pezzo
+				# also while sawing: the cut plane turns with the piece
 				_rotating = mb.pressed and _can_turn()
 			MOUSE_BUTTON_MIDDLE:
 				_panning = mb.pressed
@@ -127,19 +127,19 @@ func _unhandled_input(event: InputEvent) -> void:
 					camera.zoom(-1.0)
 	elif event is InputEventMouseMotion:
 		var mm := event as InputEventMouseMotion
-		# segando, Alt (trackpad) o il tasto destro girano il pezzo invece di segare
+		# while sawing, Alt (trackpad) or the right button turn the piece instead of sawing
 		var saw_turn := tools.is_sawing() and (_rotating or mm.alt_pressed)
 		if _rotating or saw_turn:
 			if mm.shift_pressed:
 				piece.move_by(camera.global_transform.basis, mm.relative)
 			else:
-				# rotazione libera: si torna in prospettiva, come negli editor 3D
+				# free rotation: back to perspective, as in 3D editors
 				camera.set_ortho(false)
 				piece.rotate_by(camera.global_transform.basis, mm.relative)
 		elif _panning:
 			camera.pan(mm.relative)
 		tools.pointer_moved(mm.position, Vector2.ZERO if saw_turn else mm.relative)
-	# trackpad: pizzico = zoom; due dita = zoom (con Maiusc sposta lo sguardo)
+	# trackpad: pinch = zoom; two fingers = zoom (with Shift it pans the view)
 	elif event is InputEventMagnifyGesture:
 		camera.zoom(((event as InputEventMagnifyGesture).factor - 1.0) * 8.0)
 	elif event is InputEventPanGesture:
@@ -149,24 +149,24 @@ func _unhandled_input(event: InputEvent) -> void:
 		else:
 			camera.zoom(-pg.delta.y * 0.5)
 	elif event is InputEventKey and (event as InputEventKey).keycode == KEY_SHIFT:
-		# Maiusc tenuto: passata sottile per coltelli e sgorbia
+		# Shift held: thin pass for knives and gouge
 		tools.fine = event.is_pressed()
 	elif event is InputEventKey and event.is_pressed() and not event.is_echo():
 		var k := event as InputEventKey
 		if k.keycode >= KEY_1 and k.keycode <= KEY_8:
 			tools.select_tool(k.keycode - KEY_1)
 		elif k.keycode == KEY_Z:
-			# Z (o Ctrl+Z): un passo indietro; tenendo premuto Z continua a riavvolgere.
-			# Non durante un gesto: a metà di un taglio di sega il legno tornerebbe
-			# indietro ma la lama resterebbe in fondo, lasciando il solco mezzo vuoto.
+			# Z (or Ctrl+Z): one step back; holding Z keeps rewinding.
+			# Not during a gesture: halfway through a saw cut the wood would go
+			# back but the blade would stay at the bottom, leaving the kerf half empty.
 			if not tools.is_busy():
 				_rewind_step()
 			_rewind_hold = 0.0
 		elif k.keycode == KEY_T:
 			tools.toggle_grit()
 			_update_status()
-		# tastierino numerico come in Blender: 7 sopra, 1 davanti, 3 destra,
-		# con Ctrl la faccia opposta; 5 = vista 3/4
+		# numeric keypad as in Blender: 7 top, 1 front, 3 right,
+		# with Ctrl the opposite face; 5 = 3/4 view
 		elif k.keycode == KEY_KP_7:
 			snap_view(1 if k.ctrl_pressed else 0)
 		elif k.keycode == KEY_KP_1:
@@ -175,8 +175,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			snap_view(4 if k.ctrl_pressed else 5)
 		elif k.keycode == KEY_KP_5:
 			snap_view(6)
-		# frecce: scatti di 15° (Ctrl = 90°); Maiusc + ←/→ gira nel piano dello
-		# schermo, così il pezzo si mette in piedi o sdraiato senza perdere la vista
+		# arrows: 15° steps (Ctrl = 90°); Shift + ←/→ rolls in the screen plane,
+		# so the piece stands up or lies down without losing the view
 		elif k.keycode == KEY_LEFT or k.keycode == KEY_RIGHT:
 			var s := -1.0 if k.keycode == KEY_LEFT else 1.0
 			if k.shift_pressed:
@@ -210,7 +210,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			else:
 				_timer_toggle()
 		elif k.keycode == KEY_M:
-			# un'altra forma da intagliare, su un pezzo grezzo nuovo
+			# another shape to carve, on a new raw piece
 			piece.cycle_shape()
 			_update_status()
 		elif k.keycode == KEY_DELETE or k.keycode == KEY_BACKSPACE:
@@ -221,16 +221,16 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif k.keycode == KEY_F4:
 			set_quality((quality + 1) % QUALITY_NAMES.size())
 		elif k.keycode == KEY_F6 and looks != null:
-			# dentro la casetta looks è null: F6 lo gestisce cabin.gd
+			# inside the cabin looks is null: cabin.gd handles F6
 			looks.next()
 			look_name = looks.current_name()
-			show_toast("Stile grafico: " + look_name)
+			show_toast(tr("Graphic style: %s") % look_name)
 			_update_status()
 		elif k.keycode == KEY_H:
 			hud.toggle_help()
 
 
-## Cronometro (K): per misurare quanto ci si mette a intagliare una forma.
+## Stopwatch (K): to measure how long it takes to carve a shape.
 var timer_running := false
 var timer_seconds := 0.0
 
@@ -268,7 +268,7 @@ func _process(delta: float) -> void:
 		spin += 1.0
 	if spin != 0.0 and _can_turn():
 		piece.spin(spin * delta * 1.6)
-	# riavvolgimento continuo: dopo mezzo secondo con Z premuto, sempre più veloce
+	# continuous rewind: after half a second with Z held, faster and faster
 	if Input.is_key_pressed(KEY_Z) and not tools.is_busy():
 		_rewind_hold += delta
 		_rewind_timer -= delta
@@ -286,9 +286,9 @@ func _process(delta: float) -> void:
 		_update_status()
 
 
-## Qualità grafica. Media e Bassa disegnano il 3D a risoluzione ridotta e lo
-## riscalano con AMD FSR 1.0 (nitido e leggero); l'interfaccia resta a piena
-## risoluzione. Bassa spegne anche occlusione ambientale e bagliore.
+## Graphics quality. Medium and Low render the 3D at reduced resolution and
+## upscale it with AMD FSR 1.0 (sharp and light); the interface stays at full
+## resolution. Low also turns off ambient occlusion and glow.
 func set_quality(q: int) -> void:
 	quality = clampi(q, 0, QUALITY_NAMES.size() - 1)
 	var vp := get_viewport()
@@ -315,14 +315,14 @@ func set_quality(q: int) -> void:
 			env.glow_enabled = true
 			RenderingServer.directional_shadow_atlas_set_size(4096, true)
 			chips.max_bodies = 160
-	# in Bassa gli stili con le foto leggono solo il colore (niente normal map)
+	# in Low the photo-based styles read only the colour (no normal map)
 	if looks != null:
 		looks.set_quality(quality)
 	_update_status()
 
 
-# Con la sagoma accesa, accanto al cursore: quanto legno manca alla forma finale
-# in quel punto (per sapere quanto scavare la coppa, quanto togliere col coltello).
+# With the guide on, next to the cursor: how much wood is missing to the final shape
+# at that point (to know how deep to hollow the bowl, how much to remove with the knife).
 func _update_cursor_info() -> void:
 	var hp := tools.hover_point()
 	var d := NAN
@@ -333,34 +333,34 @@ func _update_cursor_info() -> void:
 		return
 	var mm := d * 1000.0
 	var pos := camera.unproject_position(hp)
-	# coltelli e sgorbia: cosa lascerà questa passata (come l'anteprima colorata)
+	# knives and gouge: what this pass will leave (like the coloured preview)
 	var left := tools.pass_left * 1000.0
 	var sanding := tools.current == ToolController.SAND or tools.current == ToolController.SCRAPER
-	# una sola tolleranza per tutto il gioco (vedi WoodPiece.TOL_ON / TOL_OVER):
-	# entro 0,6 mm sopra o 1 mm sotto la forma sei "sulla forma"
+	# a single tolerance for the whole game (see WoodPiece.TOL_ON / TOL_OVER):
+	# within 0.6 mm above or 1 mm below the shape you are "on the shape"
 	var on := WoodPiece.TOL_ON * 1000.0
 	var over := WoodPiece.TOL_OVER * 1000.0
 	if sanding and not is_nan(left) and left < -over:
-		hud.set_cursor_info("qui consumi la forma", pos, Color(1.0, 0.45, 0.4))
+		hud.set_cursor_info(tr("here you wear down the shape"), pos, Color(1.0, 0.45, 0.4))
 	elif mm > on and not is_nan(left) and left < on and not sanding:
 		if left < -over:
-			hud.set_cursor_info("mancano %.1f mm\nquesta passata va oltre di %.1f mm" % [mm, -left], pos, Color(1.0, 0.45, 0.4))
+			hud.set_cursor_info(tr("%.1f mm missing") % mm + "\n" + tr("this pass overshoots by %.1f mm") % -left, pos, Color(1.0, 0.45, 0.4))
 		else:
-			hud.set_cursor_info("mancano %.1f mm\nultima passata" % mm, pos, Color(1.0, 0.7, 0.35))
+			hud.set_cursor_info(tr("%.1f mm missing") % mm + "\n" + tr("last pass"), pos, Color(1.0, 0.7, 0.35))
 	elif mm > 15.0:
-		hud.set_cursor_info("mancano più di 15 mm", pos, Color(0.95, 0.75, 0.65))
+		hud.set_cursor_info(tr("more than 15 mm missing"), pos, Color(0.95, 0.75, 0.65))
 	elif mm > on:
-		hud.set_cursor_info("mancano %.1f mm" % mm, pos, Color(0.75, 0.85, 1.0) if mm > 3.0 else Color(1.0, 0.9, 0.55))
+		hud.set_cursor_info(tr("%.1f mm missing") % mm, pos, Color(0.75, 0.85, 1.0) if mm > 3.0 else Color(1.0, 0.9, 0.55))
 	elif mm >= -over:
-		hud.set_cursor_info("sulla forma", pos, Color(0.6, 1.0, 0.6))
+		hud.set_cursor_info(tr("on the shape"), pos, Color(0.6, 1.0, 0.6))
 	else:
-		hud.set_cursor_info("troppo: %.1f mm" % -mm, pos, Color(1.0, 0.45, 0.4))
+		hud.set_cursor_info(tr("too much: %.1f mm") % -mm, pos, Color(1.0, 0.45, 0.4))
 
 
-## Allinea il pezzo a una vista: la faccia scelta guarda dritta verso di te
-## (perpendicolare alla visuale), con il lato indicato in alto sullo schermo.
-## Si può girare il pezzo: a mani libere, oppure mentre si sega (per guardare il
-## taglio da un'altra parte: il piano della sega è attaccato al pezzo e gira con lui).
+## Aligns the piece to a view: the chosen face looks straight at you
+## (perpendicular to the view), with the given side at the top of the screen.
+## The piece can be turned: with free hands, or while sawing (to look at the
+## cut from another side: the saw plane is attached to the piece and turns with it).
 func _can_turn() -> bool:
 	return not tools.is_busy() or tools.is_sawing()
 
@@ -370,21 +370,21 @@ func snap_view(i: int) -> void:
 		return
 	var v: Array = VIEWS[i]
 	var face: Vector3 = v[1]
-	# le viste delle facce sono ortogonali (si mira dritto); la 3/4 è in prospettiva
+	# the face views are orthographic (you aim straight); the 3/4 is in perspective
 	camera.set_ortho(face != Vector3.ZERO)
 	_update_status()
 	if face == Vector3.ZERO:
-		piece.set_goal_basis(Basis()) # 3/4: la posa di partenza sul banco
+		piece.set_goal_basis(Basis()) # 3/4: the starting pose on the bench
 		return
 	var up: Vector3 = v[2]
-	var local := Basis(up.cross(face), up, face) # destra, su, verso di te (nel pezzo)
+	var local := Basis(up.cross(face), up, face) # right, up, towards you (in the piece)
 	var cb := camera.global_transform.basis
-	var world := Basis(cb.x, cb.y, cb.z) # destra, su, verso di te (sullo schermo)
+	var world := Basis(cb.x, cb.y, cb.z) # right, up, towards you (on the screen)
 	piece.set_goal_basis(world * local.transposed())
 
 
-## Gira il pezzo nel piano dello schermo (attorno alla linea di vista):
-## positivo = senso orario. La faccia rivolta verso di te resta la stessa.
+## Rolls the piece in the screen plane (around the line of sight):
+## positive = clockwise. The face towards you stays the same.
 func roll_step(angle: float) -> void:
 	if not _can_turn():
 		return
@@ -398,24 +398,26 @@ func _rewind_step() -> void:
 
 
 func _update_status() -> void:
-	var guide: String = GUIDE_NAMES[piece.guide_mode]
+	var guide: String = tr(GUIDE_NAMES[piece.guide_mode])
 	if piece.guide_mode != 0 and not piece.guide_ready:
-		guide += " (in preparazione...)"
+		guide += " " + tr("(preparing...)")
 	var legend := ""
 	if piece.guide_mode != 0:
-		legend = "\nSegni: matita = contorno, linee blu = ogni 1,5 mm alla forma, rosso = troppo"
-	hud.set_status("Forma (M): %s    Riavvolgi (tieni Z): %d passi    Carta vetrata (T): grana %s    Visuale (P): %s\nSagoma guida (G): %s    Sega (V): %s    Qualità grafica (F4): %s    Stile (F6): %s" % [
-		GuideShapes.NAMES[piece.guide_shape], piece.undo_count(), ToolController.GRIT_NAMES[tools.grit],
-		"ortogonale" if camera.ortho else "prospettiva", guide,
-		"orizzontale" if tools.saw_horizontal else "verticale", QUALITY_NAMES[quality], look_name] + legend)
+		legend = "\n" + tr("Marks: pencil = outline, blue lines = every 1.5 mm to the shape, red = too much")
+	var line1 := tr("Shape (M): %s    Rewind (hold Z): %d steps    Sandpaper (T): grit %s    View (P): %s") % [
+		tr(GuideShapes.NAMES[piece.guide_shape]), piece.undo_count(), tr(ToolController.GRIT_NAMES[tools.grit]),
+		tr("orthographic") if camera.ortho else tr("perspective")]
+	var line2 := tr("Guide (G): %s    Saw (V): %s    Graphics quality (F4): %s    Style (F6): %s") % [
+		guide, tr("horizontal") if tools.saw_horizontal else tr("vertical"), tr(QUALITY_NAMES[quality]), look_name]
+	hud.set_status(line1 + "\n" + line2 + legend)
 
 
-# Il contatore dice quanto tempo serve per ricalcolare il legno dopo ogni gesto.
-# Il budget è circa 4-5 ms su 16,6 ms di un frame a 60 fps.
+# The counter says how long it takes to recompute the wood after each gesture.
+# The budget is about 4-5 ms out of the 16.6 ms of a 60 fps frame.
 func _perf_text() -> String:
 	var avg := piece.avg_edit_ms
-	var verdict := "ok per GDScript" if avg < 5.0 else "sopra il budget: candidato al C++"
-	return "Lavorazione del legno: ultimo %.1f ms   media %.1f ms   picco %.1f ms   (%s)\nCollisioni %.1f ms   scheda video %.1f ms   FPS %d   triangoli %d   trucioli %d   voxel %.1f mm" % [
+	var verdict := "ok for GDScript" if avg < 5.0 else "over budget: C++ candidate"
+	return "Wood working: last %.1f ms   mean %.1f ms   peak %.1f ms   (%s)\nCollisions %.1f ms   GPU %.1f ms   FPS %d   triangles %d   shavings %d   voxel %.1f mm" % [
 		piece.last_edit_ms, avg, piece.peak_edit_ms, verdict, piece.last_collision_ms, _gpu_ms(),
 		Engine.get_frames_per_second(), piece.triangle_count, chips.count(), piece.voxel_size * 1000.0]
 
@@ -436,18 +438,18 @@ func _on_crumbs(pos: Vector3, volume: float, color: Color) -> void:
 	chips.spawn_wedges(pos, Vector3.UP, clampi(int(volume * 1e9 / 20.0) + 1, 1, 4), 0.002, 0.004, color, 0.2)
 
 
-# Le texture CC0 di assets/textures/ non si applicano più da sole: le usano gli
-# stili grafici (F6, scripts/level/look_presets.gd), che le mettono come dettaglio
-# sopra gli shader procedurali solo negli stili realistici.
+# The CC0 textures in assets/textures/ are no longer applied on their own: they are used by
+# the graphic styles (F6, scripts/level/look_presets.gd), which add them as detail
+# on top of the procedural shaders only in the realistic styles.
 
-## F6 nell'aiuto (H): la riga si aggiunge qui, sotto quella della qualità.
+## F6 in the help (H): the line is added here, under the quality one.
 func _add_help_line() -> void:
 	var help := hud.get("_help") as Label
 	if help != null and not "F6" in help.text:
-		help.text = help.text.replace("F4: qualità grafica", "F4: qualità grafica\nF6: stile grafico (confronto)")
+		help.text = help.text.replace(tr("F4: graphics quality"), tr("F4: graphics quality") + "\n" + tr("F6: graphic style (comparison)"))
 
 
-## Messaggio breve in alto al centro (il banco da solo non ha i "toast" della casetta).
+## Short message at the top centre (the bench alone has no cabin "toasts").
 func show_toast(text: String, seconds := 1.6) -> void:
 	if _toast == null:
 		_toast = Label.new()
@@ -470,13 +472,13 @@ func show_toast(text: String, seconds := 1.6) -> void:
 	_toast_tween.tween_property(_toast, "modulate:a", 0.0, 0.4)
 
 
-# --- Confronto degli stili grafici ---------------------------------------------------
-# godot --path . -- --looks --shots=<cartella>   (banco da solo: foto c e d)
-# Nella casetta (res://scenes/cabin.tscn) le foto le guida cabin.gd, che usa
-# looks_pose() e looks_carve() qui sotto.
+# --- Graphic styles comparison -----------------------------------------------------
+# godot --path . -- --looks --shots=<folder>   (bench alone: shots c and d)
+# In the cabin (res://scenes/cabin.tscn) cabin.gd drives the shots, using
+# looks_pose() and looks_carve() below.
 
-## Posa del pezzo per le foto: la faccia sopra e il fianco curvo con la corteccia
-## (il pezzo è un mezzo tronco spaccato, corteccia sotto) in vista insieme.
+## Piece pose for the shots: the top face and the curved flank with the bark
+## (the piece is a split half-log, bark below) in view together.
 func looks_pose() -> void:
 	camera.set_ortho(false)
 	camera.reset_view()
@@ -485,9 +487,9 @@ func looks_pose() -> void:
 	_looks_hide_tools()
 
 
-## Qualche passata sempre uguale: colpi d'ascia e coltello lungo il bordo vicino
-## (tagliano la corteccia) e sgorbia sulla faccia sopra (mostra la venatura dentro).
-## Una volta sola, prima di passare da uno stile all'altro: le foto si confrontano.
+## A few always-identical passes: axe and knife strokes along the near edge
+## (they cut the bark) and gouge on the top face (shows the grain inside).
+## Once only, before switching from one style to another: the shots get compared.
 func looks_carve() -> void:
 	piece.reset_pose()
 	camera.reset_view()
@@ -511,7 +513,7 @@ func looks_carve() -> void:
 	_looks_hide_tools()
 
 
-## Niente anteprime degli attrezzi nelle foto: carta vetrata e cursore fuori dal pezzo.
+## No tool previews in the shots: sandpaper and cursor off the piece.
 func _looks_hide_tools() -> void:
 	tools.select_tool(ToolController.SAND)
 	tools.pointer_moved(Vector2(4.0, 4.0), Vector2.ZERO)
@@ -523,36 +525,36 @@ func _looks_test() -> void:
 		if a.begins_with("--shots="):
 			shots = a.trim_prefix("--shots=")
 	var start := looks.current
-	print("STILI: inizio (banco da solo)")
+	print("STYLES: start (bench alone)")
 	hud.visible = false
 	await _frames(60)
 	looks_pose()
 	await _frames(45)
 	for i in LookPresets.NAMES.size():
-		await _looks_shot(shots, i, "c_banco")
+		await _looks_shot(shots, i, "c_bench")
 	await looks_carve()
 	looks_pose()
 	await _frames(45)
 	for i in LookPresets.NAMES.size():
-		await _looks_shot(shots, i, "d_intaglio")
+		await _looks_shot(shots, i, "d_carving")
 	looks.apply(0)
-	print("STILI: %s; valori diversi dall'inizio con lo stile 0: %d (deve essere 0)" % [looks.summary(), looks.count_differences()])
+	print("STYLES: %s; values different from the start with style 0: %d (must be 0)" % [looks.summary(), looks.count_differences()])
 	looks.apply(start)
-	print("STILI: fine")
+	print("STYLES: end")
 	get_tree().quit()
 
 
 func _looks_shot(shots: String, i: int, shot_name: String) -> void:
 	looks.apply(i)
 	look_name = looks.current_name()
-	await _frames(60) # circa un secondo: luci, texture e shader si assestano
-	print("STILI foto %s, stile %d (%s)" % [shot_name, i, look_name])
+	await _frames(60) # about one second: lights, textures and shaders settle
+	print("STYLES shot %s, style %d (%s)" % [shot_name, i, look_name])
 	await _shot(shots, "look%d_%s" % [i, shot_name])
 
 
-# --- Test automatico -------------------------------------------------------------
-# godot --path . -- --autotest --shots=<cartella> [--perf]
-# Usa tutti gli attrezzi come farebbe il mouse, salva degli screenshot e stampa i tempi.
+# --- Automatic test -------------------------------------------------------------
+# godot --path . -- --autotest --shots=<folder> [--perf]
+# Uses all the tools as the mouse would, saves screenshots and prints the timings.
 
 func _autotest() -> void:
 	var shots := ""
@@ -561,13 +563,13 @@ func _autotest() -> void:
 			shots = a.trim_prefix("--shots=")
 	seed(7)
 	await _frames(90)
-	await _shot(shots, "01_inizio")
+	await _shot(shots, "01_start")
 	var top := piece.top_y()
 	if "--perf" in OS.get_cmdline_user_args():
 		await _perf_test(top)
 		get_tree().quit()
 		return
-	_report("a riposo")
+	_report("at rest")
 	tools.select_tool(ToolController.CHISEL)
 	for i in 16:
 		await _click(Vector3(randf_range(-0.08, -0.01), top, randf_range(-0.04, 0.04)), 0)
@@ -577,10 +579,10 @@ func _autotest() -> void:
 		await _click(Vector3(-0.1, top, randf_range(-0.03, 0.03)), 30)
 		await _frames(5)
 	await _frames(60)
-	_report("dopo ascia e scalpello")
-	await _shot(shots, "02_ascia_scalpello")
+	_report("after axe and chisel")
+	await _shot(shots, "02_axe_chisel")
 	tools.select_tool(ToolController.KNIFE)
-	# anteprima: muovo il cursore sul pezzo senza cliccare, poi a metà di una passata
+	# preview: I move the cursor over the piece without clicking, then halfway through a pass
 	var prev := _screen(Vector3(-0.09, top, 0.03))
 	for i in 8:
 		var p := _screen(Vector3(-0.09 + i * 0.004, top, 0.03))
@@ -588,15 +590,15 @@ func _autotest() -> void:
 		prev = p
 		await _frames(1)
 	await _frames(5)
-	await _shot(shots, "03a_anteprima_coltello")
+	await _shot(shots, "03a_knife_preview")
 	tools.press(prev)
 	for i in 12:
 		var p := _screen(Vector3(-0.062 + i * 0.003, top, 0.03))
 		tools.pointer_moved(p, p - prev)
 		prev = p
 		await _frames(1)
-	print("Coltello a metà passata: ", tools.debug_state())
-	await _shot(shots, "03b_coltello_in_taglio")
+	print("Knife halfway through a pass: ", tools.debug_state())
+	await _shot(shots, "03b_knife_cutting")
 	tools.release(prev)
 	for s in 5:
 		var z := 0.06 - s * 0.003
@@ -606,9 +608,9 @@ func _autotest() -> void:
 		var z := -0.018 + s * 0.006
 		await _drag(Vector3(0.03, top, z), Vector3(0.075, top, z), 26)
 	await _frames(40)
-	_report("dopo coltello e sgorbia")
-	await _shot(shots, "03_coltello_sgorbia")
-	# sagoma guida protetta: si sgrossa attorno al cucchiaio senza intaccarlo
+	_report("after knife and gouge")
+	await _shot(shots, "03_knife_gouge")
+	# protected guide: roughing around the spoon without touching it
 	while not piece.guide_ready:
 		await _frames(5)
 	piece.cycle_guide()
@@ -625,8 +627,8 @@ func _autotest() -> void:
 		await _drag(Vector3(-0.105, top, z), Vector3(0.0, top, z), 30)
 		await _drag(Vector3(-0.105, top, -z), Vector3(0.0, top, -z), 30)
 	await _frames(40)
-	_report("sagoma protetta")
-	await _shot(shots, "04_sagoma")
+	_report("protected guide")
+	await _shot(shots, "04_guide")
 	tools.select_tool(ToolController.SAW)
 	var saw_at := _screen(Vector3(0.1, top, 0.0))
 	tools.pointer_moved(saw_at, Vector2.ZERO)
@@ -636,9 +638,9 @@ func _autotest() -> void:
 		await _frames(1)
 	tools.release(saw_at)
 	await _frames(150)
-	_report("dopo la sega")
-	await _shot(shots, "05_sega")
-	# fluidità della rotazione: stessa spinta a ogni frame, misuro quanto ruota il pezzo
+	_report("after the saw")
+	await _shot(shots, "05_saw")
+	# rotation smoothness: same push every frame, I measure how much the piece rotates
 	var last_q := piece.global_transform.basis.get_rotation_quaternion()
 	var steps := PackedFloat32Array()
 	for i in 70:
@@ -655,24 +657,24 @@ func _autotest() -> void:
 		lo = minf(lo, s)
 		hi = maxf(hi, s)
 		sum += s
-	print("ROTAZIONE gradi per frame: min %.2f, media %.2f, max %.2f" % [lo, sum / steps.size(), hi])
+	print("ROTATION degrees per frame: min %.2f, mean %.2f, max %.2f" % [lo, sum / steps.size(), hi])
 	piece.reset_pose()
 	await _frames(40)
 	camera.zoom(3.0)
 	piece.rotate_by(camera.global_transform.basis, Vector2(0.0, -150.0))
 	await _frames(40)
-	await _shot(shots, "06_ruotato")
+	await _shot(shots, "06_rotated")
 	piece.rotate_by(camera.global_transform.basis, Vector2(260.0, 120.0))
 	await _frames(40)
-	await _shot(shots, "07_ruotato_sotto")
-	print("AUTOTEST ms: ultimo %.2f, medio %.2f, ricostruzione completa %.1f, triangoli %d, trucioli %d, ritagli %d" % [
+	await _shot(shots, "07_rotated_below")
+	print("AUTOTEST ms: last %.2f, mean %.2f, full rebuild %.1f, triangles %d, shavings %d, offcuts %d" % [
 		piece.last_edit_ms, piece.avg_edit_ms, piece.last_rebuild_ms,
 		piece.triangle_count, chips.count(), get_tree().get_nodes_in_group("offcuts").size()])
 	get_tree().quit()
 
 
-# Prova rapida delle viste: allinea il pezzo a ogni vista, controlla che la
-# faccia scelta guardi dritta verso la visuale e salva una foto per vista.
+# Quick test of the views: aligns the piece to each view, checks that the
+# chosen face looks straight at the view and saves a photo per view.
 func _views_test() -> void:
 	var shots := ""
 	for a in OS.get_cmdline_user_args():
@@ -687,13 +689,13 @@ func _views_test() -> void:
 		var face: Vector3 = v[1]
 		if face != Vector3.ZERO:
 			var world_face := (piece.global_transform.basis * face).normalized()
-			print("VISTA %s: scostamento dalla visuale %.2f°" % [v[0], rad_to_deg(world_face.angle_to(toward))])
-		await _shot(shots, "vista_%d_%s" % [i, String(v[0]).replace("/", "-")])
+			print("VIEW %s: deviation from the line of sight %.2f°" % [v[0], rad_to_deg(world_face.angle_to(toward))])
+		await _shot(shots, "view_%d_%s" % [i, String(v[0]).replace("/", "-")])
 	piece.rotate_step(camera.global_transform.basis.y, STEP_ANGLE)
 	await _frames(45)
-	await _shot(shots, "vista_frecce_15")
-	# vista ortogonale: il piano della sega deve apparire come una linea verticale
-	# (stessa x sullo schermo in profondità e in altezza), ovunque sullo schermo
+	await _shot(shots, "view_arrows_15")
+	# orthographic view: the saw plane must appear as a vertical line
+	# (same x on the screen in depth and in height), everywhere on the screen
 	snap_view(0)
 	tools.select_tool(ToolController.SAW)
 	await _frames(45)
@@ -705,11 +707,11 @@ func _views_test() -> void:
 		var xs: Array[float] = []
 		for o: Vector3 in [Vector3.ZERO, Vector3.UP * 0.05, -Vector3.UP * 0.05, w * 0.1, -w * 0.1]:
 			xs.append(camera.unproject_position(p + o).x)
-		print("SEGA ortogonale=%s, taglio a %+.2f m: deriva sullo schermo %.2f px" % [camera.ortho, side, xs.max() - xs.min()])
+		print("SAW orthographic=%s, cut at %+.2f m: screen drift %.2f px" % [camera.ortho, side, xs.max() - xs.min()])
 	var sp := camera.unproject_position(piece.global_position + r * 0.06 + Vector3.UP * 0.02)
 	tools.pointer_moved(sp, Vector2.ZERO)
 	await _frames(10)
-	await _shot(shots, "vista_sega_ortogonale")
+	await _shot(shots, "view_saw_orthographic")
 	camera.set_ortho(false)
 	await _frames(10)
 	for side: float in [-0.08, 0.08]:
@@ -717,24 +719,24 @@ func _views_test() -> void:
 		var xs: Array[float] = []
 		for o: Vector3 in [Vector3.ZERO, Vector3.UP * 0.05, -Vector3.UP * 0.05, w * 0.1, -w * 0.1]:
 			xs.append(camera.unproject_position(p + o).x)
-		print("SEGA ortogonale=%s, taglio a %+.2f m: deriva sullo schermo %.2f px" % [camera.ortho, side, xs.max() - xs.min()])
-	await _shot(shots, "vista_sega_prospettiva")
-	# pezzo in piedi: vista Sopra + 90° nel piano dello schermo
+		print("SAW orthographic=%s, cut at %+.2f m: screen drift %.2f px" % [camera.ortho, side, xs.max() - xs.min()])
+	await _shot(shots, "view_saw_perspective")
+	# piece standing: Top view + 90° in the screen plane
 	snap_view(0)
 	roll_step(PI * 0.5)
 	await _frames(45)
 	var gb := piece.global_transform.basis
-	print("IN PIEDI: faccia sopra verso la visuale %.2f°, asse lungo sullo schermo verticale %.2f°" % [
+	print("STANDING: top face towards the view %.2f°, long axis vertical on the screen %.2f°" % [
 		rad_to_deg((gb * Vector3.UP).angle_to(camera.global_transform.basis.z)),
 		rad_to_deg(acos(clampf(absf((gb * Vector3.RIGHT).normalized().dot(camera.global_transform.basis.y)), 0.0, 1.0)))])
-	await _shot(shots, "vista_in_piedi")
-	# sega orizzontale sul pezzo in piedi: taglio di traverso, entra dal lato del cursore
+	await _shot(shots, "view_standing")
+	# horizontal saw on the standing piece: crosswise cut, enters from the cursor side
 	tools.toggle_saw_dir()
 	_update_status()
 	var start := camera.unproject_position(piece.global_position + camera.global_transform.basis.x * 0.02 + camera.global_transform.basis.y * 0.05)
 	tools.pointer_moved(start, Vector2.ZERO)
 	await _frames(10)
-	await _shot(shots, "vista_sega_orizzontale")
+	await _shot(shots, "view_saw_horizontal")
 	tools.press(start)
 	var undo0 := piece.undo_count()
 	for i in 600:
@@ -744,17 +746,17 @@ func _views_test() -> void:
 			break
 		if i % 4 == 0:
 			await _frames(1)
-	print("SEGA ORIZZONTALE: attraversato=%s, gesti %d -> %d" % [tools.saw_through(), undo0, piece.undo_count()])
+	print("HORIZONTAL SAW: through=%s, gestures %d -> %d" % [tools.saw_through(), undo0, piece.undo_count()])
 	tools.release(start)
 	await _frames(90)
-	await _shot(shots, "vista_sega_orizzontale_fatto")
+	await _shot(shots, "view_saw_horizontal_done")
 	get_tree().quit()
 
 
-# Analisi dei limiti: per ogni forma il pezzo "intagliato perfettamente"
-# (legno = grezzo ∩ forma), poi con 0,5 mm di legno in più ovunque e con 0,25 mm
-# scavati in più. Mostra quanto errore viene dalla rappresentazione (griglia da
-# 1,5 mm) e come reagiscono le misure.
+# Limits analysis: for each shape the "perfectly carved" piece
+# (wood = raw ∩ shape), then with 0.5 mm of extra wood everywhere and with 0.25 mm
+# of extra hollowing. Shows how much error comes from the representation (1.5 mm
+# grid) and how the measurements react.
 func _analysis_test() -> void:
 	await _frames(20)
 	for s in GuideShapes.NAMES.size():
@@ -765,23 +767,23 @@ func _analysis_test() -> void:
 			await _frames(5)
 		var blank := piece.sdf.duplicate()
 		var g: PackedFloat32Array = piece._guide
-		for case: Array in [["perfetto", 0.0], ["+0,5 mm di legno", 0.5], ["-0,25 mm (scavato)", -0.25]]:
+		for case: Array in [["perfect", 0.0], ["+0.5 mm of wood", 0.5], ["-0.25 mm (hollowed)", -0.25]]:
 			var off: float = case[1] / (piece.voxel_size * 1000.0)
 			for i in blank.size():
 				piece.sdf[i] = clampf(maxf(blank[i], g[i] - off), -WoodPiece.BAND, WoodPiece.BAND)
 			var r := piece.guide_report()
 			var sr := piece.surface_report()
-			print("ANALISI %s, %s | griglia: intatta %.1f%%, eccesso %.1f cm3, scarto %.2f mm, entro 0,75 %.0f%%, normali %.1f° | superficie vera: errore medio %.3f mm, entro 0,25 %.0f%%, entro 0,5 %.0f%%, oltre forma %.1f%%, da togliere %.1f%%, oltre max %.2f mm" % [
-				GuideShapes.NAMES[s], case[0], r["intatto_pct"], r["eccesso_cm3"], r["scarto_mm"], r["entro_075mm_pct"], r["normali_gradi"],
-				sr["errore_medio_mm"], sr["entro_025_pct"], sr["entro_05_pct"], sr["oltre_forma_pct"], sr["da_togliere_pct"], sr["oltre_max_mm"]])
+			print("ANALYSIS %s, %s | grid: intact %.1f%%, excess %.1f cm3, deviation %.2f mm, within 0.75 %.0f%%, normals %.1f° | true surface: mean error %.3f mm, within 0.25 %.0f%%, within 0.5 %.0f%%, beyond shape %.1f%%, to remove %.1f%%, beyond max %.2f mm" % [
+				GuideShapes.NAMES[s], case[0], r["intact_pct"], r["excess_cm3"], r["deviation_mm"], r["within_075mm_pct"], r["normals_deg"],
+				sr["mean_error_mm"], sr["within_025_pct"], sr["within_05_pct"], sr["beyond_shape_pct"], sr["to_remove_pct"], sr["beyond_max_mm"]])
 		piece.cycle_guide()
 		piece.cycle_guide()
 	get_tree().quit()
 
 
-# Prova del coltello in ortogonale (vista Sopra): una passata sul contorno in alto
-# (deve spostarlo di ~2 mm in modo uniforme, per tutto lo spessore) e una in
-# mezzo alla faccia (deve abbassarla di ~2 mm, piatta).
+# Knife test in orthographic (Top view): one pass on the top outline
+# (must shift it by ~2 mm uniformly, through the whole thickness) and one in
+# the middle of the face (must lower it by ~2 mm, flat).
 func _knife_ortho_test() -> void:
 	var shots := ""
 	for a in OS.get_cmdline_user_args():
@@ -796,7 +798,7 @@ func _knife_ortho_test() -> void:
 	var c := camera.unproject_position(piece.global_position)
 	var hit := func(sp: Vector2) -> bool:
 		return not piece.raycast(camera.project_ray_origin(sp), camera.project_ray_normal(sp)).is_empty()
-	# bordo in alto sullo schermo, misurato in alcune colonne
+	# top edge on the screen, measured in some columns
 	var edge_y := func(x: float) -> float:
 		var y := c.y
 		while hit.call(Vector2(x, y - 0.25)):
@@ -808,11 +810,11 @@ func _knife_ortho_test() -> void:
 	var before: Array[float] = []
 	for x in cols:
 		before.append(edge_y.call(x))
-	# una passata da sinistra a destra, partendo 2 px dentro il bordo
+	# one pass from left to right, starting 2 px inside the edge
 	var sp := Vector2(c.x - 140.0, float(edge_y.call(c.x - 140.0)) + 2.0)
 	tools.pointer_moved(sp, Vector2.ZERO)
 	await _frames(8)
-	await _shot(shots, "coltello_1_bordo_anteprima")
+	await _shot(shots, "knife_1_edge_preview")
 	tools.press(sp)
 	for i in 50:
 		var np := sp + Vector2(6.0 * (i + 1), 0.0)
@@ -824,10 +826,10 @@ func _knife_ortho_test() -> void:
 	var moved: Array[String] = []
 	for k in cols.size():
 		moved.append("%.1f" % ((float(edge_y.call(cols[k])) - before[k]) * mm_per_px))
-	# per tutto lo spessore: raggi di lato (vista Davanti) non devono trovare legno sopra il nuovo bordo
-	print("COLTELLO bordo: contorno spostato di %s mm (atteso ~2,2, uguale ovunque)" % ", ".join(moved))
-	await _shot(shots, "coltello_2_bordo_fatto")
-	# passata in mezzo alla faccia
+	# through the whole thickness: side rays (Front view) must find no wood above the new edge
+	print("KNIFE edge: outline moved by %s mm (expected ~2.2, same everywhere)" % ", ".join(moved))
+	await _shot(shots, "knife_2_edge_done")
+	# pass in the middle of the face
 	var fp := c + Vector2(-60.0, 25.0)
 	var depth_at := func(sp2: Vector2) -> float:
 		var res := piece.raycast(camera.project_ray_origin(sp2), camera.project_ray_normal(sp2))
@@ -835,7 +837,7 @@ func _knife_ortho_test() -> void:
 	var d0: float = depth_at.call(fp + Vector2(60.0, 0.0))
 	tools.pointer_moved(fp, Vector2.ZERO)
 	await _frames(8)
-	await _shot(shots, "coltello_3_faccia_anteprima")
+	await _shot(shots, "knife_3_face_preview")
 	tools.press(fp)
 	for i in 25:
 		tools.pointer_moved(fp + Vector2(6.0 * (i + 1), 0.0), Vector2(6.0, 0.0))
@@ -843,19 +845,19 @@ func _knife_ortho_test() -> void:
 	await _frames(30)
 	var d1: float = depth_at.call(fp + Vector2(60.0, 0.0))
 	var d_side: float = depth_at.call(fp + Vector2(60.0, 20.0 / mm_per_px))
-	print("COLTELLO faccia: abbassata di %.2f mm (atteso ~2,2); 2 cm più in là %.2f mm (atteso 0)" % [
+	print("KNIFE face: lowered by %.2f mm (expected ~2.2); 2 cm further on %.2f mm (expected 0)" % [
 		(d1 - d0) * 1000.0, (d_side - d0) * 1000.0])
-	await _shot(shots, "coltello_4_faccia_fatto")
+	await _shot(shots, "knife_4_face_done")
 	snap_view(2)
 	await _frames(45)
-	await _shot(shots, "coltello_5_davanti")
+	await _shot(shots, "knife_5_front")
 	get_tree().quit()
 
 
-# Prova della sega: clic subito dopo il cambio di vista (il pezzo sta ancora
-# girando), taglio interrotto, cursore spostato di lato e ripreso.
-# Misura: inclinazione del taglio rispetto allo schermo e se il secondo clic
-# riprende lo stesso solco.
+# Saw test: click right after the view change (the piece is still
+# turning), interrupted cut, cursor moved aside and resumed.
+# Measures: tilt of the cut relative to the screen and whether the second click
+# resumes the same kerf.
 func _saw_test() -> void:
 	var shots := ""
 	for a in OS.get_cmdline_user_args():
@@ -863,35 +865,35 @@ func _saw_test() -> void:
 			shots = a.trim_prefix("--shots=")
 	await _frames(30)
 	tools.select_tool(ToolController.SAW)
-	piece.cycle_guide() # sagoma visibile, come nel gioco
+	piece.cycle_guide() # visible guide, as in the game
 	for view: int in [0, 2, 5]:
 		piece.new_blank()
 		piece.set_goal_basis(Basis())
 		camera.set_ortho(false)
 		await _frames(40)
 		snap_view(view)
-		await _frames(2) # il pezzo sta ancora girando
+		await _frames(2) # the piece is still turning
 		var sp := camera.unproject_position(piece.global_position + camera.global_transform.basis.x * 0.03)
 		tools.pointer_moved(sp, Vector2.ZERO)
 		await _frames(1)
 		tools.press(sp)
-		for i in 14: # un taglio a metà
+		for i in 14: # a half cut
 			tools.pointer_moved(sp, Vector2(0.0, 30.0 if i % 2 == 0 else -30.0))
 		var k0: Dictionary = tools._saw.duplicate()
 		tools.release(sp)
-		await _frames(40) # il pezzo arriva in posa
-		# foto ravvicinata del taglio a metà, senza sega né striscia davanti
+		await _frames(40) # the piece reaches its pose
+		# close-up photo of the half cut, without saw or strip in front
 		tools.select_tool(ToolController.SAND)
 		camera.zoom(5.0)
 		await _frames(40)
-		await _shot(shots, "sega_%s_meta" % VIEWS[view][0])
+		await _shot(shots, "saw_%s_half" % VIEWS[view][0])
 		camera.zoom(-5.0)
 		tools.select_tool(ToolController.SAW)
 		await _frames(40)
 		var cb := camera.global_transform.basis
 		var r_world := (piece.global_transform.basis * (k0["r"] as Vector3)).normalized()
 		var tilt := rad_to_deg(acos(clampf(absf(r_world.dot(cb.x)), 0.0, 1.0)))
-		# secondo clic 2 mm di lato: deve riprendere lo stesso solco e la stessa profondità
+		# second click 2 mm to the side: must resume the same kerf and the same depth
 		var p_side := piece.to_global(k0["p0"]) + r_world * 0.002 + cb.y * 0.01
 		var sp2 := camera.unproject_position(p_side)
 		tools.pointer_moved(sp2, Vector2.ZERO)
@@ -909,11 +911,11 @@ func _saw_test() -> void:
 				await _frames(1)
 		tools.release(sp2)
 		await _frames(60)
-		print("SEGA vista %s: inclinazione %.2f° | ripresa stesso solco=%s (profondità %.1f -> %.1f mm) | attraversato=%s" % [
+		print("SAW view %s: tilt %.2f° | resumed same kerf=%s (depth %.1f -> %.1f mm) | through=%s" % [
 			VIEWS[view][0], tilt, same, float(k0["depth"]) * 1000.0,
 			(float(k1["depth"]) if not k1.is_empty() else 0.0) * 1000.0, through])
-		await _shot(shots, "sega_%s" % VIEWS[view][0])
-	# girare il pezzo mentre si sega, poi riprendere il solco da un'altra angolazione
+		await _shot(shots, "saw_%s" % VIEWS[view][0])
+	# turn the piece while sawing, then resume the kerf from another angle
 	piece.new_blank()
 	camera.set_ortho(false)
 	snap_view(0)
@@ -927,15 +929,15 @@ func _saw_test() -> void:
 		tools.pointer_moved(s0, Vector2(0.0, 30.0 if i % 2 == 0 else -30.0))
 	var ka: Dictionary = tools._saw.duplicate()
 	var turned := _can_turn()
-	piece.rotate_step(cbs.y, 0.6) # come trascinare col tasto destro (o con Alt) durante il taglio
+	piece.rotate_step(cbs.y, 0.6) # like dragging with the right button (or Alt) during the cut
 	await _frames(40)
-	await _shot(shots, "sega_girata_durante")
+	await _shot(shots, "saw_turned_during")
 	for i in 8:
 		tools.pointer_moved(s0, Vector2(30.0 if i % 2 == 0 else -30.0, 0.0))
 	var kb: Dictionary = tools._saw.duplicate()
 	tools.release(s0)
 	await _frames(20)
-	# clic dentro il solco già fatto, visto dalla nuova angolazione
+	# click inside the kerf already made, seen from the new angle
 	var inside := piece.to_global((kb["p0"] as Vector3) + (kb["f"] as Vector3) * (float(kb["depth"]) - 0.006))
 	var s1 := camera.unproject_position(inside)
 	tools.pointer_moved(s1, Vector2.ZERO)
@@ -943,15 +945,15 @@ func _saw_test() -> void:
 	tools.press(s1)
 	var kc: Dictionary = tools._saw.duplicate()
 	tools.release(s1)
-	print("SEGA girando: rotazione ammessa=%s | piano invariato=%s | profondità %.1f -> %.1f mm | ripresa da un'altra angolazione=%s" % [
+	print("SAW turning: rotation allowed=%s | plane unchanged=%s | depth %.1f -> %.1f mm | resumed from another angle=%s" % [
 		turned, (ka["r"] as Vector3).is_equal_approx(kb["r"]), float(ka["depth"]) * 1000.0, float(kb["depth"]) * 1000.0,
 		not kc.is_empty() and (kc["p0"] as Vector3).is_equal_approx(kb["p0"])])
 	get_tree().quit()
 
 
-# Prova della carta vetrata: solchi da sgorbia sulla faccia sopra, poi carta
-# grossa e fine come un giocatore (circa 20 + 10 secondi di strofinate).
-# Misura: creste rimaste, legno tolto e celle "riempite" (devono essere zero).
+# Sandpaper test: gouge grooves on the top face, then coarse
+# and fine paper like a player (about 20 + 10 seconds of rubbing).
+# Measures: ridges left, wood removed and "filled" cells (must be zero).
 func _sand_test() -> void:
 	var shots := ""
 	for a in OS.get_cmdline_user_args():
@@ -959,26 +961,26 @@ func _sand_test() -> void:
 			shots = a.trim_prefix("--shots=")
 	await _frames(20)
 	var top := piece.top_y()
-	# solchi paralleli larghi 9 mm, profondi 2 mm, ogni 7 mm: creste nette
+	# parallel grooves 9 mm wide, 2 mm deep, every 7 mm: sharp ridges
 	for k in 9:
 		var x := -0.03 + k * 0.007
 		piece.carve_capsule(Vector3(x, top + 0.0045 - 0.002, -0.035), Vector3(x, top + 0.0045 - 0.002, 0.035), 0.0045)
 	piece.end_stroke()
 	await _frames(30)
 	var before := piece.sdf.duplicate()
-	print("CARTA prima: solchi %s | zona liscia %s" % [_sand_profile(top, -0.026, 0.024), _sand_profile(top, 0.045, 0.07)])
+	print("SANDPAPER before: grooves %s | smooth area %s" % [_sand_profile(top, -0.026, 0.024), _sand_profile(top, 0.045, 0.07)])
 	camera.setup(piece.to_global(Vector3(0.0, top, 0.0)))
 	camera.zoom(2.0)
 	await _frames(30)
-	await _shot(shots, "carta_1_solchi")
+	await _shot(shots, "sandpaper_1_grooves")
 	var inv := piece.global_transform.affine_inverse()
 	for pass_i: int in 2:
 		var gr: Array = ToolController.GRITS[pass_i]
 		var cost_us := 0
 		var calls := 0
-		var steps := 600 if pass_i == 0 else 300 # 30 strofinate al secondo
+		var steps := 600 if pass_i == 0 else 300 # 30 rubs per second
 		for s in steps:
-			# zig-zag sopra la zona dei solchi, come la mano che strofina
+			# zig-zag over the groove area, like the hand rubbing
 			var t := float(s) / steps
 			var x := -0.03 + 0.1 * (0.5 + 0.5 * sin(t * TAU * 6.0))
 			var z := -0.025 + 0.05 * t
@@ -991,7 +993,7 @@ func _sand_test() -> void:
 			calls += 1
 			if s % 20 == 0:
 				await _frames(1)
-		print("CARTA dopo grana %s: solchi %s | zona liscia %s | %.1f ms per passata" % [ToolController.GRIT_NAMES[pass_i],
+		print("SANDPAPER after grit %s: grooves %s | smooth area %s | %.1f ms per pass" % [ToolController.GRIT_NAMES[pass_i],
 				_sand_profile(top, -0.026, 0.024), _sand_profile(top, 0.045, 0.07), cost_us / 1000.0 / maxi(calls, 1)])
 	var added := 0
 	var removed := 0
@@ -1000,15 +1002,15 @@ func _sand_test() -> void:
 			added += 1
 		if before[i] < 0.0 and piece.sdf[i] >= 0.0:
 			removed += 1
-	print("CARTA: celle riempite %d (devono essere 0), legno tolto %.2f cm3" % [
+	print("SANDPAPER: filled cells %d (must be 0), wood removed %.2f cm3" % [
 		added, removed * pow(piece.voxel_size, 3) * 1e6])
 	await _frames(30)
-	await _shot(shots, "carta_2_levigato")
+	await _shot(shots, "sandpaper_2_sanded")
 	get_tree().quit()
 
 
-# Altezza della superficie lungo una riga che attraversa i solchi: min, max e
-# differenza (creste rimaste), in mm rispetto alla faccia sopra originale.
+# Surface height along a line crossing the grooves: min, max and
+# difference (ridges left), in mm relative to the original top face.
 func _sand_profile(top: float, x0: float, x1: float) -> String:
 	var lo := INF
 	var hi := -INF
@@ -1020,11 +1022,11 @@ func _sand_profile(top: float, x0: float, x1: float) -> String:
 		var y: float = (piece.to_local(hit["position"]).y - top) * 1000.0
 		lo = minf(lo, y)
 		hi = maxf(hi, y)
-	return "da %.2f a %.2f mm (dislivello %.2f mm)" % [lo, hi, hi - lo]
+	return "from %.2f to %.2f mm (height difference %.2f mm)" % [lo, hi, hi - lo]
 
 
-# Foto dei segni a matita: faccia sopra abbassata a 3 mm dal bordo della coppa,
-# una conca scavata a metà, curve di livello, numero accanto al cursore, coltello.
+# Photo of the pencil marks: top face lowered to 3 mm from the bowl rim,
+# a hollow dug halfway, contour lines, number next to the cursor, knife.
 func _marks_test() -> void:
 	var shots := ""
 	for a in OS.get_cmdline_user_args():
@@ -1037,7 +1039,7 @@ func _marks_test() -> void:
 	piece.carve_slab(Vector3(0.0, 0.03, 0.0), Vector3.UP, Vector3.RIGHT, Vector3.BACK, 0.01, 0.12, 0.08)
 	piece.carve_ellipsoid(Vector3(0.052, 0.027, 0.0), Basis(), Vector3(0.03, 0.016, 0.019))
 	await _frames(30)
-	await _shot(shots, "segni_1_banco")
+	await _shot(shots, "marks_1_bench")
 	var bowl := piece.to_global(Vector3(0.052, 0.012, 0.0))
 	camera.setup(bowl)
 	camera.zoom(3.0)
@@ -1047,7 +1049,7 @@ func _marks_test() -> void:
 		var sp := camera.unproject_position(piece.to_global(spot))
 		tools.pointer_moved(sp, Vector2.ZERO)
 		await _frames(10)
-		await _shot(shots, "segni_2_coppa_%d" % int(spot.x * 1000.0))
+		await _shot(shots, "marks_2_bowl_%d" % int(spot.x * 1000.0))
 	tools.select_tool(ToolController.KNIFE)
 	var sp2 := camera.unproject_position(piece.to_global(Vector3(-0.02, 0.02, 0.006)))
 	camera.setup(piece.to_global(Vector3(-0.02, 0.02, 0.0)))
@@ -1058,11 +1060,11 @@ func _marks_test() -> void:
 		tools.pointer_moved(sp2 + Vector2(i * 3.0, 0.0), Vector2(3.0, 0.0))
 		await _frames(2)
 	await _frames(10)
-	await _shot(shots, "segni_3_coltello")
+	await _shot(shots, "marks_3_knife")
 	get_tree().quit()
 
 
-# Foto del cucchiaio campione (la sagoma ricavata dal legno), da più lati.
+# Photo of the reference spoon (the shape carved out of the wood), from several sides.
 func _reference_test() -> void:
 	var shots := ""
 	for a in OS.get_cmdline_user_args():
@@ -1076,30 +1078,30 @@ func _reference_test() -> void:
 	piece.toggle_reference()
 	tools.visible = false
 	await _frames(30)
-	await _shot(shots, "campione_1_banco")
+	await _shot(shots, "reference_1_bench")
 	var ref: MeshInstance3D = piece._reference
 	var rest := ref.transform
 	var center := ref.global_transform * ref.mesh.get_aabb().get_center()
 	camera.setup(center)
 	camera.zoom(2.5)
 	await _frames(40)
-	await _shot(shots, "campione_2_vicino")
-	# ruoto il campione sul posto perché la faccia voluta guardi la telecamera
-	# (inclinata di 38°): dall'alto, di profilo, dal dorso
-	for v: Array in [["3_sopra", Basis(Vector3.RIGHT, deg_to_rad(52.0))],
-			["4_profilo", Basis(Vector3.RIGHT, deg_to_rad(-38.0))],
-			["5_dorso", Basis(Vector3.RIGHT, deg_to_rad(52.0 + 180.0))]]:
-		# per le foto: lunghezza da sinistra a destra, come il pezzo sul banco
+	await _shot(shots, "reference_2_close")
+	# I rotate the reference in place so the wanted face looks at the camera
+	# (tilted by 38°): from above, in profile, from the back
+	for v: Array in [["3_top", Basis(Vector3.RIGHT, deg_to_rad(52.0))],
+			["4_profile", Basis(Vector3.RIGHT, deg_to_rad(-38.0))],
+			["5_back", Basis(Vector3.RIGHT, deg_to_rad(52.0 + 180.0))]]:
+		# for the photos: length from left to right, like the piece on the bench
 		var b: Basis = v[1]
 		var pivot := ref.mesh.get_aabb().get_center()
 		ref.transform = Transform3D(b, center - b * pivot)
 		await _frames(20)
-		await _shot(shots, "campione_" + v[0])
+		await _shot(shots, "reference_" + v[0])
 	ref.transform = rest
 	get_tree().quit()
 
 
-# Prova di gioco completa: un giocatore automatico intaglia il cucchiaio.
+# Full playtest: an automatic player carves the spoon.
 func _spoon_test() -> void:
 	var shots := ""
 	for a in OS.get_cmdline_user_args():
@@ -1112,7 +1114,7 @@ func _spoon_test() -> void:
 	get_tree().quit()
 
 
-# Stesse passate di coltello con le tre qualità grafiche: tempo medio per frame e GPU.
+# Same knife passes with the three graphics qualities: average time per frame and GPU.
 func _perf_test(top: float) -> void:
 	for q: int in [2, 1, 0]:
 		set_quality(q)
@@ -1138,12 +1140,12 @@ func _perf_test(top: float) -> void:
 				gpu += _gpu_ms()
 				frames += 1
 			tools.release(prev)
-		print("PERF qualità %s: a riposo GPU %.1f ms | mentre si intaglia: %.1f ms per frame, GPU %.1f ms" % [
+		print("PERF quality %s: idle GPU %.1f ms | while carving: %.1f ms per frame, GPU %.1f ms" % [
 			QUALITY_NAMES[q], idle_gpu / 30.0, float(Time.get_ticks_msec() - t0) / frames, gpu / frames])
 
 
 func _report(phase: String) -> void:
-	print("[%6.1f s] %s: FPS %d, GPU %.1f ms, process %.1f ms, fisica %.1f ms, draw call %d, legno %.1f ms, collisioni %.1f ms, trucioli %d" % [
+	print("[%6.1f s] %s: FPS %d, GPU %.1f ms, process %.1f ms, physics %.1f ms, draw calls %d, wood %.1f ms, collisions %.1f ms, shavings %d" % [
 		Time.get_ticks_msec() / 1000.0, phase, Engine.get_frames_per_second(), _gpu_ms(),
 		Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0,
 		Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0,
@@ -1155,7 +1157,7 @@ func _screen(local_point: Vector3) -> Vector2:
 	return camera.unproject_position(piece.to_global(local_point))
 
 
-# Clic (o pressione lunga di `hold` frame) su un punto del pezzo.
+# Click (or long press of `hold` frames) on a point of the piece.
 func _click(local_point: Vector3, hold: int) -> void:
 	var sp := _screen(local_point)
 	tools.pointer_moved(sp, Vector2.ZERO)

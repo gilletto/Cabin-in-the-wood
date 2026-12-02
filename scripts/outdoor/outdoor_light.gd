@@ -1,17 +1,17 @@
 extends RefCounted
-## Luce del mondo quando c'è il bosco fuori: il Sole vero (con le ombre della
-## casetta e degli alberi), il cielo d'autunno, la luce ambiente dal cielo, la
-## foschia, e l'ora del giorno (F7): pomeriggio, tramonto, sera.
-## Dentro la casetta una ReflectionProbe "interna" tiene la luce ambiente bassa e
-## calda di prima (se no il cielo illuminerebbe la stanza come se non avesse il tetto).
-## "Sera" rimette il cielo e la luce ambiente della casetta di prima, col Sole spento.
+## World light when the forest is outside: the real Sun (with the shadows of the
+## cabin and the trees), the autumn sky, the ambient light from the sky, the
+## haze, and the time of day (F7): afternoon, sunset, evening.
+## Inside the cabin an "interior" ReflectionProbe keeps the low, warm ambient light
+## from before (otherwise the sky would light the room as if it had no roof).
+## "Evening" restores the cabin's earlier sky and ambient light, with the Sun off.
 
 const SKY_SHADER := preload("res://shaders/level/autumn_sky.gdshader")
 const CB := preload("res://scripts/level/cabin_builder.gd")
 
-const TIME_NAMES := ["Pomeriggio", "Tramonto", "Sera"]
-## elevazione e azimut del Sole (gradi; azimut 0 = nord (-z), 90 = est (+x)),
-## colore ed energia del Sole, luce ambiente dal cielo, "notte" del cielo, foschia
+const TIME_NAMES := ["Afternoon", "Sunset", "Evening"]
+## Sun elevation and azimuth (degrees; azimuth 0 = north (-z), 90 = east (+x)),
+## Sun colour and energy, ambient light from the sky, sky "night", haze
 const TIMES := [
 	{"el": 24.0, "az": 228.0, "sun": Color(1.0, 0.9, 0.78), "energy": 2.3, "amb": 0.7, "night": 0.0,
 		"fog": Color(0.7, 0.68, 0.64), "window": Color(0.82, 0.84, 0.9), "window_e": 0.5, "clouds": 0.4},
@@ -25,7 +25,7 @@ var time_index := 1
 var sun: DirectionalLight3D
 var probe: ReflectionProbe
 var _envs: Array[Environment] = []
-var _orig := {} ## Environment -> valori di partenza (sera della casetta)
+var _orig := {} ## Environment -> starting values (the cabin's evening)
 var _sky_mat: ShaderMaterial
 var _sky: Sky
 var _window_lights: Array = []
@@ -48,7 +48,7 @@ func setup(root: Node3D, envs: Array[Environment], window_lights: Array) -> void
 	_sky.radiance_size = Sky.RADIANCE_SIZE_64
 	_sky.process_mode = Sky.PROCESS_MODE_INCREMENTAL
 	sun = DirectionalLight3D.new()
-	sun.name = "SoleBosco"
+	sun.name = "ForestSun"
 	sun.shadow_enabled = true
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 	sun.directional_shadow_blend_splits = true
@@ -57,7 +57,7 @@ func setup(root: Node3D, envs: Array[Environment], window_lights: Array) -> void
 	sun.light_angular_distance = 0.6
 	root.add_child(sun)
 	probe = ReflectionProbe.new()
-	probe.name = "LuceDentro"
+	probe.name = "InsideLight"
 	probe.interior = true
 	probe.update_mode = ReflectionProbe.UPDATE_ONCE
 	probe.ambient_mode = ReflectionProbe.AMBIENT_COLOR
@@ -72,17 +72,17 @@ func setup(root: Node3D, envs: Array[Environment], window_lights: Array) -> void
 
 
 func time_name() -> String:
-	return TIME_NAMES[time_index]
+	return TranslationServer.translate(TIME_NAMES[time_index])
 
 
-## Quale ora è (0 pomeriggio, 1 tramonto, 2 sera). Cambia Sole, cielo, ambiente.
+## Which time it is (0 afternoon, 1 sunset, 2 evening). Changes Sun, sky, ambient.
 func apply_time(i: int) -> void:
 	time_index = posmod(i, TIMES.size())
 	var t: Dictionary = TIMES[time_index]
 	var night: bool = float(t["night"]) > 0.5
 	var el := deg_to_rad(float(t["el"]))
 	var az := deg_to_rad(float(t["az"]))
-	# direzione verso il Sole; la luce punta dal Sole in giù (-Z della luce)
+	# direction toward the Sun; the light points from the Sun downward (light's -Z)
 	var to_sun := Vector3(sin(az) * cos(el), sin(el), -cos(az) * cos(el))
 	sun.look_at_from_position(Vector3.ZERO, -to_sun, Vector3.UP if absf(to_sun.y) < 0.99 else Vector3.FORWARD)
 	sun.visible = not night
@@ -94,7 +94,7 @@ func apply_time(i: int) -> void:
 	for e in _envs:
 		var o: Dictionary = _orig[e]
 		if night:
-			# la sera della casetta, com'era prima del bosco
+			# the cabin's evening, as it was before the forest
 			for k: String in o:
 				e.set(k, o[k])
 			e.fog_enabled = false
@@ -122,13 +122,13 @@ func apply_time(i: int) -> void:
 	apply_quality(_quality)
 
 
-## Ombre del Sole per qualità: distanza e risoluzione (la scheda integrata soffre).
+## Sun shadows by quality: distance and resolution (the integrated card struggles).
 func apply_quality(q: int) -> void:
 	_quality = q
 	if sun == null:
 		return
 	sun.directional_shadow_max_distance = [30.0, 50.0, 90.0][q]
-	# meno fasce di ombra in Bassa e Media: ogni fascia ridisegna tutto ciò che fa ombra
+	# fewer shadow splits on Low and Medium: each split redraws everything that casts a shadow
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if q >= 2 		else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	sun.directional_shadow_split_1 = 0.06 if q >= 2 else 0.22
 	sun.directional_shadow_split_2 = 0.18
@@ -137,8 +137,8 @@ func apply_quality(q: int) -> void:
 	sun.shadow_blur = 1.0
 
 
-## Stili grafici: nel bosco valgono solo i due realistici; "Attuale" e
-## "Stilizzato" usano il caldo (fuori non c'è più la versione procedurale).
+## Graphic styles: in the forest only the two realistic ones count; "Current" and
+## "Stylized" use the warm one (the procedural version no longer exists outside).
 func apply_look(look_index: int) -> void:
 	_look = 1 if look_index == 1 else 2
 	if sun == null:

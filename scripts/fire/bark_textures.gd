@@ -1,17 +1,17 @@
 extends RefCounted
-## Corteccia fotografica dei ciocchi (texture CC0 in assets/textures/logs/<specie>/)
-## e piccole differenze del legno interno tra ciocchi della stessa specie.
+## Photographic bark of the logs (CC0 textures in assets/textures/logs/<species>/)
+## and small differences in the inner wood between logs of the same species.
 ##
-## Come il pezzo sul banco, la foto si vede solo negli stili grafici realistici
-## (F6: "Realistico neutro" e "Semi-realistico caldo"); negli altri resta la
-## corteccia procedurale. Le texture si caricano una volta sola e si condividono.
-## Se una cartella manca il ciocco resta procedurale.
+## Like the piece on the bench, the photo shows only in the realistic graphic
+## styles (F6: "Neutral realistic" and "Warm semi-realistic"); in the others the
+## procedural bark stays. Textures are loaded once and shared.
+## If a folder is missing the log stays procedural.
 
 const TEX_DIR := "res://assets/textures/logs/"
 
-## Per specie: file, metri di corteccia per ogni ripetizione (attorno, lungo il
-## ciocco: rispetta le proporzioni della foto), tinta e quanto togliere del verde
-## del muschio. La tinta porta il colore medio della foto verso quello della specie.
+## Per species: file, metres of bark per repetition (around, along the
+## log: respects the photo's proportions), tint and how much of the moss
+## green to remove. The tint moves the photo's average colour toward the species'.
 const SETS := {
 	"beech": {"name": "Bark005", "tile": Vector2(0.36, 0.18),
 		"tint": Color(1.40, 1.36, 1.50), "desat": 0.65},
@@ -23,21 +23,21 @@ const SETS := {
 		"tint": Color(0.95, 0.95, 0.98), "desat": 0.2},
 }
 
-## Viraggio caldo dello stile 2, come la corteccia del pezzo (look_presets.gd).
+## Warm cast of style 2, like the piece's bark (look_presets.gd).
 const WARM_TINT := Color(1.10, 0.95, 0.80)
 
-## Stile grafico corrente (F6) e qualità (F4): li aggiorna fireplace.gd.
+## Current graphic style (F6) and quality (F4): updated by fireplace.gd.
 static var style := 0
 static var quality := 1
 static var _cache := {}
 
 
-## Quanto copre la foto nello stile corrente (0 = corteccia procedurale).
+## How much the photo covers in the current style (0 = procedural bark).
 static func photo_mix() -> float:
 	return 1.0 if style == 1 or style == 2 else 0.0
 
 
-## Le tre mappe di una specie ({} se mancano).
+## The three maps of a species ({} if missing).
 static func textures(species: String) -> Dictionary:
 	if _cache.has(species):
 		return _cache[species]
@@ -56,11 +56,11 @@ static func textures(species: String) -> Dictionary:
 	return out
 
 
-## Mette (o toglie) la corteccia fotografica su un materiale di ciocco.
+## Puts (or removes) the photographic bark on a log material.
 static func apply(m: ShaderMaterial, species: String, kindling: bool) -> void:
 	var tex := textures(species)
 	var mix := photo_mix()
-	# i legnetti sono spaccati fini: niente corteccia
+	# kindling is finely split: no bark
 	if tex.is_empty() or kindling:
 		mix = 0.0
 	m.set_shader_parameter("bark_tex_mix", mix)
@@ -76,15 +76,15 @@ static func apply(m: ShaderMaterial, species: String, kindling: bool) -> void:
 	m.set_shader_parameter("bark_tile", s.tile)
 	m.set_shader_parameter("bark_tint", Vector3(tint.r, tint.g, tint.b))
 	m.set_shader_parameter("bark_desat", float(s.desat))
-	# qualità Bassa: solo il colore, come la corteccia del pezzo
+	# Low quality: colour only, like the piece's bark
 	m.set_shader_parameter("bark_normal_strength", 0.0 if quality == 0 else 1.0)
 	m.set_shader_parameter("bark_use_arm", 0.0 if quality == 0 else 1.0)
 
 
-## Ogni albero cresce a modo suo: anelli più fitti o più larghi, più o meno
-## ondulati, alburno più o meno largo, legno un po' più chiaro o più scuro,
-## più caldo o più freddo. Dipende solo dal seme del ciocco, così i pezzi di
-## un ciocco spezzato restano uguali tra loro.
+## Every tree grows in its own way: denser or wider rings, more or less
+## wavy, wider or narrower sapwood, wood a bit lighter or darker,
+## warmer or cooler. It depends only on the log's seed, so the pieces of
+## a split log stay alike.
 static func vary_interior(m: ShaderMaterial, sp: Dictionary, seed: int) -> void:
 	var r := RandomNumberGenerator.new()
 	r.seed = seed * 2654435761 + 12345
@@ -97,7 +97,7 @@ static func vary_interior(m: ShaderMaterial, sp: Dictionary, seed: int) -> void:
 		return
 	var light := r.randf_range(0.88, 1.1)
 	var warm := r.randf_range(-0.035, 0.035)
-	# contrasto tra legno primaticcio e tardivo (anelli più o meno marcati)
+	# contrast between earlywood and latewood (more or less marked rings)
 	var contrast := r.randf_range(0.7, 1.3)
 	var early: Color = sp.early
 	var late: Color = early.lerp(sp.late, contrast)

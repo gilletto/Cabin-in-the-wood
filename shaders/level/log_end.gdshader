@@ -1,8 +1,8 @@
-// Teste dei tronchi della casetta viste da fuori (sporgenze agli angoli, travi
-// dei timpani): legno di testa ingrigito dalle intemperie, anelli, crepe
-// radiali da stagionatura, la corteccia rimasta sul bordo.
-// La mesh (cabin_exterior.gd) dà UV = posizione nel disco (-1..1) e
-// UV2.x = numero casuale del tronco.
+// Log ends of the cabin seen from outside (protrusions at the corners, gable
+// beams): end grain grayed by the weather, rings, radial cracks
+// from seasoning, the bark left on the edge.
+// The mesh (cabin_exterior.gd) gives UV = position in the disc (-1..1) and
+// UV2.x = the log's random number.
 shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx;
 
@@ -55,7 +55,7 @@ void vertex() {
 }
 
 void fragment() {
-	// il midollo non è mai al centro esatto
+	// the pith is never exactly at the center
 	vec2 pith = vec2(hash11(v_seed * 17.0) - 0.5, hash11(v_seed * 29.0) - 0.5) * 0.3;
 	vec2 p = v_uv - pith;
 	float r = length(p);
@@ -64,7 +64,7 @@ void fragment() {
 	float rings = fract((r + warp) * (9.0 + 5.0 * hash11(v_seed * 7.0)));
 	float late = smoothstep(0.6, 0.92, rings);
 	vec3 col = mix(wood_light, wood_dark, late * 0.7);
-	// crepe radiali: due o tre spicchi scuri che partono dal bordo
+	// radial cracks: two or three dark wedges starting from the edge
 	float crack = 0.0;
 	for (int k = 0; k < 3; k++) {
 		float fk = float(k);
@@ -73,12 +73,12 @@ void fragment() {
 		float w = 0.035 * smoothstep(0.15, 1.0, r) * hash11(v_seed * 3.0 + fk);
 		crack = max(crack, 1.0 - smoothstep(w * 0.3, w + 0.004, da));
 	}
-	// testa esposta: ingrigita, più scura al bordo e in basso (l'acqua cola lì)
+	// exposed end: grayed, darker at the edge and at the bottom (the water runs there)
 	float weather = 0.55 + 0.3 * vnoise2(v_uv * 3.0 + v_seed * 9.0);
 	col = mix(col, weather_grey * (0.85 + 0.3 * vnoise2(v_uv * 25.0)), weather);
 	col *= 0.82 + 0.18 * smoothstep(-1.0, 0.4, v_uv.y);
 	col = mix(col, col * 0.25, crack);
-	// corteccia sul bordo
+	// bark on the edge
 	float rim = smoothstep(0.86, 0.95, length(v_uv));
 	col = mix(col, bark_color * (0.8 + 0.4 * vnoise2(v_uv * 30.0)), rim);
 	float h = -crack * 0.004 + (vnoise2(v_uv * 40.0) - 0.5) * 0.0015 - late * 0.0006 + rim * 0.003;

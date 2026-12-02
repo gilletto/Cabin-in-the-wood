@@ -1,12 +1,12 @@
 extends Node3D
-## Prova della postazione del camino (modulo D2), da finestra:
-##   godot --path . res://scenes/tests/fire_station_test.tscn -- --shots=<dir> [--standin] [--tempo=30]
-## Monta il camino come nella casetta (mondo (-4, 0, 3), ruotato di +90° su Y),
-## mette la camera alla vista FUOCO, prende 4 ciocchi dalla sacca e li posa
-## (due paralleli, un legnetto, uno incrociato sopra), poi prova la presa con
-## eventi del mouse sintetici (passa sopra, clic, trascina, gira con la
-## rotella, rilascia), la presa dalla sacca a clic, l'attizzatoio, accende e
-## accelera. Misura compenetrazioni e tremolii, salva le schermate.
+## Test of the fireplace station (module D2), from a window:
+##   godot --path . res://scenes/tests/fire_station_test.tscn -- --shots=<dir> [--standin] [--time-scale=30]
+## Sets up the fireplace as in the cabin (world (-4, 0, 3), rotated +90° on Y),
+## puts the camera at the FIRE view, takes 4 logs from the bag and places them
+## (two parallel, a kindling stick, one crossed on top), then tests the grab with
+## synthetic mouse events (hover, click, drag, turn with the
+## wheel, release), the click-grab from the bag, the poker, lights and
+## speeds up. Measures interpenetrations and jitter, saves the screenshots.
 
 const FIREPLACE_SCENE := "res://scenes/fireplace.tscn"
 const PLANKS_SHADER := preload("res://shaders/planks.gdshader")
@@ -15,7 +15,7 @@ const HearthBuilder := preload("res://scripts/fire/hearth_builder.gd")
 var fp: Node3D
 var cam: Camera3D
 var shots := ""
-var tempo := 30.0
+var time_scale := 30.0
 var _fail := 0
 
 
@@ -24,7 +24,7 @@ func _ready() -> void:
 		if a.begins_with("--shots="):
 			shots = a.trim_prefix("--shots=")
 		elif a.begins_with("--time-scale="):
-			tempo = float(a.trim_prefix("--time-scale="))
+			time_scale = float(a.trim_prefix("--time-scale="))
 	if shots != "":
 		DirAccess.make_dir_recursive_absolute(shots)
 	_build_room()
@@ -39,7 +39,7 @@ func _ready() -> void:
 	cam.make_current()
 	cam.global_transform = fp.get_view_transform()
 	if fp.fire_fx == null:
-		# senza effetti del fuoco: una luce di prova dentro il focolare
+		# without fire effects: a test light inside the hearth
 		var l := OmniLight3D.new()
 		l.light_color = Color(1.0, 0.6, 0.3)
 		l.light_energy = 0.9
@@ -94,7 +94,7 @@ func _build_room() -> void:
 	wp.size = Vector2(2.6, 6.6)
 	wm.mesh = wp
 	wm.material_override = wall_mat
-	# parete ovest a x = -4, faccia verso +x
+	# west wall at x = -4, face toward +x
 	wm.transform = Transform3D(Basis(Vector3.BACK, -PI * 0.5), Vector3(-4.0, 1.3, 2.7))
 	add_child(wm)
 	var lamp := OmniLight3D.new()
@@ -115,81 +115,81 @@ func _run() -> void:
 		return
 	fp.enter_station(cam)
 	await _frames(10)
-	await _shot("01_vista_vuota")
+	await _shot("01_empty_view")
 	var st: Node = fp.station
 
-	# --- 4 ciocchi dalla sacca, posati ---
+	# --- 4 logs from the bag, placed ---
 	var t0 := Time.get_ticks_usec()
-	# due ciocchi paralleli (fronte e fondo), tre legnetti a ponte, uno incrociato sopra
-	var a: RigidBody3D = fp.take_log_from_bag("tondo")
+	# two parallel logs (front and back), three kindling sticks bridging, one crossed on top
+	var a: RigidBody3D = fp.take_log_from_bag("round")
 	fp.place_log(a, Vector3(0.0, 0.4, 0.17), 3.0)
-	var b: RigidBody3D = fp.take_log_from_bag("mezzo")
+	var b: RigidBody3D = fp.take_log_from_bag("half")
 	fp.place_log(b, Vector3(0.02, 0.4, 0.42), -3.0)
 	var kind: Array[RigidBody3D] = []
 	for i in 3:
-		var k: RigidBody3D = fp.take_log_from_bag("legnetto")
+		var k: RigidBody3D = fp.take_log_from_bag("kindling")
 		fp.place_log(k, Vector3(-0.07 + 0.07 * i, 0.5, 0.3), 90.0 + 8.0 * (i - 1))
 		kind.append(k)
 	var c: RigidBody3D = kind[1]
-	var d: RigidBody3D = fp.take_log_from_bag("quarto")
+	var d: RigidBody3D = fp.take_log_from_bag("quarter")
 	fp.place_log(d, Vector3(0.03, 0.6, 0.3), 12.0)
-	print("[D2] presa+posa 4 ciocchi: %.1f ms" % ((Time.get_ticks_usec() - t0) / 1000.0))
+	print("[D2] grab+place 4 logs: %.1f ms" % ((Time.get_ticks_usec() - t0) / 1000.0))
 	for l in fp.logs():
-		print("[D2]  ", fp.describe_log(l), "  massa %.2f kg" % l.mass, "  pos ", _lp(l))
-	await _settle_report("dopo la posa", 3.0)
-	await _shot("02_posati")
+		print("[D2]  ", fp.describe_log(l), "  mass %.2f kg" % l.mass, "  pos ", _lp(l))
+	await _settle_report("after placing", 3.0)
+	await _shot("02_placed")
 
-	# --- presa con il mouse: passa sopra il ciocco in cima, trascina, gira, rilascia ---
+	# --- grab with the mouse: hover over the top log, drag, turn, release ---
 	var top := _highest([a, b, c, d])
-	print("[D2] prendo: ", fp.describe_log(top))
+	print("[D2] grabbing: ", fp.describe_log(top))
 	var p0 := _aim_at(top)
 	_motion(p0)
 	await _phys(3)
 	await _frames(2)
-	print("[D2] sotto il cursore: ", st._hover_log == top, "  etichetta: ", st._tip_label.text.replace("\n", " | "))
+	print("[D2] under the cursor: ", st._hover_log == top, "  label: ", st._tip_label.text.replace("\n", " | "))
 	await _shot("03_hover")
 	_button(MOUSE_BUTTON_LEFT, true, p0)
 	await _phys(2)
 	if st.held_log():
 		top = st.held_log()
-	print("[D2] preso: ", fp.describe_log(top) if top else "niente")
-	# dove dovrebbe finire: a sinistra sul fondo della griglia, a galla
+	print("[D2] grabbed: ", fp.describe_log(top) if top else "nothing")
+	# where it should end up: on the left at the back of the grate, floating
 	var target := fp.to_global(Vector3(-0.13, HearthBuilder.GRATE_TOP, 0.24))
 	var p1 := cam.unproject_position(target)
 	for i in 40:
 		_motion(p0.lerp(p1, float(i + 1) / 40.0))
 		await _phys(1)
 		if i % 10 == 9:
-			print("[D2]   trascino: pos ", _lp(top), "  bersaglio ", fp.to_local(st._tgt_com))
+			print("[D2]   dragging: pos ", _lp(top), "  target ", fp.to_local(st._tgt_com))
 	await _phys(20)
-	print("[D2] costo della presa: %.0f µs per passo di fisica" % st.carry_us)
-	print("[D2] in mano: ", st.held_log() == top, "  alone: ", st._marker.visible, "  atterraggio ", fp.to_local(st._land_com))
-	await _shot("04_trascinato")
+	print("[D2] grab cost: %.0f µs per physics step" % st.carry_us)
+	print("[D2] in hand: ", st.held_log() == top, "  halo: ", st._marker.visible, "  landing ", fp.to_local(st._land_com))
+	await _shot("04_dragged")
 	_button(MOUSE_BUTTON_WHEEL_UP, true, p1)
 	_button(MOUSE_BUTTON_WHEEL_UP, true, p1)
 	_button(MOUSE_BUTTON_WHEEL_UP, true, p1, true)
 	await _phys(40)
-	await _shot("05_ruotato")
-	_key(KEY_R) # di nuovo orizzontale prima di posarlo
+	await _shot("05_rotated")
+	_key(KEY_R) # horizontal again before placing it
 	await _phys(30)
 	_button(MOUSE_BUTTON_LEFT, false, p1)
 	await _phys(40)
-	print("[D2] rilasciato: in mano = ", st.held_log() != null, "  pos ", _lp(top))
-	await _settle_report("dopo trascinamento", 2.5)
-	await _shot("06_posato")
+	print("[D2] released: in hand = ", st.held_log() != null, "  pos ", _lp(top))
+	await _settle_report("after dragging", 2.5)
+	await _shot("06_placed")
 
-	# --- dalla sacca con un clic (presa appiccicosa), poi posa con un altro clic ---
+	# --- from the bag with a click (sticky grab), then place with another click ---
 	var mouth: Vector3 = fp.bag.mouth_position() - Vector3(0, 0.12, 0)
 	var pb := cam.unproject_position(mouth)
 	_motion(pb)
 	await _phys(3)
-	print("[D2] sacca sotto il cursore: ", st._hover_bag, "  etichetta: ", st._tip_label.text.replace("\n", " | "))
-	await _shot("07_sacca_hover")
+	print("[D2] bag under the cursor: ", st._hover_bag, "  label: ", st._tip_label.text.replace("\n", " | "))
+	await _shot("07_bag_hover")
 	_button(MOUSE_BUTTON_LEFT, true, pb)
 	await _phys(1)
 	_button(MOUSE_BUTTON_LEFT, false, pb)
 	var bag_log: RigidBody3D = st.held_log()
-	print("[D2] dalla sacca: ", bag_log != null)
+	print("[D2] from the bag: ", bag_log != null)
 	var t2 := fp.to_global(Vector3(0.1, 0.0, 0.47))
 	t2.y = fp.to_global(Vector3(0, 0.38, 0)).y
 	var p2 := cam.unproject_position(t2)
@@ -199,15 +199,15 @@ func _run() -> void:
 	for i in 6:
 		await _phys(15)
 		if bag_log:
-			print("[D2]   dalla sacca: pos ", _lp(bag_log), "  bersaglio ", fp.to_local(st._tgt_com), "  atterraggio ", fp.to_local(st._land_com))
-	await _shot("08_dalla_sacca")
+			print("[D2]   from the bag: pos ", _lp(bag_log), "  target ", fp.to_local(st._tgt_com), "  landing ", fp.to_local(st._land_com))
+	await _shot("08_from_bag")
 	_button(MOUSE_BUTTON_LEFT, true, p2)
 	await _phys(2)
 	_button(MOUSE_BUTTON_LEFT, false, p2)
-	await _settle_report("dopo il ciocco dalla sacca", 2.5)
-	await _shot("09_cinque_ciocchi")
+	await _settle_report("after the log from the bag", 2.5)
+	await _shot("09_five_logs")
 
-	# --- Maiusc+clic sulla sacca: un legnetto; tasto destro vicino alla sacca: torna dentro ---
+	# --- Shift+click on the bag: a kindling stick; right click near the bag: it goes back in ---
 	var n_before: int = fp.logs().size()
 	_motion(pb)
 	await _phys(3)
@@ -215,13 +215,13 @@ func _run() -> void:
 	await _phys(1)
 	_button(MOUSE_BUTTON_LEFT, false, pb)
 	var kl: RigidBody3D = st.held_log()
-	print("[D2] legnetto in mano: ", fp.describe_log(kl) if kl else "niente")
+	print("[D2] kindling in hand: ", fp.describe_log(kl) if kl else "nothing")
 	await _phys(20)
 	_button(MOUSE_BUTTON_RIGHT, true, pb)
 	_button(MOUSE_BUTTON_RIGHT, false, pb)
 	await _phys(40)
-	print("[D2] rimesso nella sacca: ", fp.logs().size() == n_before, "  (ciocchi %d)" % fp.logs().size())
-	# --- Spazio: lancio leggero di un ciocco preso dalla sacca ---
+	print("[D2] put back in the bag: ", fp.logs().size() == n_before, "  (logs %d)" % fp.logs().size())
+	# --- Space: light throw of a log taken from the bag ---
 	_button(MOUSE_BUTTON_LEFT, true, pb)
 	await _phys(1)
 	_button(MOUSE_BUTTON_LEFT, false, pb)
@@ -234,11 +234,11 @@ func _run() -> void:
 	await _phys(30)
 	_key(KEY_SPACE)
 	await _phys(5)
-	print("[D2] lanciato: v %.2f m/s" % (thrown.linear_velocity.length() if thrown else -1.0))
-	await _settle_report("dopo il lancio", 3.0)
-	await _shot("09b_lanciato")
+	print("[D2] thrown: v %.2f m/s" % (thrown.linear_velocity.length() if thrown else -1.0))
+	await _settle_report("after the throw", 3.0)
+	await _shot("09b_thrown")
 
-	# --- attizzatoio ---
+	# --- poker ---
 	var poke_target := _highest(fp.logs())
 	var pp := _aim_at(poke_target)
 	_motion(pp)
@@ -246,13 +246,13 @@ func _run() -> void:
 	var before := poke_target.global_position
 	_button(MOUSE_BUTTON_LEFT, true, pp, false, true)
 	await _phys(6)
-	await _shot("10_attizzatoio")
+	await _shot("10_poker")
 	_button(MOUSE_BUTTON_LEFT, false, pp)
 	await _phys(60)
-	print("[D2] attizzato: spostamento %.1f cm" % (before.distance_to(poke_target.global_position) * 100.0))
-	await _settle_report("dopo l'attizzatoio", 2.0)
+	print("[D2] poked: displacement %.1f cm" % (before.distance_to(poke_target.global_position) * 100.0))
+	await _settle_report("after the poker", 2.0)
 
-	# --- accensione e tempo ---
+	# --- lighting and time ---
 	_key(KEY_F)
 	_key(KEY_2)
 	_motion(Vector2(40, 40))
@@ -260,8 +260,8 @@ func _run() -> void:
 		await _wait(6.0)
 		_fire_report()
 		if i == 2:
-			await _shot("11_fuoco_x3")
-	# un ciocco che brucia si prende con le molle
+			await _shot("11_fire_x3")
+	# a burning log is picked up with the tongs
 	var burning: RigidBody3D = null
 	for l in fp.logs():
 		if l.has_method("is_flaming") and l.call("is_flaming") and l.mass > 0.3:
@@ -272,31 +272,31 @@ func _run() -> void:
 		await _phys(3)
 		_button(MOUSE_BUTTON_LEFT, true, pf)
 		await _phys(2)
-		print("[D2] con le molle: ", st.held_log() == burning, " molle visibili: ", st._tongs.visible)
+		print("[D2] with the tongs: ", st.held_log() == burning, " tongs visible: ", st._tongs.visible)
 		for i in 20:
 			_motion(pf + Vector2(-3.0 * i, -2.0 * i))
 			await _phys(1)
 		await _phys(20)
-		await _shot("11b_molle")
+		await _shot("11b_tongs")
 		_button(MOUSE_BUTTON_LEFT, false, pf + Vector2(-57, -38))
 		await _phys(40)
-	_key(KEY_4 if tempo >= 30.0 else KEY_3)
+	_key(KEY_4 if time_scale >= 30.0 else KEY_3)
 	for i in 3:
 		await _wait(6.0)
 		_fire_report()
-		await _shot("12_fuoco_veloce_%d" % i)
+		await _shot("12_fire_fast_%d" % i)
 	fp.exit_station()
 	cam.global_transform = fp.get_seat_transform()
 	await _frames(5)
-	await _shot("13_dalla_sedia")
+	await _shot("13_from_chair")
 	cam.global_transform = Transform3D(Basis.looking_at(Vector3(-3.6, 0.6, 3.0) - Vector3(-1.0, 1.65, 4.6)), Vector3(-1.0, 1.65, 4.6))
 	await _frames(5)
-	await _shot("14_stanza")
-	print("[D2] FINE  problemi: %d" % _fail)
+	await _shot("14_room")
+	print("[D2] END  problems: %d" % _fail)
 	get_tree().quit()
 
 
-# --- misure ---
+# --- measurements ---
 
 func _fire_report() -> void:
 	print("[D2] ", fp.status_text())
@@ -306,8 +306,8 @@ func _fire_report() -> void:
 		print(fp.combustion.call("log_lines"))
 
 
-## Dopo "secs" s: velocità residue, tremolio (spostamento nell'ultimo secondo)
-## e compenetrazione massima tra le coppie (punti di contatto di collide_shape).
+## After "secs" s: residual velocities, jitter (displacement in the last second)
+## and maximum interpenetration between pairs (contact points of collide_shape).
 func _settle_report(label: String, secs: float) -> void:
 	await _wait(secs - 1.0)
 	var logs: Array = fp.logs()
@@ -328,11 +328,11 @@ func _settle_report(label: String, secs: float) -> void:
 	for l in logs:
 		if _support_gap(l) > 0.01:
 			floating += 1
-	print("[D2] %s: ciocchi %d, fermi %d, tremolio %.2f mm, v max %.3f m/s, compenetrazione max %.1f mm, sospesi %d" \
+	print("[D2] %s: logs %d, still %d, jitter %.2f mm, v max %.3f m/s, max interpenetration %.1f mm, floating %d" \
 			% [label, logs.size(), asleep, jitter * 1000.0, vmax, pen * 1000.0, floating])
 	if jitter > 0.002 or pen > 0.004 or floating > 0:
 		_fail += 1
-		print("[D2]   ATTENZIONE: assestamento non pulito")
+		print("[D2]   WARNING: settling is not clean")
 
 
 func _max_penetration(logs: Array) -> float:
@@ -356,13 +356,13 @@ func _max_penetration(logs: Array) -> float:
 					var other := ""
 					for r in space.intersect_shape(q, 8):
 						other += String(r.collider.name) + " "
-					who = "%s @ %s con %s" % [fp.describe_log(l), str(fp.to_local(pts[i])), other]
+					who = "%s @ %s with %s" % [fp.describe_log(l), str(fp.to_local(pts[i])), other]
 	if worst > 0.003:
-		print("[D2]   compenetrazione: ", who)
+		print("[D2]   interpenetration: ", who)
 	return worst
 
 
-## 0 se il ciocco poggia su qualcosa (abbassato di 1 cm tocca), altrimenti 1.
+## 0 if the log rests on something (lowered by 1 cm it touches), otherwise 1.
 func _support_gap(l: RigidBody3D) -> float:
 	var space := get_world_3d().direct_space_state
 	for cs in l.get_children():
@@ -378,7 +378,7 @@ func _support_gap(l: RigidBody3D) -> float:
 	return 1.0
 
 
-## Un punto dello schermo dove il raggio del cursore colpisce davvero quel ciocco.
+## A screen point where the cursor ray really hits that log.
 func _aim_at(l: RigidBody3D) -> Vector2:
 	var space := get_world_3d().direct_space_state
 	var up := Vector3.UP
@@ -407,7 +407,7 @@ func _lp(l: Node3D) -> String:
 	return "(%.3f, %.3f, %.3f)" % [p.x, p.y, p.z]
 
 
-# --- eventi sintetici ---
+# --- synthetic events ---
 
 var _last_motion := Vector2.ZERO
 

@@ -1,29 +1,29 @@
 extends RefCounted
-## Stili grafici a confronto (F6): lo stesso posto con quattro "look" diversi,
-## per scegliere a occhio sul proprio computer invece che a parole.
-##   0 Attuale               tutto procedurale, esattamente come prima (predefinito)
-##   1 Realistico neutro     texture CC0 a piena forza, luci bianche (~5000 K), niente viraggio
-##   2 Semi-realistico caldo texture addomesticate (rilievo più morbido, colore avvicinato a
-##                           quello procedurale), luci calde, viraggio caldo leggero, bagliore
-##   3 Stilizzato            niente foto: colori piatti e morbidi, poco rilievo, ambiente alto
+## Graphic styles compared (F6): the same place with four different "looks",
+## so you can choose by eye on your own computer instead of by description.
+##   0 Current               everything procedural, exactly as before (default)
+##   1 Neutral realistic     CC0 textures at full strength, white lights (~5000 K), no color grade
+##   2 Warm semi-realistic   tamed textures (softer relief, color brought closer to
+##                           the procedural one), warm lights, light warm grade, glow
+##   3 Stylized              no photos: flat soft colors, little relief, high ambient light
 ##
-## Cosa tocca: gli Environment (WorldEnvironment del banco, ambienti delle telecamere
-## della casetta), le luci della casetta e del banco (non quelle del fuoco) e i
-## ShaderMaterial di assi, tronchi delle pareti, pietre del camino e legno del pezzo.
-## Ricorda i valori di partenza e lo stile 0 li rimette tutti com'erano.
-## I ciocchi del camino hanno la loro corteccia fotografica per specie
-## (scripts/fire/bark_textures.gd, solo negli stili 1 e 2): li governa il camino,
-## non questo file. Restano procedurali il tappeto, la stoffa e gli oggetti
-## (vasetti, libri, ferro): il confronto riguarda assi, pareti, pietre e il pezzo sul banco.
-## Il bosco fuori (scripts/outdoor/) è sempre fotografico: lo stile sceglie solo
-## tra resa neutra (1) e calda (2, anche per 0 e 3), vedi forest.gd e outdoor_light.gd.
-## Non accende né spegne niente di costoso (occlusione ambientale, nebbia, bagliore):
-## quelli restano della qualità grafica (F4). Gli stili cambiano solo colori,
-## intensità e i parametri delle texture.
-## Il legno intagliato dentro resta sempre procedurale (venatura volumetrica):
-## la foto della corteccia va solo sulla superficie esterna del pezzo grezzo.
+## What it touches: the Environments (the bench WorldEnvironment, the cabin camera
+## environments), the cabin and bench lights (not the fire ones) and the
+## ShaderMaterials of boards, wall logs, fireplace stones and the wood piece.
+## It remembers the starting values and style 0 puts them all back as they were.
+## The fireplace logs have their own photographic bark per species
+## (scripts/fire/bark_textures.gd, only in styles 1 and 2): the fireplace governs them,
+## not this file. The rug, the cloth and the objects (small jars, books, iron) stay
+## procedural: the comparison is about boards, walls, stones and the piece on the bench.
+## The forest outside (scripts/outdoor/) is always photographic: the style only chooses
+## between neutral (1) and warm (2, also for 0 and 3) rendering, see forest.gd and outdoor_light.gd.
+## It does not turn anything expensive on or off (ambient occlusion, fog, glow):
+## those stay with the graphics quality (F4). The styles only change colors,
+## intensities and the texture parameters.
+## The carved wood inside always stays procedural (volumetric grain):
+## the bark photo goes only on the outer surface of the rough piece.
 
-const NAMES := ["Attuale", "Realistico neutro", "Semi-realistico caldo", "Stilizzato"]
+const NAMES := ["Current", "Neutral realistic", "Warm semi-realistic", "Stylized"]
 const TEX_DIR := "res://assets/textures/"
 
 const SHADER_KINDS := {
@@ -33,95 +33,95 @@ const SHADER_KINDS := {
 	"res://shaders/wood_grain.gdshader": "wood",
 }
 
-## Colore medio (sRGB) di ogni foto, misurato una volta sui file scaricati:
-## serve allo stile caldo per avvicinare la tinta della foto ai colori
-## procedurali di ogni superficie (il pavimento resta più scuro del tavolo, ecc.).
+## Average color (sRGB) of each photo, measured once on the downloaded files:
+## the warm style uses it to bring the photo's tint closer to the procedural
+## colors of each surface (the floor stays darker than the table, etc.).
 const TEX_AVG := {
-	"tavolo": Color(0.325, 0.184, 0.082),
-	"pavimento": Color(0.537, 0.345, 0.184),
-	"tronchi": Color(0.416, 0.384, 0.341),
-	"pietra": Color(0.435, 0.376, 0.318),
-	"corteccia": Color(0.373, 0.337, 0.251),
+	"table": Color(0.325, 0.184, 0.082),
+	"floor": Color(0.537, 0.345, 0.184),
+	"trunks": Color(0.416, 0.384, 0.341),
+	"stone": Color(0.435, 0.376, 0.318),
+	"bark": Color(0.373, 0.337, 0.251),
 }
-## Metri di superficie per ogni ripetizione della foto. La pietra a 0,5 m: con
-## pietre da ~15 cm una ripetizione più larga dà a ognuna una macchia liscia.
-## I tronchi delle pareti usano LOG_TILE (1,5 m, con un punto di partenza diverso per
-## ogni tronco): le crepe grandi di rough_wood non si ripetono a passo fisso.
-const TILE := {"tavolo": 1.0, "pavimento": 2.0, "tronchi": 1.0, "pietra": 0.5}
+## Meters of surface per photo repetition. Stone at 0.5 m: with stones of
+## ~15 cm a wider repetition gives each one a smooth patch.
+## The wall logs use LOG_TILE (1.5 m, with a different starting point for
+## each log): the big cracks of rough_wood do not repeat at a fixed step.
+const TILE := {"table": 1.0, "floor": 2.0, "trunks": 1.0, "stone": 0.5}
 const LOG_TILE := 1.5
-## wood_floor_worn ("pavimento") ha 13 assi per ripetizione, prima fuga a v = 0,034:
-## ogni asse nostra usa UNA asse della foto (niente fughe doppie): la nostra asse
-## si riscala sull'84% centrale di quella della foto (planks.gdshader), e la
-## ripetizione lungo la fibra ha la stessa scala (larghezza x 13 / 0,84).
+## wood_floor_worn ("floor") has 13 boards per repetition, first joint at v = 0.034:
+## each of our boards uses ONE board of the photo (no double joints): our board
+## is rescaled onto the central 84% of the photo's one (planks.gdshader), and the
+## repetition along the grain has the same scale (width x 13 / 0.84).
 const FLOOR_BOARDS := 13.0
 const FLOOR_BOARD_PHASE := 0.034
-## Corteccia: ~1 cm di placche, nessuna ripetizione visibile su un pezzo da 22 cm.
+## Bark: ~1 cm plates, no visible repetition on a 22 cm piece.
 const BARK_TILE := 0.25
-## Quanto la foto della corteccia copre quella procedurale (stile 1, stile 2).
+## How much the bark photo covers the procedural one (style 1, style 2).
 const BARK_MIX := {1: 1.0, 2: 1.0}
-## bark_brown_02 ha macchie di muschio grigio-verde: si desatura un po' (stile 1)
-## e nello stile caldo si tinge anche verso il marrone.
+## bark_brown_02 has gray-green moss patches: it is desaturated a bit (style 1)
+## and in the warm style it is also tinted toward brown.
 const BARK_DESAT := {1: 0.4, 2: 0.5}
 const BARK_TINT := {1: Color(1.0, 1.0, 1.0), 2: Color(1.10, 0.95, 0.80)}
 
-## Correzioni fatte a mano per ruolo, sopra il calcolo automatico:
-## - stile 1: anche "neutro" la foto va verso il legno d'interno (rough_wood da sola
-##   è grigio-argento come un fienile all'aperto; il pavimento troppo arancione)
-## - stile 2: il tavolo (wood_table_worn, mogano scuro con macchie d'acqua) resta
-##   al 70% sopra il miele procedurale, con una tinta meno rossa; i tronchi un filo
-##   più caldi e chiari del calcolo automatico (accanto al fuoco sembravano spenti)
+## Hand-made corrections per role, on top of the automatic calculation:
+## - style 1: even "neutral" the photo goes toward indoor wood (rough_wood alone
+##   is silver-gray like an outdoor barn; the floor too orange)
+## - style 2: the table (wood_table_worn, dark mahogany with water stains) stays
+##   at 70% over the procedural honey, with a less red tint; the logs a bit
+##   warmer and lighter than the automatic calculation (next to the fire they looked dull)
 const TINT_OVERRIDE := {
-	1: {"tronchi": Color(1.0, 0.90, 0.78), "pavimento": Color(0.85, 0.80, 0.76)},
-	2: {"tavolo": Color(1.10, 1.04, 0.96), "tronchi": Color(1.14, 0.97, 0.76)},
+	1: {"trunks": Color(1.0, 0.90, 0.78), "floor": Color(0.85, 0.80, 0.76)},
+	2: {"table": Color(1.10, 1.04, 0.96), "trunks": Color(1.14, 0.97, 0.76)},
 }
-const MIX_OVERRIDE := {2: {"tavolo": 0.7}}
-## Malta tra i tronchi: col legno fotografato (più scuro) la crema procedurale
-## diventa una serie di righe chiare; si abbassa e si scalda un po'.
+const MIX_OVERRIDE := {2: {"table": 0.7}}
+## Mortar between the logs: with the photographed (darker) wood the procedural cream
+## becomes a series of light lines; it is lowered and warmed a bit.
 const CHINK := {1: Color(0.52, 0.49, 0.44), 2: Color(0.50, 0.43, 0.35)}
 
 const DETAIL_PARAMS := ["detail_albedo", "detail_normal", "detail_arm", "detail_mix", "detail_tile",
 	"detail_normal_strength", "detail_use_arm", "detail_tint", "stylize"]
-## Solo planks.gdshader: assi già presenti nella foto e venatura lungo V.
+## Only planks.gdshader: boards already present in the photo and grain along V.
 const PLANK_PARAMS := ["detail_boards", "detail_board_phase", "detail_grain_v"]
-## Solo log_wall.gdshader
+## Only log_wall.gdshader
 const LOG_PARAMS := ["chink_color"]
 const BARK_PARAMS := ["bark_albedo", "bark_normal", "bark_arm", "bark_tex_mix", "bark_tile",
 	"bark_normal_strength", "bark_use_arm", "bark_tint", "bark_desat", "stylize"]
-## Solo colori e intensità: gli interruttori (ssao_enabled, glow_enabled,
-## volumetric_fog_enabled) sono della qualità grafica.
+## Only colors and intensities: the switches (ssao_enabled, glow_enabled,
+## volumetric_fog_enabled) belong to the graphics quality.
 const ENV_PROPS := ["tonemap_exposure", "ambient_light_color", "ambient_light_energy",
 	"adjustment_enabled", "adjustment_brightness", "adjustment_contrast", "adjustment_saturation",
 	"adjustment_color_correction", "glow_intensity", "glow_bloom", "ssao_intensity",
 	"volumetric_fog_density", "volumetric_fog_albedo", "background_color"]
 
-## Temperature di colore delle luci (sRGB)
+## Light color temperatures (sRGB)
 const K2700 := Color(1.0, 0.655, 0.36)
 const K2900 := Color(1.0, 0.69, 0.42)
 const K5000 := Color(1.0, 0.894, 0.808)
 const K5500 := Color(1.0, 0.925, 0.871)
 const SUN_GOLD := Color(1.0, 0.87, 0.7)
 
-const STYLIZE := 0.85 ## quanto "stilizzato" nello stile 3 (0..1, uniform `stylize` degli shader)
-const SOFT_NORMAL := 0.6 ## rilievo delle foto nello stile caldo
+const STYLIZE := 0.85 ## how "stylized" in style 3 (0..1, the shaders' `stylize` uniform)
+const SOFT_NORMAL := 0.6 ## relief of the photos in the warm style
 
 static var _tex_cache := {}
 static var _lut_cache := {}
 
 var names: Array = NAMES
 var current := 0
-## Qualità grafica (0 Bassa, 1 Media, 2 Alta): in Bassa le foto si leggono solo per
-## il colore (niente normal map né AO/rugosità: una lettura per pixel invece di tre).
+## Graphics quality (0 Low, 1 Medium, 2 High): in Low the photos are read only for
+## color (no normal map or AO/roughness: one read per pixel instead of three).
 var quality := 1
 
 var _root: Node
-var _envs := {} ## Environment -> {proprietà: valore di partenza}
+var _envs := {} ## Environment -> {property: starting value}
 var _lights := {} ## Light3D -> {role, color, energy, applied}
-var _mats := {} ## ShaderMaterial -> {kind, role, orig, avg, applied, owners (WeakRef dei nodi)}
+var _mats := {} ## ShaderMaterial -> {kind, role, orig, avg, applied, owners (WeakRefs of the nodes)}
 var _pending: Array[Node] = []
 var _flush_queued := false
 
 
-## Stile di partenza dalla riga di comando: --look=N (0..3), altrimenti 0.
+## Starting style from the command line: --look=N (0..3), otherwise 0.
 static func start_index_from_args() -> int:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--look="):
@@ -129,8 +129,8 @@ static func start_index_from_args() -> int:
 	return 0
 
 
-## Cerca sotto `root` ambienti, luci e materiali e ne ricorda lo stato di partenza.
-## Da chiamare quando la scena è pronta (prima di cambiare stile).
+## Looks under `root` for environments, lights and materials and remembers their starting state.
+## Call when the scene is ready (before changing style).
 func setup(root: Node) -> void:
 	_root = root
 	scan()
@@ -139,12 +139,12 @@ func setup(root: Node) -> void:
 		tree.node_added.connect(_on_node_added)
 
 
-## Aggiunge a mano un ambiente che non sta su una telecamera o un WorldEnvironment.
+## Manually adds an environment that is not on a camera or a WorldEnvironment.
 func add_environment(env: Environment) -> void:
 	_add_env(env)
 
 
-## Ripassa l'albero (per esempio dopo aver creato il camino).
+## Goes over the tree again (for example after creating the fireplace).
 func scan() -> void:
 	if _root == null:
 		return
@@ -168,7 +168,7 @@ func apply(index: int) -> void:
 		_apply_material(m)
 
 
-## Da chiamare quando cambia la qualità grafica (F4).
+## Call when the graphics quality changes (F4).
 func set_quality(q: int) -> void:
 	if q == quality:
 		return
@@ -184,9 +184,9 @@ func next() -> int:
 	return current
 
 
-## Cambia la "base" di ambienti e luci (per esempio l'ora del giorno del bosco):
-## rimette i valori di partenza, chiama `mutate`, li ricorda come nuova
-## partenza e riapplica lo stile corrente. I materiali non si toccano.
+## Changes the "base" of environments and lights (for example the forest's time of day):
+## puts the starting values back, calls `mutate`, remembers them as the new
+## starting point and reapplies the current style. Materials are not touched.
 func rebase_lighting(mutate: Callable) -> void:
 	for env: Environment in _envs:
 		var o: Dictionary = _envs[env]
@@ -205,11 +205,12 @@ func rebase_lighting(mutate: Callable) -> void:
 	apply(keep)
 
 
+## Name of the current style, translated (shown to the player).
 func current_name() -> String:
-	return NAMES[current]
+	return TranslationServer.translate(NAMES[current])
 
 
-## Per i test: quanti valori sono diversi da quelli di partenza (con lo stile 0 deve essere 0).
+## For tests: how many values differ from the starting ones (with style 0 it must be 0).
 func count_differences() -> int:
 	var n := 0
 	for env: Environment in _envs:
@@ -230,16 +231,16 @@ func count_differences() -> int:
 	return n
 
 
-## Per i test: quante cose governa (ambienti, luci, materiali).
+## For tests: how many things it governs (environments, lights, materials).
 func summary() -> String:
 	var roles := {}
 	for m: ShaderMaterial in _mats:
 		var r: String = _mats[m]["role"]
 		roles[r] = int(roles.get(r, 0)) + 1
-	return "%d ambienti, %d luci, %d materiali %s" % [_envs.size(), _lights.size(), _mats.size(), roles]
+	return "%d environments, %d lights, %d materials %s" % [_envs.size(), _lights.size(), _mats.size(), roles]
 
 
-# --- Scoperta ---------------------------------------------------------------------
+# --- Discovery --------------------------------------------------------------------
 
 func _visit(n: Node) -> void:
 	if n is WorldEnvironment:
@@ -263,7 +264,7 @@ func _add_env(env: Environment) -> void:
 		_apply_env(env)
 
 
-## Le luci del fuoco (figlie del camino) le governa la simulazione: non si toccano.
+## The fire lights (children of the fireplace) are governed by the simulation: not touched.
 func _add_light(l: Light3D) -> void:
 	if _lights.has(l) or _under_fire(l):
 		return
@@ -275,7 +276,7 @@ func _add_light(l: Light3D) -> void:
 	elif l.name == "LanternLight":
 		role = "lantern"
 	elif l is OmniLight3D and l.light_color.b > l.light_color.r:
-		role = "window" # luce fredda del crepuscolo dalle finestre
+		role = "window" # cold twilight light from the windows
 	if role == "":
 		return
 	_lights[l] = {"role": role, "color": l.light_color, "energy": l.light_energy, "applied": 0}
@@ -309,7 +310,7 @@ func _add_material(m: Material, owner_node: GeometryInstance3D) -> void:
 	if sm == null or sm.shader == null:
 		return
 	if _mats.has(sm):
-		# stesso materiale su un altro nodo (es. i ritagli del pezzo)
+		# same material on another node (e.g. the piece's cut-outs)
 		var owners: Array = _mats[sm]["owners"]
 		for w: WeakRef in owners:
 			if w.get_ref() == owner_node:
@@ -319,8 +320,8 @@ func _add_material(m: Material, owner_node: GeometryInstance3D) -> void:
 	var kind: String = SHADER_KINDS.get(sm.shader.resource_path, "")
 	if kind == "":
 		return
-	# i ciocchi del camino (anche quelli di riserva con la venatura del pezzo)
-	# vanno e vengono e bruciano: restano procedurali come la legna vera
+	# the fireplace logs (also the spare ones with the piece's grain)
+	# come and go and burn: they stay procedural like real firewood
 	if kind == "wood" and _under_fire(owner_node):
 		return
 	var orig := {}
@@ -337,8 +338,8 @@ func _add_material(m: Material, owner_node: GeometryInstance3D) -> void:
 		_apply_material(sm)
 
 
-## Toglie i materiali che non sono più su nessun nodo vivo (pezzi buttati, ciocchi
-## bruciati): così non restano in memoria per tutta la partita.
+## Removes the materials that are no longer on any live node (thrown away pieces, burnt
+## logs): so they do not stay in memory for the whole game.
 func _prune_materials() -> void:
 	for sm: ShaderMaterial in _mats.keys():
 		var alive: Array = []
@@ -347,7 +348,7 @@ func _prune_materials() -> void:
 			if o != null and is_instance_valid(o):
 				alive.append(w)
 		if alive.is_empty():
-			# rimesso com'era: se ricompare su un nodo nuovo riparte dai valori giusti
+			# put back as it was: if it reappears on a new node it restarts from the right values
 			var orig: Dictionary = _mats[sm]["orig"]
 			for p: String in orig:
 				sm.set_shader_parameter(p, orig[p])
@@ -356,28 +357,28 @@ func _prune_materials() -> void:
 			_mats[sm]["owners"] = alive
 
 
-## Quale foto va su quale superficie. Le assi si riconoscono dai parametri con cui
-## le creano cabin_builder.gd, workbench.tscn e il camino:
-## - assi affiancate (pavimento, soffitto, parete, porta) -> pavimento;
-##   il piano del tavolo (seme 1) e la seduta della sedia (seme 23) -> tavolo
-## - assi singole: travi del soffitto (seme 33) e trave del camino (seme 3) -> tronchi,
-##   il resto (gambe, mensole, cornici, tavolino, sedia) -> tavolo
+## Which photo goes on which surface. Boards are recognized by the parameters with which
+## cabin_builder.gd, workbench.tscn and the fireplace create them:
+## - side-by-side boards (floor, ceiling, wall, door) -> floor;
+##   the table top (seed 1) and the chair seat (seed 23) -> table
+## - single boards: ceiling beams (seed 33) and fireplace beam (seed 3) -> trunks,
+##   the rest (legs, shelves, frames, small table, chair) -> table
 func _role(sm: ShaderMaterial, kind: String) -> String:
 	match kind:
 		"logs":
-			return "tronchi"
+			return "trunks"
 		"stone":
-			return "pietra"
+			return "stone"
 		"wood":
-			return "corteccia"
+			return "bark"
 	var width := float(_param(sm, "plank_width", 0.125))
 	var sd := float(_param(sm, "seed", 1.0))
 	if width < 0.5:
-		return "tavolo" if sd in [1.0, 23.0] else "pavimento"
-	return "tronchi" if sd in [3.0, 33.0] else "tavolo"
+		return "table" if sd in [1.0, 23.0] else "floor"
+	return "trunks" if sd in [3.0, 33.0] else "table"
 
 
-## Colore medio procedurale della superficie (sRGB).
+## Procedural average color of the surface (sRGB).
 func _proc_avg(sm: ShaderMaterial, kind: String) -> Color:
 	match kind:
 		"planks":
@@ -408,8 +409,8 @@ static func _col(v: Variant) -> Color:
 	return Color(0.5, 0.5, 0.5)
 
 
-# Nodi che compaiono dopo (camino creato più tardi, ciocchi, ritagli): ricevono
-# lo stile corrente. I ritagli usano il materiale del pezzo, già registrato.
+# Nodes that appear later (fireplace created later, logs, cut-outs): they receive
+# the current style. The cut-outs use the piece's material, already registered.
 func _on_node_added(n: Node) -> void:
 	if current == 0 or not (n is GeometryInstance3D or n is Light3D):
 		return
@@ -428,14 +429,14 @@ func _flush() -> void:
 	for n in list:
 		if is_instance_valid(n) and n.is_inside_tree() and _root.is_ancestor_of(n):
 			_visit(n)
-	# i materiali assegnati nel _ready dei nodi nuovi arrivano adesso
+	# materials assigned in the _ready of the new nodes arrive now
 	_prune_materials()
 	for m: ShaderMaterial in _mats:
 		if int(_mats[m]["applied"]) != current:
 			_apply_material(m)
 
 
-# --- Applicazione -----------------------------------------------------------------
+# --- Application ------------------------------------------------------------------
 
 func _apply_env(env: Environment) -> void:
 	var o: Dictionary = _envs[env]
@@ -459,26 +460,26 @@ func _apply_env(env: Environment) -> void:
 			env.adjustment_brightness = 1.0
 			env.adjustment_contrast = 0.97
 			env.adjustment_saturation = 0.98
-			env.adjustment_color_correction = _lut("caldo")
+			env.adjustment_color_correction = _lut("warm")
 			env.glow_intensity = float(o["glow_intensity"]) * 1.25
 			env.glow_bloom = maxf(float(o["glow_bloom"]), 0.02)
-			# la nebbia c'è solo in Alta (la accende la qualità): qui solo più densa e calda
+			# fog exists only in High (quality turns it on): here only denser and warmer
 			env.volumetric_fog_density = float(o["volumetric_fog_density"]) * 1.4
 			env.volumetric_fog_albedo = Color(0.95, 0.82, 0.68)
 		3:
 			env.ambient_light_color = amb.lerp(Color(0.78, 0.7, 0.64), 0.35)
-			# morbido ma non slavato: i neri restano (contrasto e bagliore come prima)
+			# soft but not washed out: the blacks stay (contrast and glow as before)
 			env.ambient_light_energy = float(o["ambient_light_energy"]) * 1.2
 			env.adjustment_enabled = true
 			env.adjustment_brightness = 1.0
 			env.adjustment_contrast = 1.0
 			env.adjustment_saturation = 0.95
-			env.adjustment_color_correction = _lut("pastello")
+			env.adjustment_color_correction = _lut("pastel")
 			env.ssao_intensity = float(o["ssao_intensity"]) * 0.6
 			env.volumetric_fog_density = float(o["volumetric_fog_density"]) * 0.6
 
 
-## L'energia del Sole del banco la governa la casetta (si accende al banco): qui solo il colore.
+## The bench Sun's energy is governed by the cabin (it turns on at the bench): here only the color.
 func _apply_light(l: Light3D) -> void:
 	var o: Dictionary = _lights[l]
 	var role: String = o["role"]
@@ -504,7 +505,7 @@ func _apply_light(l: Light3D) -> void:
 					energy *= 1.05
 		3:
 			if role != "sun":
-				energy *= 0.85 # c'è più luce ambiente: le ombre restano morbide
+				energy *= 0.85 # there is more ambient light: shadows stay soft
 	l.light_color = col
 	if role != "sun":
 		l.light_energy = energy
@@ -516,7 +517,7 @@ func _apply_material(m: ShaderMaterial) -> void:
 	info["applied"] = current
 	var orig: Dictionary = info["orig"]
 	for p: String in orig:
-		# null toglie il valore e torna a quello predefinito dello shader
+		# null removes the value and goes back to the shader's default
 		m.set_shader_parameter(p, orig[p])
 	if current == 0:
 		return
@@ -528,7 +529,7 @@ func _apply_material(m: ShaderMaterial) -> void:
 	if not tex.has("albedo"):
 		return
 	var neutral := current == 1
-	# in Bassa solo il colore della foto: niente normal map né AO/rugosità
+	# in Low only the photo's color: no normal map or AO/roughness
 	var low := quality <= 0
 	var nstr := (1.0 if neutral else SOFT_NORMAL) if tex.has("normal") and not low else 0.0
 	var use_arm := 1.0 if tex.has("arm") and not low else 0.0
@@ -558,19 +559,19 @@ func _apply_material(m: ShaderMaterial) -> void:
 		if CHINK.has(current):
 			m.set_shader_parameter("chink_color", CHINK[current])
 	elif info["kind"] == "planks":
-		if role == "pavimento":
+		if role == "floor":
 			var width := float(_param(m, "plank_width", 0.16))
 			m.set_shader_parameter("detail_boards", FLOOR_BOARDS)
 			m.set_shader_parameter("detail_board_phase", FLOOR_BOARD_PHASE)
 			m.set_shader_parameter("detail_tile", width * FLOOR_BOARDS / 0.84)
-		elif role == "tronchi":
-			# rough_wood ha la venatura in verticale nell'immagine
+		elif role == "trunks":
+			# rough_wood has the grain vertical in the image
 			m.set_shader_parameter("detail_grain_v", true)
 
 
-## Stile caldo: la tinta della foto si avvicina a metà strada a quella procedurale
-## della superficie, poi un filo più calda. Cambia solo la tinta, non la luminosità
-## (altrimenti le pareti diventano più scure e spente dello stile 0).
+## Warm style: the photo's tint moves halfway toward the procedural one
+## of the surface, then a bit warmer. It changes only the tint, not the brightness
+## (otherwise the walls become darker and duller than in style 0).
 func _warm_tint(info: Dictionary) -> Color:
 	var avg: Color = info["avg"]
 	var ref: Color = TEX_AVG.get(info["role"], Color(0.5, 0.5, 0.5))
@@ -588,9 +589,9 @@ static func _desaturate(c: Color, amount: float) -> Color:
 	return c.lerp(Color(l, l, l), amount)
 
 
-# --- Risorse (caricate una volta sola) ----------------------------------------------
+# --- Resources (loaded only once) ---------------------------------------------------
 
-## Foto PBR di una cartella di assets/textures: {albedo, normal, arm}.
+## PBR photos from an assets/textures folder: {albedo, normal, arm}.
 static func _textures(folder: String) -> Dictionary:
 	if _tex_cache.has(folder):
 		return _tex_cache[folder]
@@ -617,14 +618,14 @@ static func _textures(folder: String) -> Dictionary:
 				if t != null:
 					out[key] = t
 	if not out.has("albedo"):
-		push_warning("Stili grafici: nessuna foto in " + dir)
+		push_warning("Graphic styles: no photo in " + dir)
 	_tex_cache[folder] = out
 	return out
 
 
-## Viraggio come LUT 3D piccola, calcolata qui (niente file):
-## "caldo" = ombre appena sollevate verso l'ambra e bianchi color crema (meno contrasto);
-## "pastello" = neri sollevati e alte luci smorzate, un po' meno saturo.
+## Color grade as a small 3D LUT, computed here (no files):
+## "warm" = shadows barely lifted toward amber and cream-colored whites (less contrast);
+## "pastel" = lifted blacks and dampened highlights, slightly less saturated.
 static func _lut(kind: String) -> ImageTexture3D:
 	if _lut_cache.has(kind):
 		return _lut_cache[kind]
@@ -632,7 +633,7 @@ static func _lut(kind: String) -> ImageTexture3D:
 	var lift := Vector3(0.03, 0.018, 0.0)
 	var gain := Vector3(1.0, 0.98, 0.93)
 	var desat := 0.0
-	if kind == "pastello":
+	if kind == "pastel":
 		lift = Vector3(0.015, 0.012, 0.012)
 		gain = Vector3(0.98, 0.965, 0.94)
 		desat = 0.05
@@ -641,7 +642,7 @@ static func _lut(kind: String) -> ImageTexture3D:
 		var img := Image.create_empty(N, N, false, Image.FORMAT_RGB8)
 		for y in N:
 			for x in N:
-				# il colore si legge come coordinata: il texel i vale per (i + 0,5) / N
+				# the color is read as a coordinate: texel i stands for (i + 0.5) / N
 				var c := Vector3(x + 0.5, y + 0.5, z + 0.5) / float(N)
 				var g := lift + c * (gain - lift)
 				if desat > 0.0:
@@ -651,7 +652,7 @@ static func _lut(kind: String) -> ImageTexture3D:
 		images.append(img)
 	var tex := ImageTexture3D.new()
 	if tex.create(Image.FORMAT_RGB8, N, N, N, false, images) != OK:
-		push_warning("Stili grafici: impossibile creare la LUT " + kind)
+		push_warning("Graphic styles: unable to create the LUT " + kind)
 		return null
 	_lut_cache[kind] = tex
 	return tex

@@ -1,115 +1,116 @@
 extends RefCounted
-## Fabbrica dei ciocchi da camino.
+## Factory of fireplace logs.
 ##
-## random_params(rng) sceglie specie, forma, misure e umidità come in una sacca
-## vera (un quarto di legnetti da accensione, il resto ciocchi); make(params)
-## costruisce il corpo rigido (firewood.gd) pronto da mettere in scena.
+## random_params(rng) picks species, shape, size and moisture as in a real
+## sack (a quarter kindling sticks, the rest logs); make(params)
+## builds the rigid body (firewood.gd) ready to put in the scene.
 ##
-## La forma è una griglia SDF grossolana in metri (negativo = dentro il legno),
-## nel "riferimento forma": midollo lungo X passante per (0, 0), il ciocco va
-## da x = -L/2 a x = +L/2. firewood.gd la sposta poi sul baricentro.
+## The shape is a coarse SDF grid in metres (negative = inside the wood),
+## in the "shape frame": pith along X through (0, 0), the log goes
+## from x = -L/2 to x = +L/2. firewood.gd then moves it to the centre of mass.
 ##
-## Le facce di spacco sono messe apposta in modo che ogni raggio dal midollo
-## incontri la superficie una volta sola (forma "stellata" rispetto al
-## midollo): così le toppe (settore angolare × tratto lungo X) coprono bene
-## anche mezzi e quarti, e la texture di stato del materiale resta coerente.
+## The split faces are placed on purpose so that every ray from the pith
+## meets the surface only once ("star-shaped" with respect to the
+## pith): this way the patches (angular sector × stretch along X) cover
+## halves and quarters well too, and the material's state texture stays coherent.
 
 const Firewood := preload("res://scripts/fire/firewood.gd")
 
-## Specie: densità secca (kg/m³), corteccia (m), colori per il materiale,
-## e i caratteri che contano nel fuoco.
-## pop = scoppiettii (resina, sacche d'acqua); ign = scarto della temperatura
-## di accensione (°C, negativo = prende prima); ox = velocità della brace;
-## bark_fuel = la corteccia brucia come carta (betulla).
+## Species: dry density (kg/m³), bark (m), colours for the material,
+## and the traits that matter in the fire.
+## pop = crackling (resin, water pockets); ign = offset of the ignition
+## temperature (°C, negative = catches earlier); ox = ember speed;
+## bark_fuel = the bark burns like paper (birch).
 const SPECIES := {
 	"beech": {
-		"label": "Faggio", "density": 690.0, "bark": 0.003, "style": 0,
+		"label": "Beech", "density": 690.0, "bark": 0.003, "style": 0,
 		"early": Color(0.82, 0.64, 0.50), "late": Color(0.68, 0.49, 0.36), "sap": Color(0.86, 0.72, 0.58),
 		"bark_color": Color(0.56, 0.56, 0.53), "bark_dark": Color(0.31, 0.31, 0.30),
 		"pop": 0.6, "ign": 0.0, "ox": 1.0, "bark_fuel": 0.0, "rings": 230.0,
 	},
 	"oak": {
-		"label": "Quercia", "density": 730.0, "bark": 0.010, "style": 1,
+		"label": "Oak", "density": 730.0, "bark": 0.010, "style": 1,
 		"early": Color(0.74, 0.58, 0.40), "late": Color(0.55, 0.40, 0.25), "sap": Color(0.85, 0.76, 0.60),
 		"bark_color": Color(0.34, 0.29, 0.25), "bark_dark": Color(0.13, 0.11, 0.10),
 		"pop": 0.45, "ign": 15.0, "ox": 0.85, "bark_fuel": 0.0, "rings": 300.0,
 	},
 	"birch": {
-		"label": "Betulla", "density": 620.0, "bark": 0.003, "style": 2,
+		"label": "Birch", "density": 620.0, "bark": 0.003, "style": 2,
 		"early": Color(0.90, 0.82, 0.68), "late": Color(0.80, 0.69, 0.54), "sap": Color(0.92, 0.86, 0.75),
 		"bark_color": Color(0.90, 0.88, 0.83), "bark_dark": Color(0.16, 0.15, 0.14),
 		"pop": 0.7, "ign": -10.0, "ox": 1.05, "bark_fuel": 1.0, "rings": 200.0,
 	},
 	"spruce": {
-		"label": "Abete", "density": 450.0, "bark": 0.006, "style": 3,
+		"label": "Spruce", "density": 450.0, "bark": 0.006, "style": 3,
 		"early": Color(0.90, 0.80, 0.64), "late": Color(0.74, 0.57, 0.39), "sap": Color(0.92, 0.84, 0.70),
 		"bark_color": Color(0.45, 0.33, 0.27), "bark_dark": Color(0.20, 0.14, 0.11),
 		"pop": 2.6, "ign": -15.0, "ox": 1.15, "bark_fuel": 0.3, "rings": 160.0,
 	},
 }
 
+## Display names of the log kinds (the keys are the kind values used everywhere).
 const KIND_LABEL := {
-	"tondo": "tondo", "mezzo": "mezzo", "quarto": "quarto", "nodoso": "nodoso", "legnetto": "legnetto",
+	"round": "round", "half": "half", "quarter": "quarter", "knotty": "knotty", "kindling": "kindling",
 }
 
 const VOXEL_LOG := 0.006
 const VOXEL_KINDLING := 0.0035
 
-# Direzioni (angolo attorno al midollo, atan2(z, y)) dei centri dei settori
-# delle toppe: con 8 settori il settore k ha centro ((k + 0.5)/8 - 0.5)·360°.
+# Directions (angle around the pith, atan2(z, y)) of the centres of the
+# patch sectors: with 8 sectors sector k has centre ((k + 0.5)/8 - 0.5)·360°.
 const SECTOR_DEG := 45.0
 
 
-## Parametri a caso per un pezzo della sacca (~25% legnetti).
-## Se in background c'è già un pezzo pronto della stessa classe (legnetto o
-## ciocco) si usa quello: make() allora non deve calcolare niente.
+## Random parameters for a piece from the sack (~25% kindling).
+## If a piece of the same class (kindling or log) is already ready in the
+## background, that one is used: make() then has nothing to compute.
 static func random_params(rng: RandomNumberGenerator) -> Dictionary:
 	var want_kindling := rng.randf() < 0.25
 	var pooled := _take_pooled(want_kindling)
 	if not pooled.is_empty():
 		return pooled
 	if want_kindling:
-		return params_for("legnetto", rng)
+		return params_for("kindling", rng)
 	return _random_log_params(rng)
 
 
 static func _random_log_params(rng: RandomNumberGenerator) -> Dictionary:
 	var u := rng.randf()
-	var kind := "tondo"
+	var kind := "round"
 	if u < 0.28:
-		kind = "tondo"
+		kind = "round"
 	elif u < 0.58:
-		kind = "mezzo"
+		kind = "half"
 	elif u < 0.84:
-		kind = "quarto"
+		kind = "quarter"
 	else:
-		kind = "nodoso"
+		kind = "knotty"
 	return params_for(kind, rng)
 
 
-## Parametri per un tipo preciso; species "" = a caso. moisture < 0 = a caso.
+## Parameters for a specific kind; species "" = random. moisture < 0 = random.
 static func params_for(kind: String, rng: RandomNumberGenerator, species := "",
 		moisture := -1.0, length := -1.0, diameter := -1.0) -> Dictionary:
 	if not KIND_LABEL.has(kind):
-		kind = "tondo"
+		kind = "round"
 	if species == "" or not SPECIES.has(species):
-		species = _random_species(rng, kind == "legnetto")
+		species = _random_species(rng, kind == "kindling")
 	var sp: Dictionary = SPECIES[species]
 	var p := {
 		"kind": kind, "species": species, "seed": rng.randi() % 100000,
 		"density": float(sp.density) * rng.randf_range(0.94, 1.06),
 	}
 	if moisture < 0.0:
-		# legna stagionata quasi sempre; ogni tanto un pezzo rimasto umido
-		var damp_p := 0.08 if kind == "legnetto" else 0.22
+		# seasoned wood almost always; now and then a piece left damp
+		var damp_p := 0.08 if kind == "kindling" else 0.22
 		if rng.randf() < damp_p:
 			moisture = rng.randf_range(0.30, 0.45)
-		elif kind == "legnetto":
+		elif kind == "kindling":
 			moisture = rng.randf_range(0.10, 0.15)
 		else:
 			moisture = rng.randf_range(0.12, 0.20)
 	p["moisture"] = moisture
-	if kind == "legnetto":
+	if kind == "kindling":
 		p["length"] = length if length > 0.0 else rng.randf_range(0.20, 0.30)
 		var w := rng.randf_range(0.022, 0.035)
 		if diameter > 0.0:
@@ -117,7 +118,7 @@ static func params_for(kind: String, rng: RandomNumberGenerator, species := "",
 		var h := w * rng.randf_range(0.65, 0.95)
 		p["width"] = w
 		p["height"] = h
-		# midollo al centro del bastoncino (vedi nota in cima)
+		# pith at the centre of the stick (see note at the top)
 		p["radius"] = Vector2(w, h).length() * 0.5
 		p["bark"] = 0.0
 		p["voxel"] = VOXEL_KINDLING
@@ -126,18 +127,18 @@ static func params_for(kind: String, rng: RandomNumberGenerator, species := "",
 		var d := diameter
 		if d <= 0.0:
 			match kind:
-				"tondo":
+				"round":
 					d = rng.randf_range(0.06, 0.11)
-				"nodoso":
+				"knotty":
 					d = rng.randf_range(0.08, 0.13)
-				"mezzo":
+				"half":
 					d = rng.randf_range(0.10, 0.15)
-				"quarto":
+				"quarter":
 					d = rng.randf_range(0.13, 0.18)
 		p["radius"] = d * 0.5
 		p["bark"] = float(sp.bark) * rng.randf_range(0.8, 1.2)
 		p["voxel"] = VOXEL_LOG
-		if kind == "nodoso":
+		if kind == "knotty":
 			p["knot_x"] = rng.randf_range(-0.25, 0.25) * float(p.length)
 			p["knot_angle"] = rng.randf_range(-PI, PI)
 			p["knot_tilt"] = rng.randf_range(-0.45, 0.45)
@@ -160,17 +161,17 @@ static func _random_species(rng: RandomNumberGenerator, kindling: bool) -> Strin
 	return "spruce"
 
 
-## "Faggio · tondo · 28 cm" (+ "· umido").
+## "Beech · round · 28 cm" (+ "· damp").
 static func describe(p: Dictionary) -> String:
 	var sp: Dictionary = SPECIES.get(String(p.get("species", "beech")), SPECIES.beech)
-	var t := "%s · %s · %d cm" % [sp.label, KIND_LABEL.get(String(p.get("kind", "tondo")), "tondo"),
+	var t := "%s · %s · %d cm" % [TranslationServer.translate(sp.label), TranslationServer.translate(KIND_LABEL.get(String(p.get("kind", "round")), "round")),
 			roundi(float(p.get("length", 0.25)) * 100.0)]
 	if float(p.get("moisture", 0.15)) > 0.28:
-		t += " · umido"
+		t += " · " + TranslationServer.translate("damp")
 	return t
 
 
-## Il ciocco pronto (non ancora nella scena).
+## The finished log (not yet in the scene).
 static func make(params: Dictionary) -> RigidBody3D:
 	var p := params.duplicate()
 	p["sp"] = SPECIES.get(String(p.get("species", "beech")), SPECIES.beech)
@@ -184,9 +185,9 @@ static func make(params: Dictionary) -> RigidBody3D:
 	return fw
 
 
-# ---------------------------------------------------------------- scorta in background
-# Fare un ciocco costa 50-200 ms di GDScript (forma + mesh): la sacca ne tiene
-# pronti un paio, preparati su WorkerThreadPool, così il clic è immediato.
+# ---------------------------------------------------------------- background supply
+# Making a log costs 50-200 ms of GDScript (shape + mesh): the sack keeps
+# a couple ready, prepared on WorkerThreadPool, so the click is immediate.
 
 const POOL_PER_CLASS := 2
 static var _pool: Array = []          # {id, kindling, job: PrebuildJob, task}
@@ -211,7 +212,7 @@ static func _first_mesh(p: Dictionary, field: Dictionary) -> RefCounted:
 	return j
 
 
-## Prepara in background qualche ciocco e legnetto (chiamarla all'avvio della sacca).
+## Prepares a few logs and kindling sticks in the background (call it when the sack starts).
 static func warm_up() -> void:
 	_refill()
 
@@ -230,7 +231,7 @@ static func _refill() -> void:
 	var factory: Script = load("res://scripts/fire/log_factory.gd")
 	while nk < POOL_PER_CLASS or nl < POOL_PER_CLASS:
 		var kindling := nk < POOL_PER_CLASS
-		var p := params_for("legnetto", _pool_rng) if kindling else _random_log_params(_pool_rng)
+		var p := params_for("kindling", _pool_rng) if kindling else _random_log_params(_pool_rng)
 		p["sp"] = SPECIES.get(String(p.species), SPECIES.beech)
 		var job := PrebuildJob.new()
 		job.factory = factory
@@ -272,24 +273,24 @@ static func _claim_prebuilt(id: int) -> Dictionary:
 	return {}
 
 
-## Griglia SDF della forma (metri) nel riferimento forma.
-## Restituisce {sdf, dims: Vector3i, voxel, g0: Vector3 (angolo della griglia)}.
+## SDF grid of the shape (metres) in the shape frame.
+## Returns {sdf, dims: Vector3i, voxel, g0: Vector3 (grid corner)}.
 static func build_field(p: Dictionary) -> Dictionary:
-	var kind := String(p.get("kind", "tondo"))
+	var kind := String(p.get("kind", "round"))
 	var L := float(p.get("length", 0.28))
 	var r := float(p.get("radius", 0.05))
 	var v := float(p.get("voxel", VOXEL_LOG))
 	var rng := RandomNumberGenerator.new()
 	rng.seed = int(p.get("seed", 1)) * 7919 + 17
-	var kindling := kind == "legnetto"
+	var kindling := kind == "kindling"
 
-	# teste: tagli di sega non perfettamente squadrati
+	# heads: saw cuts that are not perfectly square
 	var tilt := 0.07 if not kindling else 0.14
 	var e1 := Vector3(1.0, rng.randf_range(-tilt, tilt), rng.randf_range(-tilt, tilt)).normalized()
 	var e2 := Vector3(-1.0, rng.randf_range(-tilt, tilt), rng.randf_range(-tilt, tilt)).normalized()
 
 	var ext := r * 1.1 + 2.5 * v
-	if kind == "nodoso":
+	if kind == "knotty":
 		ext = r + float(p.get("knot_out", 0.03)) + float(p.get("knot_r", 0.015)) + 3.0 * v
 	var half_x := L * 0.5 + 0.03 + 2.5 * v
 	var nx := int(ceil(2.0 * half_x / v)) + 1
@@ -298,11 +299,11 @@ static func build_field(p: Dictionary) -> Dictionary:
 	var nz := nyz
 	var g0 := Vector3(-half_x, -ext, -ext)
 
-	# raggio irregolare: qualche lobo lento attorno e lungo il ciocco, poca rastremazione
+	# irregular radius: a few slow lobes around and along the log, little taper
 	const NT := 32
 	var lobes: Array[Vector4] = []
 	var irr := 0.022
-	if kind == "nodoso":
+	if kind == "knotty":
 		irr = 0.045
 	for k in [2, 3, 4, 5]:
 		lobes.append(Vector4(float(k), rng.randf_range(0.3, 1.0) * irr / (float(k) * 0.5),
@@ -320,13 +321,13 @@ static func build_field(p: Dictionary) -> Dictionary:
 			var f := 1.0 + taper * xn * 2.0
 			for lb in lobes:
 				f += lb.y * cos(lb.x * th + lb.z + lb.w * xn)
-			if kind == "nodoso":
-				# rigonfiamento attorno al nodo
+			if kind == "knotty":
+				# bulge around the knot
 				var dth := wrapf(th - knot_a, -PI, PI)
 				f += 0.12 * exp(-pow((x - knot_x) / 0.035, 2.0) - pow(dth / 0.6, 2.0))
 			rtab[ix * NT + it] = r * f
 
-	# sezione: angolo e raggio di ogni punto (y, z), calcolati una volta sola
+	# section: angle and radius of each point (y, z), computed only once
 	var n2 := ny * nz
 	var th_i := PackedInt32Array()
 	th_i.resize(n2)
@@ -334,18 +335,18 @@ static func build_field(p: Dictionary) -> Dictionary:
 	th_f.resize(n2)
 	var rho := PackedFloat32Array()
 	rho.resize(n2)
-	var dsec := PackedFloat32Array() # distanza dai piani di spacco (o dal rettangolo del legnetto)
+	var dsec := PackedFloat32Array() # distance from the split planes (or from the kindling rectangle)
 	dsec.resize(n2)
-	var face_u := PackedFloat32Array() # coordinata lungo la faccia di spacco (per la ruvidità)
+	var face_u := PackedFloat32Array() # coordinate along the split face (for roughness)
 	face_u.resize(n2)
 	var rr := 0.004
 	var hw := float(p.get("width", 0.03)) * 0.5
 	var hh := float(p.get("height", 0.025)) * 0.5
-	# mezzo: piano per il midollo (poco oltre), facce lungo 22.5° e 202.5° (centri dei settori 4 e 0)
+	# half: plane through the pith (slightly beyond), faces along 22.5° and 202.5° (centres of sectors 4 and 0)
 	var mz_n := Vector2(cos(deg_to_rad(112.5)), sin(deg_to_rad(112.5)))
 	var mz_off := 0.2 * r
-	# quarto: cuneo di 90° con la bisettrice a 67.5° (centro del settore 5) e lo
-	# spigolo 0.3·r dietro il midollo: le facce coprono ~2.7 settori ciascuna
+	# quarter: 90° wedge with the bisector at 67.5° (centre of sector 5) and the
+	# edge 0.3·r behind the pith: the faces cover ~2.7 sectors each
 	var qb := deg_to_rad(67.5)
 	var q_apex := -Vector2(cos(qb), sin(qb)) * 0.3 * r
 	var q_n1 := Vector2(cos(qb + deg_to_rad(135.0)), sin(qb + deg_to_rad(135.0)))
@@ -363,15 +364,15 @@ static func build_field(p: Dictionary) -> Dictionary:
 			rho[j] = sqrt(y * y + z * z)
 			var q := Vector2(y, z)
 			match kind:
-				"mezzo":
+				"half":
 					dsec[j] = q.dot(mz_n) - mz_off
 					face_u[j] = q.dot(Vector2(-mz_n.y, mz_n.x))
-				"quarto":
+				"quarter":
 					var d1 := (q - q_apex).dot(q_n1)
 					var d2 := (q - q_apex).dot(q_n2)
 					dsec[j] = maxf(d1, d2)
 					face_u[j] = (q - q_apex).length()
-				"legnetto":
+				"kindling":
 					var bx := absf(y) - (hw - rr)
 					var bz := absf(z) - (hh - rr)
 					dsec[j] = Vector2(maxf(bx, 0.0), maxf(bz, 0.0)).length() + minf(maxf(bx, bz), 0.0) - rr
@@ -380,14 +381,14 @@ static func build_field(p: Dictionary) -> Dictionary:
 					dsec[j] = -1.0
 					face_u[j] = 0.0
 
-	# ruvidità delle facce spaccate: fibre strappate lungo X. Il rumore
-	# sin(a·x + b·u + φ) si separa in parti in x e in u (sin(A+B) = sAcB + cAsB):
-	# niente seni per punto
+	# roughness of the split faces: torn fibres along X. The noise
+	# sin(a·x + b·u + φ) splits into x and u parts (sin(A+B) = sAcB + cAsB):
+	# no sines per point
 	var ph1 := rng.randf_range(0.0, TAU)
 	var ph2 := rng.randf_range(0.0, TAU)
 	var rough_amp := 0.0012 if kindling else 0.0016
-	var round_kind := kind != "legnetto"
-	var has_sec := kind == "mezzo" or kind == "quarto" or kindling
+	var round_kind := kind != "kindling"
+	var has_sec := kind == "half" or kind == "quarter" or kindling
 	var xs1 := PackedFloat32Array()
 	var xc1 := PackedFloat32Array()
 	var xs2 := PackedFloat32Array()
@@ -403,8 +404,8 @@ static func build_field(p: Dictionary) -> Dictionary:
 		xs2[ix] = sin(x * 23.0 + ph2)
 		xc2[ix] = cos(x * 23.0 + ph2)
 
-	# nodo: moncone di ramo radiale (un po' inclinato lungo X)
-	var knot := kind == "nodoso"
+	# knot: radial branch stub (slightly tilted along X)
+	var knot := kind == "knotty"
 	var ka := Vector3(knot_x, 0.0, 0.0)
 	var kt := float(p.get("knot_tilt", 0.0))
 	var kd := Vector3(sin(kt), cos(knot_a) * cos(kt), sin(knot_a) * cos(kt)).normalized()
@@ -418,7 +419,7 @@ static func build_field(p: Dictionary) -> Dictionary:
 	var sdf := PackedFloat32Array()
 	sdf.resize(nx * ny * nz)
 	var hl := L * 0.5
-	# riquadro del legno (per ritagliare la griglia: mezzi e quarti ne occupano una parte)
+	# wood bounding box (to crop the grid: halves and quarters fill only part of it)
 	var bmin := Vector3i(nx, ny, nz)
 	var bmax := Vector3i(-1, -1, -1)
 	var near := 1.5 * v
@@ -432,7 +433,7 @@ static func build_field(p: Dictionary) -> Dictionary:
 			var ds := dsec[j]
 			var rh := rho[j]
 			var row := j * nx
-			# colonna tutta d'aria (fuori dal tondo o oltre lo spacco): basta un valore
+			# column entirely of air (outside the round or beyond the split): one value is enough
 			var lb := ds - rough_amp
 			if round_kind:
 				lb = maxf(lb, rh - rmax)
@@ -479,7 +480,7 @@ static func build_field(p: Dictionary) -> Dictionary:
 					d = ds
 					if near_face:
 						d += rough_amp * (xs1[ix] * cu1 + xc1[ix] * su1) * xs2[ix]
-				# teste
+				# heads
 				var de1 := x * ex1 + yz1
 				var de2 := x * ex2 + yz2
 				if de1 > d:
@@ -508,8 +509,8 @@ static func build_field(p: Dictionary) -> Dictionary:
 					bmin.z = iz
 				if iz > bmax.z:
 					bmax.z = iz
-	# la griglia è in ordine x-veloce: i = x + nx*(y + ny*z); la ritaglio
-	# attorno al legno lasciando 2 celle d'aria
+	# the grid is x-fastest: i = x + nx*(y + ny*z); I crop it
+	# around the wood leaving 2 cells of air
 	var b0 := Vector3i(maxi(bmin.x - 2, 0), maxi(bmin.y - 2, 0), maxi(bmin.z - 2, 0))
 	var b1 := Vector3i(mini(bmax.x + 2, nx - 1), mini(bmax.y + 2, ny - 1), mini(bmax.z + 2, nz - 1))
 	var cx := b1.x - b0.x + 1

@@ -1,25 +1,28 @@
 .godot/
 *.tmp
-# registrazioni originali dei suoni del camino (31 MB): restano solo sul disco
+# original recordings of the fireplace sounds (31 MB): they stay only on disk
 assets/audio/fire/originals/
 
-# dipendenze del generatore di alberi (npm install in tools/eztree)
+# dependencies of the tree generator (npm install in tools/eztree)
 tools/eztree/node_modules/
 
-# foto originali del terreno (Poly Haven, ~100 MB): restano solo sul disco;
-# il gioco usa le versioni impacchettate in _impacchettate/ (tools/forest/pack_terrain.py)
+# original terrain photos (Poly Haven, ~100 MB): they stay only on disk;
+# the game uses the packed versions in _packed/ (tools/forest/pack_terrain.py)
 assets/nature/terrain/*/
 !assets/nature/terrain/_packed/
 
-# registrazioni originali dei suoni del bosco (Freesound CC0): restano solo sul disco
+# original recordings of the forest sounds (Freesound CC0): they stay only on disk
 assets/audio/forest/originals/
 
-# registrazioni originali dei suoni del banco e dei passi (Freesound CC0): restano solo sul disco
+# original recordings of the bench and footstep sounds (Freesound CC0): they stay only on disk
 assets/audio/wood/originals/
 assets/audio/footsteps/originals/
 
-# copie temporanee delle librerie che Windows crea mentre Godot le usa
+# temporary copies of the libraries that Windows creates while Godot is using them
 addons/terrain_3d/bin/~*
 
 # Python caches
 __pycache__/
+
+# translations compiled by Godot from localization/strings.csv
+localization/*.translation

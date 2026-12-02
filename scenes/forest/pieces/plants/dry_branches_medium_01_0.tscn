@@ -10,6 +10,6 @@ model = "dry_branches_medium_01"
 autumn = 0.0
 view_distance = 45.0
 
-[node name="Modello" type="MeshInstance3D" parent="." unique_id=268097791]
+[node name="Model" type="MeshInstance3D" parent="." unique_id=268097791]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0033645853, 0.053956836, 0.0161677)
 mesh = ExtResource("2_458i7")

@@ -7,4 +7,4 @@
 script = ExtResource("1_1gav5")
 model = "oak/oak_3.glb"
 
-[node name="Modello" type="Node3D" parent="." unique_id=903669495 instance=ExtResource("2_pgkr1")]
+[node name="Model" type="Node3D" parent="." unique_id=903669495 instance=ExtResource("2_pgkr1")]

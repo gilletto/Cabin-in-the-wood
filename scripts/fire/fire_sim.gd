@@ -1,28 +1,28 @@
 extends Node3D
-## Fuoco simulato su GPU: fluido "stable fluids" 3D in compute shader (combustibile
-## gassoso, temperatura, fumo, prodotti) guidato dagli emettitori dei ciocchi che
-## bruciano, con i ciocchi come ostacoli, e disegnato da un raymarch nel volume.
-## Solo visivo: la fisica del gioco (calore sui ciocchi) è nel modello di combustione
-## sulla CPU, qui non si rilegge niente dalla GPU.
+## GPU-simulated fire: a 3D "stable fluids" solver in compute shaders (gaseous fuel,
+## temperature, smoke, products) driven by the emitters of the burning logs, with the
+## logs as obstacles, and drawn by a raymarch through the volume.
+## Visual only: the game physics (heat on the logs) lives in the CPU combustion model;
+## nothing is read back from the GPU here.
 ##
-## Origine del nodo = centro della base del volume; asse +Y = in alto (galleggiamento),
-## +Z = verso la stanza (bocca del camino, bordo aperto). Il nodo può ruotare solo su Y.
-## Senza RenderingDevice (renderer Compatibility) ripiega su fiamme a particelle,
-## con la stessa interfaccia.
+## Node origin = center of the volume base; +Y axis = up (buoyancy),
+## +Z = toward the room (fireplace mouth, open edge). The node may only rotate around Y.
+## Without a RenderingDevice (Compatibility renderer) it falls back to particle flames,
+## with the same interface.
 
 const MAX_EMITTERS := 64
 const MAX_OBSTACLES := 24
 const EMITTER_STRIDE := 48 ## 3 x vec4
 const CAPSULE_STRIDE := 32 ## 2 x vec4
-const PC_SIZE := 128 ## push constant: identico in ogni kernel
+const PC_SIZE := 128 ## push constant: identical in every kernel
 const MIN_EMITTER_RADIUS := 0.05 ## m
-const QUALITY_NAMES := ["Bassa", "Media", "Alta"]
-## Per qualità: lato della cella (m), passi della simulazione al secondo, iterazioni di
-## Jacobi (pari: il risultato finisce in p0), passo del raymarch nel fuoco (in celle; il vuoto
-## si salta a blocchi), massimo di campioni per raggio, correzione MacCormack.
-## Misurati su iGPU Intel Core Ultra 5 (GPU condivisa, valori minimi; vedi fire_sim_test.gd --bench):
-## simulazione ~0.4 / ~0.9-1.2 / ~1.7 ms per passo; volume nella vista del camino ~0.2 / ~0.8-1.7 /
-## ~1.5-2.8 ms, dalla sedia ~0.5-1 / ~1 / ~1.5 ms, a tutto schermo da vicino ~3-5 / ~4-8 / 11+ ms.
+const QUALITY_NAMES := ["Low", "Medium", "High"]
+## Per quality: cell side (m), simulation steps per second, Jacobi iterations (even: the
+## result ends up in p0), raymarch step in the fire (in cells; empty space is skipped in
+## blocks), maximum samples per ray, MacCormack correction.
+## Measured on an Intel Core Ultra 5 iGPU (shared GPU, minimum values; see fire_sim_test.gd --bench):
+## simulation ~0.4 / ~0.9-1.2 / ~1.7 ms per step; volume in the fireplace view ~0.2 / ~0.8-1.7 /
+## ~1.5-2.8 ms, from the chair ~0.5-1 / ~1 / ~1.5 ms, full screen up close ~3-5 / ~4-8 / 11+ ms.
 const TIERS := [
 	{"cell": 0.034, "hz": 20.0, "jacobi": 14, "step": 0.9, "steps": 48, "mac": false},
 	{"cell": 0.0235, "hz": 30.0, "jacobi": 20, "step": 0.7, "steps": 80, "mac": true},
@@ -31,81 +31,81 @@ const TIERS := [
 const PASSES := ["obstacles", "curl", "forces", "advect", "mac", "div", "jacobi", "project", "occupancy"]
 const VOLUME_SHADER := preload("res://shaders/fire/fire_volume.gdshader")
 const LUT_MAX_TEMP := 2.0
-## Rumore blu 64×64 (void-and-cluster, R8, base64) per il jitter dei passi del
-## raymarch: la sequenza R2 sulla griglia dei pixel è un reticolo e lascia un
-## tratteggio diagonale fisso sulla fiamma; il rumore blu no.
+## Blue noise 64x64 (void-and-cluster, R8, base64) for the jitter of the raymarch steps:
+## the R2 sequence over the pixel grid is a lattice and leaves a fixed diagonal
+## hatching on the flame; blue noise does not.
 const BLUE_NOISE_B64 := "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"
-const LUT_K0 := 300.0 ## kelvin a temperatura 0 (ambiente)
-const LUT_K_PER_UNIT := 1000.0 ## kelvin per unità di temperatura della simulazione
-## Compressione della radianza (Y^gamma): più alto = il gas tiepido sparisce, i nuclei spiccano.
+const LUT_K0 := 300.0 ## kelvin at temperature 0 (ambient)
+const LUT_K_PER_UNIT := 1000.0 ## kelvin per simulation temperature unit
+## Radiance compression (Y^gamma): higher = lukewarm gas disappears, the cores stand out.
 const LUT_GAMMA := 0.55
 
 @export var box_size := Vector3(0.84, 1.0, 0.46)
 @export_range(0, 2) var quality := 1
-@export var force_fallback := false ## per provare le fiamme a particelle
-@export var debug_timing := false ## misura i ms GPU per passo (timestamp RD)
+@export var force_fallback := false ## to test the particle flames
+@export var debug_timing := false ## measures GPU ms per step (RD timestamps)
 
-@export_group("Fisica (metri, secondi)")
-@export var buoyancy := 3.5 ## m/s² per unità di temperatura (1 = 1000 K sopra l'ambiente)
-## eps del vorticity confinement (adimensionale). Agisce solo sui riccioli piccoli e nel gas
-## caldo (vedi sim_forces.glsl): i vortici grandi non crescono fino a piegare tutto il fuoco.
+@export_group("Physics (meters, seconds)")
+@export var buoyancy := 3.5 ## m/s² per temperature unit (1 = 1000 K above ambient)
+## eps of the vorticity confinement (dimensionless). Acts only on small curls and in hot
+## gas (see sim_forces.glsl): large vortices do not grow until they bend the whole fire.
 @export var vorticity := 16.0
-@export var turbulence := 2.0 ## m/s² di turbolenza fine nel gas caldo (rotore di un rumore che evolve)
-## m, passo del reticolo della prima ottava di turbolenza (la seconda è metà). Mai sotto
-## ~2 celle (1.5 per la seconda): sotto la griglia il rumore diventerebbe solo tremolio.
+@export var turbulence := 2.0 ## m/s² of fine turbulence in hot gas (curl of an evolving noise)
+## m, lattice step of the first turbulence octave (the second is half). Never below
+## ~2 cells (1.5 for the second): below the grid the noise would be mere jitter.
 @export var turbulence_scale := 0.045
-@export var burn_rate := 8.0 ## 1/s, gas che brucia con aria e temperatura sufficienti
-@export var heat_release := 0.65 ## temperatura guadagnata per unità di gas bruciato
-@export var cooling := 0.55 ## coefficiente del raffreddamento T^4
-@export var mixing_cooling := 0.8 ## 1/s, raffreddamento per mescolamento con l'aria della stanza
-@export var smoke_yield := 0.06 ## fuliggine per unità di gas bruciato
-@export var oxygen_use := 0.5 ## prodotti (aria esausta) per unità di gas bruciato
-@export var products_mix := 3.0 ## 1/s, l'aria fresca rientra nei prodotti
-@export var ignition_temp := 0.4 ## il gas si accende sopra questa temperatura (~700 °C)
+@export var burn_rate := 8.0 ## 1/s, gas that burns with enough air and temperature
+@export var heat_release := 0.65 ## temperature gained per unit of burned gas
+@export var cooling := 0.55 ## coefficient of the T^4 cooling
+@export var mixing_cooling := 0.8 ## 1/s, cooling by mixing with the room air
+@export var smoke_yield := 0.06 ## soot per unit of burned gas
+@export var oxygen_use := 0.5 ## products (exhaust air) per unit of burned gas
+@export var products_mix := 3.0 ## 1/s, fresh air flows back into the products
+@export var ignition_temp := 0.4 ## the gas ignites above this temperature (~700 °C)
 @export var vel_dissipation := 0.3 ## 1/s
 @export var smoke_dissipation := 0.7 ## 1/s
 @export var fuel_dissipation := 1.2 ## 1/s
-@export var smoke_weight := 0.3 ## m/s² per unità di fumo
-@export var draft := 0.22 ## m/s, aria richiamata dalla bocca verso la canna fumaria
-@export var max_speed := 3.5 ## m/s, limite di sicurezza
-@export var emit_fuel := 40.0 ## gas di pirolisi per secondo a combustibile 1
-@export var emit_smoke := 2.5 ## fumo per secondo a fumo 1
-@export var emit_temp := 0.85 ## temperatura del gas alla superficie a calore 1
-@export var emit_speed := 0.7 ## m/s del gas uscente se l'emettitore non dà vel
-@export var smoothing_time := 0.22 ## s, morbidezza tra due aggiornamenti degli emettitori
-@export var sleep_delay := 4.0 ## s senza emettitori prima di fermarsi
+@export var smoke_weight := 0.3 ## m/s² per unit of smoke
+@export var draft := 0.22 ## m/s, air drawn from the mouth toward the flue
+@export var max_speed := 3.5 ## m/s, safety limit
+@export var emit_fuel := 40.0 ## pyrolysis gas per second at fuel 1
+@export var emit_smoke := 2.5 ## smoke per second at smoke 1
+@export var emit_temp := 0.85 ## gas temperature at the surface at heat 1
+@export var emit_speed := 0.7 ## m/s of the outgoing gas if the emitter gives no vel
+@export var smoothing_time := 0.22 ## s, smoothing between two emitter updates
+@export var sleep_delay := 4.0 ## s without emitters before stopping
 
-@export_group("Aria della stanza")
-## m/s, spiffero laterale tipico (deviazione standard) che entra dalla bocca: vaga piano
-## attorno a zero (processo di Ornstein-Uhlenbeck), così la fiamma ondeggia senza pendere.
+@export_group("Room air")
+## m/s, typical lateral draft (standard deviation) coming in from the mouth: it wanders slowly
+## around zero (Ornstein-Uhlenbeck process), so the flame sways without leaning.
 @export var room_draft := 0.03
-## s, tempo di correlazione dello spiffero: quanto dura in media un "verso" prima di cambiare.
+## s, correlation time of the draft: how long on average one "direction" lasts before changing.
 @export var room_draft_time := 5.0
-## Frazione dello spiffero laterale che va avanti/indietro (si somma al tiraggio, mai sotto il 60%).
+## Fraction of the lateral draft that goes forward/backward (added to the updraft, never below 60%).
 @export var room_draft_depth := 0.4
-## m/s, ampiezza delle raffiche rare (una porta, qualcuno che passa): morbide, 1.5-3.5 s.
+## m/s, amplitude of the rare gusts (a door, someone passing by): soft, 1.5-3.5 s.
 @export var draft_gust_strength := 0.06
-## Raffiche al secondo in media (0.025 = una ogni ~40 s).
+## Gusts per second on average (0.025 = one every ~40 s).
 @export var draft_gust_rate := 0.025
 
-@export_group("Vivacità delle fiamme")
-## 0..1, pulsazione propria di ogni emettitore (due ritmi casuali tra ~0.4 e ~2.5 Hz).
+@export_group("Flame liveliness")
+## 0..1, own pulsation of each emitter (two random rhythms between ~0.4 and ~2.5 Hz).
 @export var emitter_pulse := 0.35
-## Getti spontanei al secondo per emettitore a pieno combustibile (gas che sfiata da una crepa).
+## Spontaneous jets per second per emitter at full fuel (gas venting from a crack).
 @export var jet_rate := 0.05
-## Forza dei getti e degli sbuffi (moltiplica gas emesso e spinta per qualche decimo di secondo).
+## Strength of the jets and puffs (multiplies emitted gas and push for a few tenths of a second).
 @export var jet_strength := 1.0
 
-@export_group("Aspetto")
+@export_group("Appearance")
 @export var emission_strength := 40.0
 @export var fire_absorb := 1.5
 @export var smoke_absorb := 8.0
 @export var detail_amount := 0.25
-## Con un fuoco grande l'emissione si comprime un po' (÷ 1 + k·light_hint): il
-## cuore resta giallo-bianco e i bordi arancio invece di saturare tutto in bianco.
+## With a big fire the emission is compressed a bit (÷ 1 + k·light_hint): the
+## core stays yellow-white and the edges orange instead of saturating everything to white.
 @export var emission_compress := 0.6
 
-## 0..1, stima morbida dell'emissione totale (per luci e audio).
+## 0..1, soft estimate of the total emission (for lights and audio).
 var light_hint := 0.0
 
 var _tier: Dictionary = TIERS[1]
@@ -137,23 +137,23 @@ var _fallback: GPUParticles3D = null
 var _fb_timer := 0.0
 var _ready_done := false
 var _rng := RandomNumberGenerator.new()
-## Fase casuale del tempo dei rumori: ogni partita ha forme diverse.
+## Random phase of the noise time: every game has different shapes.
 var _time_phase := 0.0
-## Aria della stanza alla bocca (m/s, locali): x di lato, y avanti/indietro (si somma al tiraggio).
+## Room air at the mouth (m/s, local): x sideways, y forward/backward (added to the updraft).
 var _draft_ou := Vector2.ZERO
-var _gust := Vector2.ZERO ## direzione e ampiezza della raffica in corso
-var _gust_t := -1.0 ## s dall'inizio della raffica (-1 = nessuna)
+var _gust := Vector2.ZERO ## direction and amplitude of the gust in progress
+var _gust_t := -1.0 ## s since the start of the gust (-1 = none)
 var _gust_len := 2.0
 
-static var _spirv := {} ## nome passo -> RDShaderSPIRV (caricati una volta sul thread principale)
+static var _spirv := {} ## pass name -> RDShaderSPIRV (loaded once on the main thread)
 static var _spirv_ok := false
 static var _lut: ImageTexture = null
 static var _detail: ImageTexture3D = null
 static var _blue: ImageTexture = null
 
 
-## Un emettitore levigato: segue il suo bersaglio (l'ultimo aggiornamento della
-## combustione) così niente scatti tra un aggiornamento e l'altro.
+## A smoothed emitter: it follows its target (the latest combustion update)
+## so there are no jumps between one update and the next.
 class Slot:
 	var pos := Vector3.ZERO
 	var vel := Vector3.ZERO
@@ -169,14 +169,14 @@ class Slot:
 	var t_smoke := 0.0
 	var seed := 0.0
 	var claimed := false
-	var jet := 0.0 ## getto in corso (0 = niente), decade in pochi decimi di secondo
+	var jet := 0.0 ## jet in progress (0 = none), decays in a few tenths of a second
 	var jet_tau := 0.25
-	var rate_a := 1.0 ## Hz dei due ritmi di pulsazione (casuali, non commensurabili)
+	var rate_a := 1.0 ## Hz of the two pulsation rhythms (random, incommensurable)
 	var rate_b := 1.0
 
 
-## Risorse sulla RenderingDevice principale. Tutti i metodi *_rt vanno chiamati con
-## RenderingServer.call_on_render_thread(); i dati per passo arrivano per valore (bind).
+## Resources on the main RenderingDevice. All *_rt methods must be called with
+## RenderingServer.call_on_render_thread(); per-step data arrives by value (bind).
 class Gpu:
 	extends RefCounted
 	var rd: RenderingDevice
@@ -195,7 +195,7 @@ class Gpu:
 	var ready := false
 	var failed := false
 	var ts_name := "fire"
-	var gpu_ms := PackedFloat64Array() ## ms per passo (ultimi campioni)
+	var gpu_ms := PackedFloat64Array() ## ms per step (latest samples)
 	var stats := {}
 	var field := PackedByteArray()
 
@@ -281,7 +281,7 @@ class Gpu:
 		zero.resize(MAX_OBSTACLES * CAPSULE_STRIDE)
 		caps_buf = rd.storage_buffer_create(zero.size(), zero)
 
-		# Insiemi creati UNA volta: il ping-pong è fisso (forze A->B, avvezione B->A).
+		# Sets created ONCE: the ping-pong is fixed (forces A->B, advection B->A).
 		sets.obstacles = rd.uniform_set_create([_img(0, tex.obs), _buf(1, caps_buf)], shader.obstacles, 0)
 		sets.curl = rd.uniform_set_create([_img(0, tex.vel_a), _img(1, tex.curl)], shader.curl, 0)
 		sets.forces = rd.uniform_set_create([_img(0, tex.vel_a), _img(1, tex.scal_a), _img(2, tex.curl),
@@ -301,13 +301,13 @@ class Gpu:
 		sets.occupancy = rd.uniform_set_create([_img(0, tex.scal_a), _img(1, tex.occ)], shader.occupancy, 0)
 		for k: String in sets:
 			if not (sets[k] as RID).is_valid():
-				push_error("FireSim: insieme di uniform %s non valido" % k)
+				push_error("FireSim: uniform set %s is not valid" % k)
 				failed = true
 				return
 		ready = true
 
 	func _dispatch(pass_name: String, uset: RID, pcb: PackedByteArray, g := Vector3i.ZERO) -> void:
-		# Una lista per passo: il render graph di Godot mette le barriere tra le liste.
+		# One list per pass: Godot's render graph puts the barriers between lists.
 		if g == Vector3i.ZERO:
 			g = groups
 		var cl := rd.compute_list_begin()
@@ -321,7 +321,7 @@ class Gpu:
 			timing: bool) -> void:
 		if not ready:
 			return
-		# Gli aggiornamenti dei buffer vanno fatti PRIMA di aprire le liste.
+		# Buffer updates must be done BEFORE opening the lists.
 		if emit_bytes.size() > 0:
 			rd.buffer_update(emit_buf, 0, emit_bytes.size(), emit_bytes)
 		if caps_bytes.size() > 0:
@@ -345,7 +345,7 @@ class Gpu:
 		if timing:
 			rd.capture_timestamp(ts_name + "_e")
 
-	## I timestamp di un frame si leggono qualche frame dopo; i valori sono NANOSECONDI.
+	## The timestamps of a frame are read a few frames later; the values are NANOSECONDS.
 	func poll_rt() -> void:
 		if not ready:
 			return
@@ -360,14 +360,14 @@ class Gpu:
 		if gpu_ms.size() > 240:
 			gpu_ms = gpu_ms.slice(gpu_ms.size() - 240)
 
-	## Azzera i campi (quando il fuoco dorme: al risveglio si riparte puliti).
+	## Clears the fields (when the fire sleeps: on waking it starts clean).
 	func clear_rt() -> void:
 		if not ready:
 			return
 		for n in ["vel_a", "vel_b", "scal_a", "scal_b", "scal_hat", "p0", "p1", "div", "curl", "occ"]:
 			rd.texture_clear(tex[n], Color(0, 0, 0, 0), 0, 1, 0, 1)
 
-	## Solo debug (blocca la GPU): massimi e medie dei campi.
+	## Debug only (blocks the GPU): maxima and averages of the fields.
 	func stats_rt() -> void:
 		if not ready:
 			return
@@ -391,12 +391,12 @@ class Gpu:
 		stats = {"fuel_max": mx[0], "temp_max": mx[1], "smoke_max": mx[2], "prod_max": mx[3],
 				"temp_avg": sm[1] / n, "smoke_avg": sm[2] / n, "hot_cells": hot, "vmax_cells": vmax}
 
-	## Solo debug (blocca la GPU): copia grezza degli scalari (rgba16f, x più veloce).
+	## Debug only (blocks the GPU): raw copy of the scalars (rgba16f, x fastest).
 	func field_rt() -> void:
 		if ready:
 			field = rd.texture_get_data(tex.scal_a, 0)
 
-	## Ordine: insiemi, pipeline, poi texture, buffer, sampler e shader.
+	## Order: sets, pipelines, then textures, buffers, samplers and shaders.
 	func free_rt() -> void:
 		ready = false
 		if rd == null:
@@ -463,7 +463,7 @@ func is_supported() -> bool:
 	return _supported
 
 
-## 0 Bassa, 1 Media, 2 Alta. Ricrea le risorse GPU (sempre con un Texture3DRD nuovo).
+## 0 Low, 1 Medium, 2 High. Recreates the GPU resources (always with a new Texture3DRD).
 func set_quality(q: int) -> void:
 	q = clampi(q, 0, TIERS.size() - 1)
 	if q == quality and (_gpu != null or not _supported):
@@ -473,9 +473,9 @@ func set_quality(q: int) -> void:
 		_apply_quality()
 
 
-## Fino a 64 emettitori {pos: Vector3 mondo, radius: m, fuel, heat, smoke: 0..1,
-## vel: Vector3 mondo m/s (facoltativo)}. Chiamata ~10 Hz: la simulazione insegue
-## i nuovi valori con morbidezza, accoppiando ogni emettitore al più vicino precedente.
+## Up to 64 emitters {pos: Vector3 world, radius: m, fuel, heat, smoke: 0..1,
+## vel: Vector3 world m/s (optional)}. Called ~10 Hz: the simulation chases
+## the new values smoothly, matching each emitter to the nearest previous one.
 func set_emitters(list: Array) -> void:
 	var src: Array = list
 	if src.size() > MAX_EMITTERS:
@@ -517,8 +517,8 @@ func set_emitters(list: Array) -> void:
 			s.t_smoke = 0.0
 
 
-## Eventi della combustione (segnale "event"): uno scoppio di resina o il vapore che sfiata
-## danno un getto breve all'emettitore più vicino, un crollo uno sbuffo a tutti quelli attorno.
+## Combustion events ("event" signal): a resin burst or venting steam
+## give a short jet to the nearest emitter, a collapse a puff to all those around.
 func on_fire_event(kind: String, pos: Vector3, strength: float) -> void:
 	var st := clampf(strength, 0.0, 1.0)
 	match kind:
@@ -530,7 +530,7 @@ func on_fire_event(kind: String, pos: Vector3, strength: float) -> void:
 			_jet_near(pos, 0.22, (0.5 + 0.5 * st) * jet_strength, 0.4, MAX_EMITTERS)
 
 
-## Getto ai max_n emettitori più vicini entro radius (metri, mondo).
+## Jet to the max_n nearest emitters within radius (meters, world).
 func _jet_near(pos: Vector3, radius: float, amount: float, tau: float, max_n: int) -> void:
 	var near: Array = []
 	for s in _slots:
@@ -546,8 +546,8 @@ func _jet_near(pos: Vector3, radius: float, amount: float, tau: float, max_n: in
 			s.jet_tau = tau
 
 
-## Fino a 24 capsule {a: Vector3 mondo, b: Vector3 mondo, radius: m} (i ciocchi):
-## il gas ci gira attorno. Una sola voxelizzazione per passo, e solo se cambiano.
+## Up to 24 capsules {a: Vector3 world, b: Vector3 world, radius: m} (the logs):
+## the gas flows around them. One voxelization per step, and only if they change.
 func set_obstacles(list: Array) -> void:
 	_obstacles = list.slice(0, MAX_OBSTACLES)
 	_caps_dirty = true
@@ -565,7 +565,7 @@ func cell_size() -> float:
 	return _cell
 
 
-## Media dei ms GPU per passo della simulazione (serve debug_timing = true), -1 se ignota.
+## Mean of the GPU ms per simulation step (needs debug_timing = true), -1 if unknown.
 func gpu_ms_per_step() -> float:
 	if _gpu == null or _gpu.gpu_ms.is_empty():
 		return -1.0
@@ -575,7 +575,7 @@ func gpu_ms_per_step() -> float:
 	return acc / _gpu.gpu_ms.size()
 
 
-## Mediana e minimo dei ms GPU per passo (il minimo regge meglio se la GPU è condivisa).
+## Median and minimum of the GPU ms per step (the minimum holds better if the GPU is shared).
 func gpu_ms_stats() -> Vector2:
 	if _gpu == null or _gpu.gpu_ms.is_empty():
 		return Vector2(-1.0, -1.0)
@@ -593,7 +593,7 @@ func sim_rate() -> float:
 	return float(_tier.hz)
 
 
-## Solo debug: legge i campi dalla GPU (blocca). Restituisce l'ultimo risultato.
+## Debug only: reads the fields back from the GPU (blocks). Returns the latest result.
 func debug_stats() -> Dictionary:
 	if _gpu == null or not _gpu.ready:
 		return {}
@@ -601,8 +601,8 @@ func debug_stats() -> Dictionary:
 	return _gpu.stats
 
 
-## Solo debug: gli scalari della griglia (r combustibile, g temperatura, b fumo, a prodotti)
-## in mezza precisione, cella (x, y, z) all'indice ((z * ny + y) * nx + x) * 8. Blocca la GPU.
+## Debug only: the grid scalars (r fuel, g temperature, b smoke, a products)
+## in half precision, cell (x, y, z) at index ((z * ny + y) * nx + x) * 8. Blocks the GPU.
 func debug_field() -> PackedByteArray:
 	if _gpu == null or not _gpu.ready:
 		return PackedByteArray()
@@ -612,12 +612,12 @@ func debug_field() -> PackedByteArray:
 
 func stats_text() -> String:
 	if not _supported:
-		return "Fuoco: particelle (niente GPU compute)"
-	return "Fuoco GPU %s %dx%dx%d · %.0f Hz · %s%s" % [QUALITY_NAMES[quality], _grid.x, _grid.y, _grid.z,
-			float(_tier.hz), "dorme" if _asleep else "attivo", "" if _on_screen else " (fuori schermo)"]
+		return "Fire: particles (no GPU compute)"
+	return "GPU fire %s %dx%dx%d · %.0f Hz · %s%s" % [QUALITY_NAMES[quality], _grid.x, _grid.y, _grid.z,
+			float(_tier.hz), "asleep" if _asleep else "active", "" if _on_screen else " (off screen)"]
 
 
-# --- Ciclo ----------------------------------------------------------------------
+# --- Cycle ----------------------------------------------------------------------
 
 func _process(delta: float) -> void:
 	delta = minf(delta, 0.1)
@@ -632,7 +632,7 @@ func _process(delta: float) -> void:
 			_switch_to_fallback()
 		return
 	if not _bound:
-		# Il Texture3DRD si collega solo DOPO che la texture RD esiste.
+		# The Texture3DRD is connected only AFTER the RD texture exists.
 		_tex3d = Texture3DRD.new()
 		_tex3d.texture_rd_rid = _gpu.tex.scal_a
 		_mat.set_shader_parameter("sim_tex", _tex3d)
@@ -652,7 +652,7 @@ func _process(delta: float) -> void:
 		_quiet += delta
 	if _asleep:
 		return
-	# Negli ultimi istanti prima di dormire il volume svanisce, così non c'è scatto.
+	# In the last instants before sleeping the volume fades out, so there is no jump.
 	_fade = clampf((sleep_delay - _quiet) / 1.0, 0.0, 1.0)
 	_mat.set_shader_parameter("intensity", _fade)
 	_mat.set_shader_parameter("smoke_glow", light_hint * 0.6)
@@ -663,7 +663,7 @@ func _process(delta: float) -> void:
 	if not _on_screen:
 		_accum = 0.0
 		return
-	# Solo dopo un frame davvero disegnato: altrimenti liste e timestamp si accumulano.
+	# Only after a frame has really been drawn: otherwise lists and timestamps pile up.
 	if _frames_drawn == _last_submit:
 		return
 	var step := 1.0 / float(_tier.hz)
@@ -674,7 +674,7 @@ func _process(delta: float) -> void:
 		n += 1
 		_submit_step(step)
 	if _accum > step:
-		_accum = 0.0 # niente spirale: il tempo perso si lascia andare
+		_accum = 0.0 # no spiral: lost time is let go
 	if n > 0:
 		_last_submit = _frames_drawn
 
@@ -720,7 +720,7 @@ func _wake() -> void:
 	_caps_sent = PackedByteArray()
 
 
-# --- Emettitori -----------------------------------------------------------------
+# --- Emitters -----------------------------------------------------------------
 
 func _strength(e: Dictionary) -> float:
 	var r := float(e.get("radius", 0.04))
@@ -729,7 +729,7 @@ func _strength(e: Dictionary) -> float:
 
 func _new_slot(p: Vector3, r: float) -> Slot:
 	if _slots.size() >= MAX_EMITTERS:
-		# Ricicla lo slot più debole che si sta spegnendo; altrimenti niente posto.
+		# Recycles the weakest slot that is going out; otherwise no room.
 		var weakest: Slot = null
 		var w := INF
 		for s in _slots:
@@ -756,7 +756,7 @@ func _new_slot(p: Vector3, r: float) -> Slot:
 
 func _update_slots(delta: float) -> void:
 	var k := 1.0 - exp(-delta / maxf(smoothing_time, 0.01))
-	var kp := 1.0 - exp(-delta / maxf(smoothing_time * 0.5, 0.01)) # la posizione segue più svelta
+	var kp := 1.0 - exp(-delta / maxf(smoothing_time * 0.5, 0.01)) # the position follows faster
 	var total := 0.0
 	var i := _slots.size() - 1
 	while i >= 0:
@@ -767,7 +767,7 @@ func _update_slots(delta: float) -> void:
 		s.fuel = lerpf(s.fuel, s.t_fuel, k)
 		s.heat = lerpf(s.heat, s.t_heat, k)
 		s.smoke = lerpf(s.smoke, s.t_smoke, k)
-		# Getti spontanei: il gas di pirolisi non esce costante, ogni tanto sfiata di colpo.
+		# Spontaneous jets: pyrolysis gas does not come out steadily, now and then it vents suddenly.
 		s.jet *= exp(-delta / maxf(s.jet_tau, 0.05))
 		if s.jet < 0.05 and _rng.randf() < jet_rate * s.fuel * s.heat * delta:
 			s.jet = _rng.randf_range(0.4, 1.0) * jet_strength
@@ -777,7 +777,7 @@ func _update_slots(delta: float) -> void:
 		else:
 			total += s.fuel * (0.4 + 0.6 * s.heat) * (s.rad / 0.04) * (s.rad / 0.04)
 		i -= 1
-	# ~1 con un fuoco vivace (~40 emettitori pieni da 4 cm), ~0.3 con qualche fiammella.
+	# ~1 with a lively fire (~40 full emitters of 4 cm), ~0.3 with a few small flames.
 	var target := clampf(total / 24.0, 0.0, 1.0)
 	light_hint = lerpf(light_hint, target, 1.0 - exp(-delta / 0.3))
 
@@ -795,12 +795,12 @@ func _emitter_bytes() -> PackedByteArray:
 		if s.fuel + s.heat + s.smoke < 0.003:
 			continue
 		var g := (inv * s.pos - bmin) * inv_h
-		# Almeno 5 cm (e 1.8 celle): l'emettitore sta ~1.5 celle fuori dal ciocco e la sua sfera
-		# deve toccare la superficie, o la fiamma resta staccata dal legno (le celle solide si
-		# saltano). In metri, così il fuoco ha la stessa misura a ogni qualità.
+		# At least 5 cm (and 1.8 cells): the emitter sits ~1.5 cells outside the log and its sphere
+		# must touch the surface, or the flame stays detached from the wood (solid cells are
+		# skipped). In meters, so the fire has the same size at every quality.
 		var r := maxf(maxf(s.rad, MIN_EMITTER_RADIUS) * inv_h, 1.8)
 		var v := (inv.basis * s.vel) * inv_h
-		# Pulsazione propria: due ritmi lisci e casuali per emettitore, mai in fase tra loro.
+		# Own pulsation: two smooth random rhythms per emitter, never in phase with each other.
 		var p := (_vnoise1(_sim_time * s.rate_a + s.seed * 7.3) * 0.6
 				+ _vnoise1(_sim_time * s.rate_b + s.seed * 3.1 + 50.0) * 0.4) * 2.0 - 1.0
 		var fuel := s.fuel * clampf(1.0 + emitter_pulse * p, 0.0, 2.0)
@@ -808,7 +808,7 @@ func _emitter_bytes() -> PackedByteArray:
 	return f.to_byte_array()
 
 
-## Rumore di valore 1D liscio in 0..1 (hash degli interi + interpolazione quintica).
+## Smooth 1D value noise in 0..1 (integer hash + quintic interpolation).
 static func _vnoise1(x: float) -> float:
 	var i := floorf(x)
 	var f := x - i
@@ -821,7 +821,7 @@ static func _hash1(n: float) -> float:
 	return v - floorf(v)
 
 
-## Aria della stanza: Ornstein-Uhlenbeck (vaga lenta attorno a zero) + raffiche rare e morbide.
+## Room air: Ornstein-Uhlenbeck (slow wander around zero) + rare, soft gusts.
 func _update_draft(dt: float) -> void:
 	var tau := maxf(room_draft_time, 0.5)
 	var k := sqrt(2.0 * dt / tau)
@@ -839,11 +839,11 @@ func _update_draft(dt: float) -> void:
 			_gust_t = -1.0
 
 
-## Aria della stanza in questo istante (m/s, locale): x di lato, y verso la stanza (+) o dentro (-).
+## Room air at this instant (m/s, local): x sideways, y toward the room (+) or inward (-).
 func room_air() -> Vector2:
 	var g := Vector2.ZERO
 	if _gust_t >= 0.0:
-		g = _gust * (0.5 - 0.5 * cos(TAU * _gust_t / _gust_len)) # sale e scende senza scatti
+		g = _gust * (0.5 - 0.5 * cos(TAU * _gust_t / _gust_len)) # rises and falls without jumps
 	return _draft_ou + g
 
 
@@ -858,7 +858,7 @@ func _capsule_bytes() -> PackedByteArray:
 		var r := float(o.get("radius", 0.04)) * inv_h
 		f.append_array([a.x, a.y, a.z, r, b.x, b.y, b.z, 0.0])
 	if f.is_empty():
-		f.append_array([0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]) # buffer non vuoto: il passo azzera la maschera
+		f.append_array([0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]) # non-empty buffer: the pass clears the mask
 	return f.to_byte_array()
 
 
@@ -869,17 +869,17 @@ func _push_constants(dt: float, emitter_count: int, obstacle_count: int) -> Pack
 	var ints := [_grid.x, _grid.y, _grid.z, emitter_count, obstacle_count, _step_index, 0, 0]
 	for i in ints.size():
 		b.encode_s32(i * 4, ints[i])
-	# Ottave della turbolenza: mai più fini di ~2 e 1.5 celle (sotto sarebbe solo tremolio).
+	# Turbulence octaves: never finer than ~2 and 1.5 cells (below that it would be mere jitter).
 	var l1 := maxf(turbulence_scale, 2.0 * h)
 	var l2 := maxf(turbulence_scale * 0.5, 1.5 * h)
 	var air := room_air()
-	# info.z e info.w sono float scritti bit a bit (lo shader li rilegge con intBitsToFloat).
+	# info.z and info.w are floats written bit by bit (the shader reads them back with intBitsToFloat).
 	b.encode_float(24, h / l2)
 	b.encode_float(28, air.x / h)
-	# Il tempo dei rumori riparte ogni ~34 minuti (salto invisibile: è solo una forza) e ha una
-	# fase casuale: float32 resta preciso e ogni partita ha forme diverse.
+	# The noise time restarts every ~34 minutes (invisible jump: it is only a force) and has a
+	# random phase: float32 stays precise and every game has different shapes.
 	var t_noise := fmod(_sim_time + _time_phase, 2048.0)
-	# L'aria della stanza avanti/indietro si somma al tiraggio, che resta sempre almeno al 60%.
+	# The room air forward/backward is added to the updraft, which always stays at least at 60%.
 	var drf := maxf(draft - air.y, draft * 0.6)
 	var f := [dt, t_noise, buoyancy / h, vorticity,
 			burn_rate, heat_release, cooling, smoke_yield,
@@ -892,7 +892,7 @@ func _push_constants(dt: float, emitter_count: int, obstacle_count: int) -> Pack
 	return b
 
 
-# --- Risorse ------------------------------------------------------------------------
+# --- Resources ------------------------------------------------------------------------
 
 func _load_shaders() -> bool:
 	if _spirv_ok:
@@ -900,14 +900,14 @@ func _load_shaders() -> bool:
 	for n: String in PASSES:
 		var path := "res://shaders/fire/sim_%s.glsl" % n
 		if not ResourceLoader.exists(path):
-			push_warning("FireSim: manca %s (serve --import dopo aver modificato i .glsl)" % path)
+			push_warning("FireSim: %s is missing (run --import after editing the .glsl files)" % path)
 			return false
 		var file := load(path) as RDShaderFile
 		if file == null:
 			return false
 		var spirv := file.get_spirv()
 		if spirv == null or spirv.compile_error_compute != "":
-			push_error("FireSim: compute shader %s non compila: %s" % [n, spirv.compile_error_compute if spirv else "?"])
+			push_error("FireSim: compute shader %s does not compile: %s" % [n, spirv.compile_error_compute if spirv else "?"])
 			return false
 		_spirv[n] = spirv
 	_spirv_ok = true
@@ -917,7 +917,7 @@ func _load_shaders() -> bool:
 func _apply_quality() -> void:
 	_tier = TIERS[quality]
 	_cell = float(_tier.cell)
-	# Celle cubiche: il volume effettivo arrotonda box_size a un numero intero di celle.
+	# Cubic cells: the effective volume rounds box_size to a whole number of cells.
 	_grid = Vector3i(maxi(8, roundi(box_size.x / _cell)), maxi(8, roundi(box_size.y / _cell)),
 			maxi(8, roundi(box_size.z / _cell)))
 	_eff_box = Vector3(_grid) * _cell
@@ -942,7 +942,7 @@ func _create_gpu() -> void:
 	_bound = false
 	_caps_dirty = true
 	_caps_sent = PackedByteArray()
-	_asleep = true # si sveglia al primo emettitore (e intanto il volume resta nascosto)
+	_asleep = true # wakes at the first emitter (and meanwhile the volume stays hidden)
 	_volume.visible = false
 	RenderingServer.call_on_render_thread(_gpu.init_rt.bind(_grid, _spirv, int(_tier.jacobi), bool(_tier.mac)))
 
@@ -950,8 +950,8 @@ func _create_gpu() -> void:
 func _destroy_gpu() -> void:
 	if _gpu == null:
 		return
-	# Prima si stacca il Texture3DRD (il RenderingServer rilascia la sua copia), poi si libera
-	# sul thread di rendering: le chiamate restano in ordine nella coda del RenderingServer.
+	# First the Texture3DRD is detached (the RenderingServer releases its copy), then it is freed
+	# on the rendering thread: the calls stay in order in the RenderingServer queue.
 	for t3: Texture3DRD in [_tex3d, _occ3d]:
 		if t3:
 			t3.texture_rd_rid = RID()
@@ -989,7 +989,7 @@ func _build_volume() -> void:
 	add_child(_volume)
 
 
-## Aggiorna i parametri d'aspetto del materiale (dopo aver cambiato gli export).
+## Updates the material's appearance parameters (after changing the exports).
 func apply_look() -> void:
 	_mat.set_shader_parameter("emission_strength", emission_strength)
 	_mat.set_shader_parameter("fire_absorb", fire_absorb)
@@ -1001,10 +1001,10 @@ func get_volume_material() -> ShaderMaterial:
 	return _mat
 
 
-## Colore di corpo nero dalla legge di Planck integrata sulle curve CIE 1931 (fit di
-## Wyman-Sloan-Shirley), in sRGB lineare. Cromaticità normalizzata; intensità che sale
-## ripidissima con la temperatura (compressa con una potenza, come fa l'occhio adattato):
-## il gas più freddo è sia più rosso sia molto più scuro.
+## Black-body color from Planck's law integrated over the CIE 1931 curves (fit by
+## Wyman-Sloan-Shirley), in linear sRGB. Normalized chromaticity; intensity that rises
+## very steeply with temperature (compressed with a power, as the adapted eye does):
+## the colder gas is both redder and much darker.
 static func _blackbody_lut() -> ImageTexture:
 	if _lut:
 		return _lut
@@ -1067,8 +1067,8 @@ static func _blue_noise() -> ImageTexture:
 	return _blue
 
 
-## Rumore 3D periodico RGBA per il dettaglio sotto-cella del raymarch: rgb deformano il
-## punto di campionamento (niente forme a blocchi della griglia), a increspa i bordi.
+## Periodic RGBA 3D noise for the sub-cell detail of the raymarch: rgb warp the
+## sampling point (no blocky grid shapes), a roughens the edges.
 static func _detail_noise() -> ImageTexture3D:
 	if _detail:
 		return _detail
@@ -1096,10 +1096,10 @@ static func _detail_noise() -> ImageTexture3D:
 	return _detail
 
 
-# --- Ripiego a particelle ------------------------------------------------------------
+# --- Particle fallback ------------------------------------------------------------
 
 func _switch_to_fallback() -> void:
-	push_warning("FireSim: GPU compute non disponibile, uso le particelle")
+	push_warning("FireSim: GPU compute not available, using particles")
 	_destroy_gpu()
 	_supported = false
 	_volume.visible = false
@@ -1122,7 +1122,7 @@ func _build_fallback() -> void:
 	pm.spread = 12.0
 	pm.initial_velocity_min = 0.12
 	pm.initial_velocity_max = 0.35
-	pm.gravity = Vector3(0, 1.4, 0) # galleggiamento al posto della gravità
+	pm.gravity = Vector3(0, 1.4, 0) # buoyancy instead of gravity
 	pm.damping_min = 0.4
 	pm.damping_max = 0.9
 	pm.turbulence_enabled = true
@@ -1139,7 +1139,7 @@ func _build_fallback() -> void:
 	sct.curve = sc
 	pm.scale_curve = sct
 	var grad := Gradient.new()
-	# Additive: molte sovrapposte -> valori bassi, il bianco viene dalla somma alla base.
+	# Additive: many overlapped -> low values, the white comes from the sum at the base.
 	grad.set_color(0, Color(1.5, 1.0, 0.4, 0.3))
 	grad.set_color(1, Color(0.3, 0.03, 0.0, 0.0))
 	grad.add_point(0.3, Color(1.3, 0.5, 0.1, 0.28))
@@ -1179,7 +1179,7 @@ func _update_fallback(delta: float) -> void:
 	if _fb_timer > 0.0:
 		return
 	_fb_timer = 0.1
-	# Punti di emissione pesati: gli emettitori più forti compaiono più volte.
+	# Weighted emission points: the stronger emitters appear more times.
 	var pts := PackedVector3Array()
 	var total := 0.0
 	for s in _slots:

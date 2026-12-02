@@ -1,16 +1,16 @@
 #[compute]
 #version 450
-// Voxelizza i ciocchi (capsule) in una maschera: un solo passo, poi gli altri kernel
-// leggono un texel invece di ciclare sulle capsule.
-// r = distanza con segno dalla capsula più vicina (celle, ±4), g = flag (vedi sim_common).
+// Voxelises the logs (capsules) into a mask: a single pass, then the other kernels
+// read a texel instead of looping over the capsules.
+// r = signed distance from the nearest capsule (cells, ±4), g = flags (see sim_common).
 
 #include "sim_common.glsli"
 
 layout(set = 0, binding = 0, rg16f) uniform restrict writeonly image3D obs_out;
 
 struct Capsule {
-	vec4 a_r; // estremo A (celle), raggio (celle)
-	vec4 b;   // estremo B (celle), -
+	vec4 a_r; // end A (cells), radius (cells)
+	vec4 b;   // end B (cells), -
 };
 layout(set = 0, binding = 1, std430) restrict readonly buffer Capsules {
 	Capsule c[];
@@ -38,7 +38,7 @@ void main() {
 	if (d < 0.0) {
 		flags |= F_SOLID;
 	}
-	// I vicini possono essere solidi solo se siamo a meno di una cella (la SDF è 1-Lipschitz).
+	// The neighbours can be solid only if we are within one cell (the SDF is 1-Lipschitz).
 	if (d < 1.0) {
 		const vec3 dirs[6] = vec3[](vec3(-1, 0, 0), vec3(1, 0, 0), vec3(0, -1, 0), vec3(0, 1, 0), vec3(0, 0, -1), vec3(0, 0, 1));
 		for (int k = 0; k < 6; k++) {

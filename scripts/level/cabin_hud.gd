@@ -1,8 +1,8 @@
 extends CanvasLayer
-## Interfaccia della casetta (fuori dal banco): mirino, scritta dell'azione
-## ("E — Camino"), aiuti piccoli nell'angolo secondo la modalità, stato del
-## fuoco, contatore delle prestazioni (F3) e dissolvenza a nero.
-## Stesso stile del banco: crema su marrone scuro, angoli tondi.
+## Cabin interface (outside the workbench): crosshair, action text
+## ("E — Fireplace"), small hints in the corner depending on the mode, fire
+## status, performance counter (F3) and fade to black.
+## Same style as the workbench: cream on dark brown, rounded corners.
 
 const CREAM := Color(0.96, 0.9, 0.8)
 const PANEL := Color(0.1, 0.075, 0.055, 0.78)
@@ -19,7 +19,7 @@ var _toast: Label
 var _fade: ColorRect
 var _dot_alpha := 0.0
 var _dot_target := 0.0
-var _dot_hot := 0.0 ## 1 quando il mirino è su qualcosa di interattivo
+var _dot_hot := 0.0 ## 1 when the crosshair is on something interactive
 var _dot_hot_target := 0.0
 var _prompt_alpha := 0.0
 var _prompt_target := 0.0
@@ -33,7 +33,7 @@ func _ready() -> void:
 	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_root)
 
-	# mirino: un puntino che si allarga un poco sugli oggetti con cui si interagisce
+	# crosshair: a small dot that grows a little on objects you can interact with
 	_dot = Control.new()
 	_dot.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -122,13 +122,13 @@ func _draw_dot() -> void:
 		_dot.draw_arc(c, r + 6.0, 0.0, TAU, 32, Color(CREAM.r, CREAM.g, CREAM.b, 0.5 * _dot_hot * _dot_alpha), 1.5, true)
 
 
-## Mirino visibile (camminando, seduti) e "acceso" sopra un oggetto interattivo.
+## Crosshair visible (walking, seated) and "lit" over an interactive object.
 func set_crosshair(on: bool, hot := false) -> void:
 	_dot_target = 1.0 if on else 0.0
 	_dot_hot_target = 1.0 if hot else 0.0
 
 
-## Scritta dell'azione sotto il mirino (vuota = nascosta, con dissolvenza).
+## Action text under the crosshair (empty = hidden, with fade).
 func set_prompt(text: String) -> void:
 	if text != "":
 		_prompt.text = text
@@ -155,7 +155,7 @@ func perf_visible() -> bool:
 	return _perf.visible
 
 
-## Testo vicino al cursore (modalità camino): vuoto = nascosto.
+## Text near the cursor (fireplace mode): empty = hidden.
 func set_tooltip(text: String, pos: Vector2) -> void:
 	_tooltip.visible = text != ""
 	if text != "":
@@ -163,14 +163,14 @@ func set_tooltip(text: String, pos: Vector2) -> void:
 		_tooltip.position = pos + Vector2(20.0, 16.0)
 
 
-## Messaggio breve al centro in alto (es. "Qualità: Alta"), si spegne da solo.
+## Short message at the top centre (e.g. "Quality: High"), it fades out by itself.
 func toast(text: String, seconds := 1.6) -> void:
 	_toast.text = text
 	_toast_time = seconds
 	_toast.modulate.a = 1.0
 
 
-## Dissolvenza a nero: alpha 0 = scena visibile, 1 = nero.
+## Fade to black: alpha 0 = scene visible, 1 = black.
 func fade_to(alpha: float, seconds: float) -> Tween:
 	var tw := create_tween()
 	tw.tween_property(_fade, "color:a", alpha, maxf(seconds, 0.01))

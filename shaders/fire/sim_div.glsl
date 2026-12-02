@@ -1,7 +1,7 @@
 #[compute]
 #version 450
-// Divergenza della velocità. Ciocchi e pareti hanno velocità nulla; i bordi aperti
-// (sopra, davanti) hanno gradiente nullo.
+// Divergence of the velocity. Logs and walls have zero velocity; the open edges
+// (top, front) have zero gradient.
 
 #include "sim_common.glsli"
 

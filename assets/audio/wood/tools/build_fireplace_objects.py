@@ -1,22 +1,22 @@
-"""Costruisce i suoni degli oggetti attorno al camino e il fruscio dell'ascia dalle
-registrazioni CC0 scaricate da Freesound.
+"""Builds the sounds of the objects around the fireplace and the axe swish from the
+CC0 recordings downloaded from Freesound.
 
-uso: python -I build_oggetti_camino.py <cartella assets/audio> [<cartella assets/audio di uscita>]
+usage: python -I build_fireplace_objects.py <assets/audio folder> [<output assets/audio folder>]
 
-Gli originali si cercano in <audio>/legno/originali, <audio>/fire/originali e
-<audio>/bosco/originali (file freesound_<id>_<autore>....ogg); le clip vanno in
-<uscita>/legno, <uscita>/fire e <uscita>/bosco (senza secondo argomento: la stessa
-cartella audio). Serve numpy e ffmpeg (nel PATH oppure in C:\\ffmpeg\\bin).
-Scrive manifest_oggetti_camino.json accanto a questo script, con sorgente, tratto,
-modifiche, picco, LUFS e i controlli (saturazione, coda) di ogni file.
+The originals are looked for in <audio>/wood/originals, <audio>/fire/originals and
+<audio>/forest/originals (files freesound_<id>_<author>....ogg); the clips go into
+<output>/wood, <output>/fire and <output>/forest (without the second argument: the same
+audio folder). Needs numpy and ffmpeg (on the PATH or in C:\\ffmpeg\\bin).
+Writes manifest_fireplace_objects.json next to this script, with source, section,
+edits, peak, LUFS and the checks (clipping, tail) of each file.
 
-Prefissi prodotti:
-  legno/ciocco_urto_NN     ciocco che urta un ciocco, la pietra o il pavimento
-  legno/griglia_tocco_NN   ciocco o attizzatoio che tocca la griglia di ferro
-  legno/sacco_fruscio_NN   la borsa porta-legna che si muove (prendere/mettere un ciocco)
-  legno/accendifuoco_NN    si appoggiano accendifuoco, carta e legnetti
-  fire/camino_soffio_NN    la fiamma che prende: "vuff" morbido di accensione
-  bosco/ascia_fruscio_NN   l'ascia che fende l'aria
+Prefixes produced:
+  wood/log_knock_NN        log knocking against a log, the stone or the floor
+  wood/grate_tap_NN        log or poker touching the iron grate
+  wood/bag_rustle_NN       the log bag moving (picking up/putting down a log)
+  wood/firelighter_NN      firelighters, paper and kindling being set down
+  fire/fire_puff_NN        the flame catching: soft ignition "whoosh"
+  forest/axe_swish_NN      the axe cutting through the air
 """
 import sys, os, glob, json, re, shutil, subprocess
 import numpy as np
@@ -24,14 +24,14 @@ import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
 AUDIO = sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, "..", "..")
 OUT = sys.argv[2] if len(sys.argv) > 2 else AUDIO
-SRC_DIRS = [os.path.join(AUDIO, d, "originali") for d in ("legno", "fire", "bosco")]
+SRC_DIRS = [os.path.join(AUDIO, d, "originals") for d in ("wood", "fire", "forest")]
 SR = 44100
 FF = shutil.which("ffmpeg") or r"C:\ffmpeg\bin\ffmpeg.exe"
 manifest = []
 _cache = {}
 
 
-# ------------------------------------------------------------------ strumenti
+# ------------------------------------------------------------------ tools
 def db(v):
     return 20 * np.log10(max(float(v), 1e-12))
 
@@ -41,11 +41,11 @@ def src_path(fid):
         p = glob.glob(os.path.join(d, f"freesound_{fid}_*.ogg"))
         if p:
             return p[0]
-    raise FileNotFoundError(f"originale {fid} non trovato in {SRC_DIRS}")
+    raise FileNotFoundError(f"original {fid} not found in {SRC_DIRS}")
 
 
 def src(fid, ch=1):
-    """Originale decodificato in float32 a 44,1 kHz (mono = media dei canali)."""
+    """Original decoded to float32 at 44.1 kHz (mono = channel average)."""
     key = (fid, ch)
     if key not in _cache:
         raw = subprocess.run([FF, "-v", "error", "-i", src_path(fid), "-f", "f32le", "-acodec", "pcm_f32le",
@@ -56,7 +56,7 @@ def src(fid, ch=1):
 
 
 def fft_filter(x, hp=None, lp=None):
-    """Filtro a fase zero con bordi morbidi nel dominio della frequenza."""
+    """Zero-phase filter with soft edges in the frequency domain."""
     n = len(x)
     X = np.fft.rfft(x)
     f = np.fft.rfftfreq(n, 1 / SR)
@@ -73,7 +73,7 @@ def fft_filter(x, hp=None, lp=None):
 
 
 def cut(fid, a, b, hp=None, lp=None):
-    """Tratto a-b dell'originale, filtrato con 0,5 s di margine (niente bordi del filtro)."""
+    """Section a-b of the original, filtered with 0.5 s of margin (no filter edges)."""
     x = src(fid)
     pad = int(0.5 * SR)
     i0, i1 = int(a * SR), int(b * SR)
@@ -102,13 +102,13 @@ def normalize_peak(x, peak_db=-3.0):
 
 
 def resample(x, rate):
-    """Rallenta (rate < 1: più grave e più lungo) per interpolazione lineare."""
+    """Slows down (rate < 1: lower and longer) by linear interpolation."""
     n = int(len(x) / rate)
     return np.interp(np.arange(n) * rate, np.arange(len(x)), x).astype(np.float32)
 
 
 def onset(fid, t_guess, search_s=0.06, frac=0.5):
-    """Inizio preciso del colpo vicino a t_guess: primo campione sopra frac del picco locale."""
+    """Precise start of the hit near t_guess: first sample above frac of the local peak."""
     x = src(fid)
     a = max(0, int((t_guess - search_s) * SR))
     seg = np.abs(x[a: a + int(2 * search_s * SR)])
@@ -117,8 +117,8 @@ def onset(fid, t_guess, search_s=0.06, frac=0.5):
 
 
 def rise(fid, a, b, rel_db=-30.0, hp=60):
-    """Primo istante in [a, b] in cui l'RMS su 5 ms supera (picco del tratto + rel_db):
-    l'inizio di un gesto morbido (fruscio, soffio) senza silenzio davanti."""
+    """First instant in [a, b] where the 5 ms RMS exceeds (section peak + rel_db):
+    the start of a soft gesture (rustle, puff) without silence in front."""
     x = cut(fid, a, b, hp=hp)
     w = int(0.005 * SR)
     m = len(x) // w
@@ -128,7 +128,7 @@ def rise(fid, a, b, rel_db=-30.0, hp=60):
 
 
 def saturated(fid, a, b):
-    """Saturazione nell'originale: 3+ campioni in fila a meno di 0,1 dB dal massimo, sopra -0,5 dBFS."""
+    """Clipping in the original: 3+ samples in a row within 0.1 dB of the maximum, above -0.5 dBFS."""
     st = src(fid, 2)[int(a * SR): int(b * SR)]
     for c in range(2):
         v = np.abs(st[:, c])
@@ -142,23 +142,23 @@ def saturated(fid, a, b):
 
 
 def checks(x):
-    """Misure sulla clip finita: inizio (ms prima del picco), livello del primo
-    frammento, coda (rialzi dopo il picco: un secondo evento?)."""
+    """Measurements on the finished clip: start (ms before the peak), level of the first
+    fragment, tail (rebounds after the peak: a second event?)."""
     w = int(0.010 * SR)
     m = len(x) // w
     r = np.array([np.sqrt(np.mean(x[i * w:(i + 1) * w] ** 2)) + 1e-9 for i in range(m)])
     ip = int(np.argmax(r))
     rdb = 20 * np.log10(r / r.max())
-    # secondo evento: dopo il picco, un rialzo di oltre 8 dB sopra il minimo precedente
-    # che arriva entro 12 dB dal picco
+    # second event: after the peak, a rise of more than 8 dB above the previous minimum
+    # that comes within 12 dB of the peak
     rebound = 0.0
     lo = 0.0
     for i in range(ip + 1, m):
         lo = min(lo, rdb[i])
         if rdb[i] > -12:
             rebound = max(rebound, rdb[i] - lo)
-    return {"picco_a_ms": round(ip * 10), "inizio_db": round(float(rdb[0]), 1),
-            "fine_db": round(float(rdb[-1]), 1), "rialzo_coda_db": round(float(rebound), 1)}
+    return {"peak_at_ms": round(ip * 10), "start_db": round(float(rdb[0]), 1),
+            "end_db": round(float(rdb[-1]), 1), "tail_rebound_db": round(float(rebound), 1)}
 
 
 def export(x, path):
@@ -169,24 +169,24 @@ def export(x, path):
 
 
 def lufs(path):
-    """Volume integrato EBU R128 (LUFS) misurato da ffmpeg. La misura usa blocchi di
-    400 ms: le clip più corte si misurano seguite da silenzio fino a 400 ms."""
+    """Integrated EBU R128 loudness (LUFS) measured by ffmpeg. The measurement uses blocks of
+    400 ms: shorter clips are measured followed by silence up to 400 ms."""
     r = subprocess.run([FF, "-hide_banner", "-nostats", "-i", path, "-af", "apad=whole_dur=0.4,ebur128=framelog=quiet",
                         "-f", "null", "-"], capture_output=True, text=True)
     m = re.findall(r"I:\s+(-?[\d.]+) LUFS", r.stderr)
     return float(m[-1]) if m else float("nan")
 
 
-# Tetto di volume (LUFS) per prefisso: le varianti di uno stesso prefisso non devono
-# differire troppo (il gioco ne sceglie una a caso). Le clip che a picco pieno superano
-# il tetto vengono abbassate fino al tetto; quelle più piane restano al picco indicato.
+# Loudness ceiling (LUFS) per prefix: the variants of the same prefix must not
+# differ too much (the game picks one at random). Clips that exceed the ceiling at full
+# peak are lowered down to the ceiling; the quieter ones stay at the indicated peak.
 LUFS_CEIL = {"grate_tap_": -25.0, "firelighter_": -26.0, "fire_puff_": -24.0,
              "axe_swish_": -27.0}
 
 
 def save(folder, name, x, fid, rng, what, edits):
     if saturated(fid, *rng):
-        raise SystemExit(f"{name}: l'originale {fid} è saturato in {rng[0]:.3f}-{rng[1]:.3f} s")
+        raise SystemExit(f"{name}: the original {fid} is clipped in {rng[0]:.3f}-{rng[1]:.3f} s")
     os.makedirs(os.path.join(OUT, folder), exist_ok=True)
     path = os.path.join(OUT, folder, name)
     export(x, path)
@@ -197,142 +197,142 @@ def save(folder, name, x, fid, rng, what, edits):
         x = (x * 10 ** (g / 20)).astype(np.float32)
         export(x, path)
         lu = lufs(path)
-        edits += f", poi abbassato di {-g:.1f} dB (picco {db(np.max(np.abs(x))):.1f} dBFS) per stare a {ceil:g} LUFS come le altre varianti"
+        edits += f", then lowered by {-g:.1f} dB (peak {db(np.max(np.abs(x))):.1f} dBFS) to sit at {ceil:g} LUFS like the other variants"
     ck = checks(x)
     manifest.append({"file": f"{folder}/{name}", "src": fid, "range_s": [round(rng[0], 3), round(rng[1], 3)],
                      "use": what, "edits": edits, "dur": round(len(x) / SR, 3),
                      "peak_dbfs": round(db(np.max(np.abs(x))), 1), "lufs": round(lu, 1),
-                     "saturato": False, **ck})
-    print(f"{folder}/{name:26s} {len(x)/SR:5.2f}s picco {db(np.max(np.abs(x))):5.1f} dBFS {lu:6.1f} LUFS "
-          f"| picco a {ck['picco_a_ms']:4d} ms, inizio {ck['inizio_db']:6.1f} dB, fine {ck['fine_db']:6.1f} dB, "
-          f"rialzo coda {ck['rialzo_coda_db']:4.1f} dB  ({fid} {rng[0]:.3f}-{rng[1]:.3f})")
+                     "saturated": False, **ck})
+    print(f"{folder}/{name:26s} {len(x)/SR:5.2f}s peak {db(np.max(np.abs(x))):5.1f} dBFS {lu:6.1f} LUFS "
+          f"| peak at {ck['peak_at_ms']:4d} ms, start {ck['start_db']:6.1f} dB, end {ck['end_db']:6.1f} dB, "
+          f"tail rebound {ck['tail_rebound_db']:4.1f} dB  ({fid} {rng[0]:.3f}-{rng[1]:.3f})")
 
 
-# ------------------------------------------------------------------ colpi (ciocchi, griglia)
+# ------------------------------------------------------------------ hits (logs, grate)
 def hit(folder, name, fid, t, win, hp, hold, tau, peak, what, pre=0.008, lp=None, frac=0.5):
-    """Colpo: parte pre secondi prima dell'attacco, finestra win, poi una discesa
-    esponenziale che abbassa il fondo della registrazione dopo i primi hold secondi."""
+    """Hit: starts pre seconds before the attack, win window, then an exponential
+    fall that lowers the background of the recording after the first hold seconds."""
     t0 = onset(fid, t, frac=frac)
     a, b = t0 - pre, t0 - pre + win
     x = cut(fid, a, b, hp=hp, lp=lp)
     x = x * decay_env(len(x), hold, tau)
     x = fades(x, 0.003, 0.06)
     save(folder, name, normalize_peak(x, peak), fid, (a, b), what,
-         f"mono, attacco a {t0:.3f} s (clip da {pre * 1000:.0f} ms prima), finestra {win * 1000:.0f} ms, "
-         f"passa-alto {hp} Hz" + (f", passa-basso {lp / 1000:g} kHz" if lp else "") +
-         f", decadimento dopo {hold * 1000:.0f} ms (tau {tau * 1000:.0f} ms) per abbassare il fondo, "
-         f"dissolvenze 3/60 ms, picco {peak:g} dBFS")
+         f"mono, attack at {t0:.3f} s (clip starts {pre * 1000:.0f} ms before), {win * 1000:.0f} ms window, "
+         f"high-pass {hp} Hz" + (f", low-pass {lp / 1000:g} kHz" if lp else "") +
+         f", decay after {hold * 1000:.0f} ms (tau {tau * 1000:.0f} ms) to lower the background, "
+         f"fades 3/60 ms, peak {peak:g} dBFS")
 
 
-# ------------------------------------------------------------------ gesti morbidi (fruscii, soffi)
+# ------------------------------------------------------------------ soft gestures (rustles, puffs)
 def gesture(folder, name, fid, a_guess, b, hp, fo, peak, what, rel_db=-30.0, pre=0.010,
             hold=None, tau=None, lp=None, rate=None):
-    """Gesto senza attacco netto: parte pre secondi prima che il livello salga sopra
-    (picco + rel_db) e finisce a b, con dissolvenza finale fo (e discesa facoltativa)."""
+    """Gesture without a sharp attack: starts pre seconds before the level rises above
+    (peak + rel_db) and ends at b, with final fade fo (and optional fall)."""
     t0 = rise(fid, a_guess, b, rel_db, hp=hp)
     a = max(0.0, t0 - pre)
     x = cut(fid, a, b, hp=hp, lp=lp)
     extra = ""
     if hold is not None:
         x = x * decay_env(len(x), hold, tau)
-        extra = f", decadimento dopo {hold * 1000:.0f} ms (tau {tau * 1000:.0f} ms)"
+        extra = f", decay after {hold * 1000:.0f} ms (tau {tau * 1000:.0f} ms)"
     if rate:
         x = resample(x, rate)
-        extra += f", rallentato a {rate:g}× (più grave di {12 * np.log2(1 / rate):.1f} semitoni, più pesante)"
+        extra += f", slowed to {rate:g}× ({12 * np.log2(1 / rate):.1f} semitones lower, heavier)"
     x = fades(x, 0.004, fo)
     save(folder, name, normalize_peak(x, peak), fid, (a, b), what,
-         f"mono, tratto {a:.3f}-{b:.3f} s (il gesto sale a {t0:.3f} s), passa-alto {hp} Hz"
-         + (f", passa-basso {lp / 1000:g} kHz" if lp else "") + extra +
-         f", dissolvenze 4/{fo * 1000:.0f} ms, picco {peak:g} dBFS")
+         f"mono, section {a:.3f}-{b:.3f} s (the gesture rises at {t0:.3f} s), high-pass {hp} Hz"
+         + (f", low-pass {lp / 1000:g} kHz" if lp else "") + extra +
+         f", fades 4/{fo * 1000:.0f} ms, peak {peak:g} dBFS")
 
 
-# ================================================================== legno/ciocco_urto_
-C = "ciocco di legna che urta un altro ciocco, la pietra o il pavimento"
-L = "legno"
-# rombart 316728: ciocchi impilati in una stanza, registrazione pulita (fondo -80 dB)
+# ================================================================== wood/log_knock_
+C = "log knocking against another log, the stone or the floor"
+L = "wood"
+# rombart 316728: logs stacked in a room, clean recording (background -80 dB)
 hit(L, "log_knock_01.wav", "316728", 36.773, 0.40, 50, 0.08, 0.12, -3, C)
 hit(L, "log_knock_02.wav", "316728", 6.639, 0.40, 50, 0.08, 0.10, -3, C)
 hit(L, "log_knock_03.wav", "316728", 22.534, 0.45, 50, 0.14, 0.12, -3,
-    "ciocco appoggiato che rotola e si assesta sulla pila")
-# Vrymaa 734628 (già nel camino per camino_crollo_03/04, qui altri colpi)
+    "set-down log rolling and settling on the pile")
+# Vrymaa 734628 (already used in the fireplace for fire_collapse_03/04, other hits here)
 hit(L, "log_knock_04.wav", "734628", 3.250, 0.40, 50, 0.08, 0.10, -3, C)
 hit(L, "log_knock_05.wav", "734628", 0.416, 0.40, 50, 0.08, 0.10, -3, C)
-# Sadiquecat 801818: un ciocco lanciato su una pila di ciocchi (fienile)
+# Sadiquecat 801818: a log thrown onto a pile of logs (barn)
 hit(L, "log_knock_06.wav", "801818", 0.071, 0.35, 50, 0.07, 0.08, -3,
-    "ciocco lasciato cadere su una pila di ciocchi")
-# HenKonen 757204: legna spaccata presa e maneggiata
+    "log dropped onto a pile of logs")
+# HenKonen 757204: split wood picked up and handled
 hit(L, "log_knock_07.wav", "757204", 11.074, 0.35, 50, 0.07, 0.09, -3, C)
 hit(L, "log_knock_08.wav", "757204", 8.106, 0.35, 50, 0.07, 0.09, -3, C)
 
-# ================================================================== legno/griglia_tocco_
-G = "attizzatoio o ciocco che tocca la griglia di ferro"
-# ninjaotter 423288 (attizzatoio nel camino; i tratti di camino_attizzatoio_ sono altri)
+# ================================================================== wood/grate_tap_
+G = "poker or log touching the iron grate"
+# ninjaotter 423288 (poker in the fireplace; the fire_poker_ sections are different)
 hit(L, "grate_tap_01.wav", "423288", 19.687, 0.35, 120, 0.06, 0.08, -3,
-    "attizzatoio di ferro che batte sulla griglia")
-# (verifica: scartati 40.812 s, con tintinnii a -14 dB nella coda e un colpo 40 ms prima,
-#  e 61.952 s, con un secondo colpo a -5 dB dopo 50 ms; al loro posto due colpi singoli
-#  con la coda pulita, lontani dai tratti di camino_attizzatoio_ 10.15-11.45, 21.1-22.3, 32.85-34.2 s)
+    "iron poker hitting the grate")
+# (check: discarded 40.812 s, with jingles at -14 dB in the tail and a hit 40 ms before,
+#  and 61.952 s, with a second hit at -5 dB after 50 ms; in their place two single hits
+#  with a clean tail, far from the fire_poker_ sections 10.15-11.45, 21.1-22.3, 32.85-34.2 s)
 hit(L, "grate_tap_02.wav", "423288", 29.543, 0.35, 120, 0.06, 0.08, -3,
-    "attizzatoio di ferro che batte sulla griglia")
+    "iron poker hitting the grate")
 hit(L, "grate_tap_03.wav", "423288", 36.537, 0.35, 120, 0.06, 0.08, -3,
-    "attizzatoio di ferro che batte sulla griglia")
-# (heyimalush 686478, padella di ghisa sulla griglia del fornello, resta come riserva:
-#  i suoi colpi sono strisciate lunghe 200 ms, 15 dB più forti degli altri a parità di picco)
-# itinerantmonk108 734558: cucchiaio di legno su una padella di ghisa
+    "iron poker hitting the grate")
+# (heyimalush 686478, cast-iron pan on the stove grate, kept as a reserve:
+#  its hits are 200 ms long scrapes, 15 dB louder than the others at the same peak)
+# itinerantmonk108 734558: wooden spoon on a cast-iron pan
 hit(L, "grate_tap_04.wav", "734558", 2.514, 0.35, 100, 0.05, 0.07, -3,
-    "legno che batte sulla ghisa")
+    "wood hitting cast iron")
 hit(L, "grate_tap_05.wav", "734558", 9.921, 0.35, 100, 0.05, 0.07, -3,
-    "legno che batte sulla ghisa")
-# shelbyshark 513887: pentola di ghisa appoggiata sul fornello
+    "wood hitting cast iron")
+# shelbyshark 513887: cast-iron pot set down on the stove
 hit(L, "grate_tap_06.wav", "513887", 1.214, 0.40, 80, 0.08, 0.09, -3,
-    "ghisa appoggiata sulla griglia del fornello")
+    "cast iron set down on the stove grate")
 
-# ================================================================== legno/sacco_fruscio_
-S = "la borsa porta-legna che si muove quando si prende o si mette un ciocco"
-# vintage2005 435533 / 435534: borsa di cuoio maneggiata, presa e posata (fondo -85 dB).
-# rel_db -20: la clip parte dove il fruscio è già udibile (con -30 il corpo arrivava dopo ~180 ms)
-gesture(L, "bag_rustle_01.wav", "435533", 0.55, 1.20, 100, 0.15, -6, S + " (cuoio maneggiato)", rel_db=-20)
-gesture(L, "bag_rustle_02.wav", "435533", 2.40, 3.05, 100, 0.15, -6, S + " (cuoio maneggiato)", rel_db=-20)
-gesture(L, "bag_rustle_03.wav", "435534", 3.60, 4.20, 100, 0.15, -6, S + " (borsa di cuoio sollevata)", rel_db=-20)
-gesture(L, "bag_rustle_04.wav", "435534", 9.10, 9.70, 100, 0.12, -6, S + " (borsa di cuoio sollevata)", rel_db=-20)
-# filmfan87 108392: borsa piccola presa e posata
-gesture(L, "bag_rustle_05.wav", "108392", 5.10, 5.75, 100, 0.15, -6, S + " (borsa posata)")
-# vckhaze 380701: borsa di tela pesante con fibbie
-gesture(L, "bag_rustle_06.wav", "380701", 0.70, 1.28, 100, 0.10, -6, S + " (tela pesante con fibbie)")
+# ================================================================== wood/bag_rustle_
+S = "the log bag moving when a log is picked up or put down"
+# vintage2005 435533 / 435534: leather bag handled, picked up and set down (background -85 dB).
+# rel_db -20: the clip starts where the rustle is already audible (with -30 the body arrived after ~180 ms)
+gesture(L, "bag_rustle_01.wav", "435533", 0.55, 1.20, 100, 0.15, -6, S + " (leather handled)", rel_db=-20)
+gesture(L, "bag_rustle_02.wav", "435533", 2.40, 3.05, 100, 0.15, -6, S + " (leather handled)", rel_db=-20)
+gesture(L, "bag_rustle_03.wav", "435534", 3.60, 4.20, 100, 0.15, -6, S + " (leather bag lifted)", rel_db=-20)
+gesture(L, "bag_rustle_04.wav", "435534", 9.10, 9.70, 100, 0.12, -6, S + " (leather bag lifted)", rel_db=-20)
+# filmfan87 108392: small bag picked up and set down
+gesture(L, "bag_rustle_05.wav", "108392", 5.10, 5.75, 100, 0.15, -6, S + " (bag set down)")
+# vckhaze 380701: heavy canvas bag with buckles
+gesture(L, "bag_rustle_06.wav", "380701", 0.70, 1.28, 100, 0.10, -6, S + " (heavy canvas with buckles)")
 
-# ================================================================== legno/accendifuoco_
-A = "si appoggiano accendifuoco, carta e legnetti tra i ciocchi"
-# ErikH2000 213066: legnetti (kindling) maneggiati, stanza trattata
-gesture(L, "firelighter_01.wav", "213066", 8.40, 9.05, 80, 0.15, -6, "legnetti appoggiati che si toccano")
-gesture(L, "firelighter_02.wav", "213066", 21.78, 22.25, 80, 0.12, -6, "legnetti appoggiati che si toccano")
-# carta appallottolata
-gesture(L, "firelighter_03.wav", "334201", 0.03, 0.45, 100, 0.12, -6, "carta appallottolata (corta)")
-gesture(L, "firelighter_04.wav", "151231", 0.05, 0.62, 100, 0.15, -6, "carta appallottolata")
+# ================================================================== wood/firelighter_
+A = "firelighters, paper and kindling being set down between the logs"
+# ErikH2000 213066: kindling handled, treated room
+gesture(L, "firelighter_01.wav", "213066", 8.40, 9.05, 80, 0.15, -6, "kindling set down and touching")
+gesture(L, "firelighter_02.wav", "213066", 21.78, 22.25, 80, 0.12, -6, "kindling set down and touching")
+# crumpled paper
+gesture(L, "firelighter_03.wav", "334201", 0.03, 0.45, 100, 0.12, -6, "crumpled paper (short)")
+gesture(L, "firelighter_04.wav", "151231", 0.05, 0.62, 100, 0.15, -6, "crumpled paper")
 
-# ================================================================== fire/camino_soffio_
+# ================================================================== fire/fire_puff_
 F = "fire"
-V = "la fiamma che prende all'improvviso: vuff morbido di accensione"
-# SGAK 87564: piccolo fuoco di benzina che si accende
+V = "the flame catching suddenly: soft ignition whoosh"
+# SGAK 87564: small petrol fire igniting
 gesture(F, "fire_puff_01.wav", "87564", 0.10, 1.40, 40, 0.45, -3, V, rel_db=-24)
-# kyles 637533: fiammata di accensione del barbecue
+# kyles 637533: barbecue ignition flare
 gesture(F, "fire_puff_02.wav", "637533", 0.00, 1.00, 40, 0.30, -3, V, rel_db=-30)
-# unfa 212458: gas acceso con un fiammifero (solo il "puf" del gas, dopo il fiammifero)
+# unfa 212458: gas lit with a match (only the gas "puff", after the match)
 gesture(F, "fire_puff_03.wav", "212458", 5.90, 6.80, 40, 0.30, -3, V, rel_db=-24, hold=0.30, tau=0.15)
-# ldezem 386166: bruciatore a gas che si accende e prende a ruggire piano
+# ldezem 386166: gas burner igniting and starting to roar softly
 gesture(F, "fire_puff_04.wav", "386166", 0.00, 1.50, 40, 0.50, -3, V, rel_db=-30, pre=0.0)
 
-# ================================================================== bosco/ascia_fruscio_
-B = "bosco"
-W = "l'ascia che fende l'aria"
-# HECKFRICKER 728718/728719: bastone medio agitato (anche un filo di corteccia che scricchiola)
+# ================================================================== forest/axe_swish_
+B = "forest"
+W = "the axe cutting through the air"
+# HECKFRICKER 728718/728719: medium stick swung (also a hint of creaking bark)
 gesture(B, "axe_swish_01.wav", "728719", 3.20, 3.62, 60, 0.12, -6, W, rel_db=-28, hold=0.26, tau=0.08,
         rate=0.85)
 gesture(B, "axe_swish_02.wav", "728718", 0.72, 1.16, 60, 0.12, -6, W, rel_db=-28, hold=0.26, tau=0.08,
         rate=0.85)
-# Dalesome 352719: bastone sottile e lungo, studio
+# Dalesome 352719: long thin stick, studio
 gesture(B, "axe_swish_03.wav", "352719", 0.00, 0.56, 60, 0.12, -6, W, rel_db=-30, rate=0.85)
-# ZHRØ 514162: bastone agitato per fare il suono di un'ascia
+# ZHRØ 514162: stick swung to make the sound of an axe
 gesture(B, "axe_swish_04.wav", "514162", 0.05, 0.42, 60, 0.10, -6, W, rel_db=-30, rate=0.85)
 
-with open(os.path.join(HERE, "manifest_oggetti_camino.json"), "w", encoding="utf8") as f:
+with open(os.path.join(HERE, "manifest_fireplace_objects.json"), "w", encoding="utf8") as f:
     json.dump(manifest, f, indent=1, ensure_ascii=False)

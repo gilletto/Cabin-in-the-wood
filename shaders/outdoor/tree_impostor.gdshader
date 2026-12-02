@@ -1,9 +1,9 @@
-// Alberi lontani: un solo quadrato che gira attorno all'asse verticale verso la
-// telecamera, con la "foto" dell'albero vero fatta all'avvio (forest_impostors.gd).
-// Tutte le specie in un atlante: INSTANCE_CUSTOM.z = indice della cella,
-// INSTANCE_CUSTOM.x = caso (specchia la foto metà delle volte).
-// La foto è presa con sola luce ambiente uniforme (≈ colore × ombre interne della
-// chioma); qui la illumina il Sole vero con una normale "a cupola".
+// Far trees: a single quad that turns around the vertical axis toward the
+// camera, with the "photo" of the real tree taken at start (forest_impostors.gd).
+// All the species in one atlas: INSTANCE_CUSTOM.z = cell index,
+// INSTANCE_CUSTOM.x = randomness (mirrors the photo half of the time).
+// The photo is taken with only uniform ambient light (≈ colour × internal shadows of the
+// crown); here the real Sun lights it with a "dome" normal.
 shader_type spatial;
 render_mode cull_disabled, diffuse_burley, specular_disabled;
 
@@ -19,7 +19,7 @@ varying float v_flip;
 varying vec3 v_out;
 
 void vertex() {
-	// verso la telecamera, nel sistema dell'albero (che ha già scala e rotazione)
+	// toward the camera, in the tree's system (which already has scale and rotation)
 	vec3 cam = (inverse(MODEL_MATRIX) * vec4(CAMERA_POSITION_WORLD, 1.0)).xyz;
 	vec2 d = normalize(cam.xz + vec2(1e-4));
 	vec3 right = vec3(d.y, 0.0, -d.x);
@@ -39,8 +39,8 @@ void fragment() {
 	if (c.a < alpha_cut) {
 		discard;
 	}
-	// i pixel vuoti attorno alle foglie sono neri: nelle mipmap il colore esce
-	// "premoltiplicato" per la copertura; diviso per l'alfa torna il colore vero
+	// the empty pixels around the leaves are black: in the mipmaps the colour comes out
+	// "premultiplied" by the coverage; divided by the alpha it returns to the true colour
 	ALBEDO = c.rgb / max(c.a, 0.05) * gain * look_tint;
 	ROUGHNESS = 0.85;
 	BACKLIGHT = backlight_color * c.rgb * 2.0;

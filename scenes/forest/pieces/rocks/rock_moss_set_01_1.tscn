@@ -11,6 +11,6 @@ mesh_index = 1
 sink = 0.378597342967987
 autumn = 0.0
 
-[node name="Modello" type="MeshInstance3D" parent="." unique_id=135899050]
+[node name="Model" type="MeshInstance3D" parent="." unique_id=135899050]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.054635406, 0.46561947, 0.012554169)
 mesh = ExtResource("2_4p8js")

@@ -8,5 +8,5 @@ script = ExtResource("1_h2wrm")
 model = "spruce/spruce_3.glb"
 model_scale = 0.25
 
-[node name="Modello" type="Node3D" parent="." unique_id=681667456 instance=ExtResource("2_o8i3m")]
+[node name="Model" type="Node3D" parent="." unique_id=681667456 instance=ExtResource("2_o8i3m")]
 transform = Transform3D(0.25, 0, 0, 0, 0.25, 0, 0, 0, 0.25, 0, 0, 0)

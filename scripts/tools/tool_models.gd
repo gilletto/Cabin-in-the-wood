@@ -1,21 +1,21 @@
 extends RefCounted
-## Modelli provvisori degli attrezzi, fatti con forme semplici (da sostituire
-## con modelli veri). Convenzione: la punta o il filo è nell'origine.
-##   scalpello, sgorbia: manico verso +Y
-##   ascia: filo lungo Z, testa verso +Y, manico lungo +X
-##   coltello: punta nell'origine, lama lungo +X, filo in basso
-##   sega: denti lungo X, lama verso +Y, spessore lungo Z
-##   carta vetrata: base nell'origine, blocchetto verso +Y
+## Placeholder tool models, made of simple shapes (to be replaced
+## with real models). Convention: the tip or the edge is at the origin.
+##   chisel, gouge: handle towards +Y
+##   axe: edge along Z, head towards +Y, handle along +X
+##   knife: tip at the origin, blade along +X, edge at the bottom
+##   saw: teeth along X, blade towards +Y, thickness along Z
+##   sandpaper: base at the origin, little block towards +Y
 
 
-# Scala di ogni attrezzo: a grandezza vera, così vicini alla visuale,
-# coprirebbero il punto in cui si lavora.
+# Scale of each tool: at true size, so close to the view,
+# they would cover the point where you work.
 const SCALES := [0.6, 0.8, 0.85, 0.8, 0.45, 0.7, 0.75, 0.8]
 
 
 static func make(tool_id: int) -> Node3D:
 	var root := Node3D.new()
-	root.name = "Attrezzo%d" % tool_id
+	root.name = "Tool%d" % tool_id
 	var pivot := Node3D.new()
 	pivot.scale = Vector3.ONE * SCALES[tool_id]
 	root.add_child(pivot)
@@ -39,18 +39,18 @@ static func make(tool_id: int) -> Node3D:
 	return root
 
 
-# Raschietto: lamina d'acciaio rettangolare, filo lungo X nell'origine, verso +Y.
+# Scraper: rectangular steel blade, edge along X at the origin, towards +Y.
 static func _scraper(root: Node3D) -> void:
 	var steel := _mat(Color(0.7, 0.71, 0.74), 0.9, 0.25)
 	_part(root, _box(Vector3(0.06, 0.04, 0.0008)), steel, Vector3(0.0, 0.02, 0.0))
-	# i pollici che la piegano un po', come quando si usa
+	# the thumbs bending it a little, as when in use
 	var skin := _mat(Color(0.86, 0.66, 0.52), 0.0, 0.7)
 	for side in [-1.0, 1.0]:
 		_part(root, _cyl(0.007, 0.008, 0.022), skin, Vector3(side * 0.016, 0.03, 0.006), Vector3(90.0, 0.0, 0.0))
 
 
-# Coltello a due manici: filo lungo X nell'origine, lama verso +Y,
-# due manici alle estremità che salgono e vengono verso chi tira.
+# Two-handled knife: edge along X at the origin, blade towards +Y,
+# two handles at the ends that rise and come towards the one pulling.
 static func _drawknife(root: Node3D) -> void:
 	var steel := _mat(Color(0.66, 0.67, 0.7), 0.9, 0.3)
 	var wood := _mat(Color(0.55, 0.33, 0.17), 0.0, 0.55)
@@ -112,9 +112,9 @@ static func _axe(root: Node3D) -> void:
 	_part(root, _cyl(0.013, 0.013, 0.34), _mat(Color(0.62, 0.42, 0.24), 0.0, 0.6), Vector3(0.16, 0.068, 0.0), Vector3(0.0, 0.0, 90.0))
 
 
-# Coltello da intaglio (tipo sloyd): lama corta a punta, dorso dritto e filo che
-# risale curvo verso la punta, ghiera e manico ovale. X = dalla punta al manico,
-# Y = dal filo (y = 0) al dorso, Z = spessore.
+# Carving knife (sloyd type): short pointed blade, straight back and edge that
+# rises curved towards the tip, ferrule and oval handle. X = from the tip to the handle,
+# Y = from the edge (y = 0) to the back, Z = thickness.
 static func _knife(root: Node3D) -> void:
 	var steel := _mat(Color(0.74, 0.75, 0.78), 0.9, 0.22)
 	var profile := PackedVector2Array([
@@ -125,9 +125,9 @@ static func _knife(root: Node3D) -> void:
 	steel.cull_mode = BaseMaterial3D.CULL_DISABLED
 	blade.material_override = steel
 	root.add_child(blade)
-	# il filo lucido lungo il bordo inferiore
+	# the polished edge along the lower border
 	_part(root, _box(Vector3(0.034, 0.0012, 0.0006)), _mat(Color(0.92, 0.93, 0.95), 1.0, 0.1), Vector3(0.042, 0.0006, 0.0))
-	# ghiera di ottone e manico ovale di legno
+	# brass ferrule and oval wooden handle
 	_part(root, _cyl(0.0085, 0.0085, 0.006), _mat(Color(0.72, 0.56, 0.3), 0.8, 0.35), Vector3(0.063, 0.0065, 0.0), Vector3(0.0, 0.0, 90.0))
 	var handle := MeshInstance3D.new()
 	var cap := CapsuleMesh.new()
@@ -136,19 +136,19 @@ static func _knife(root: Node3D) -> void:
 	handle.mesh = cap
 	handle.material_override = _mat(Color(0.52, 0.32, 0.17), 0.0, 0.55)
 	handle.rotation_degrees = Vector3(0.0, 0.0, 90.0)
-	handle.scale = Vector3(1.0, 1.0, 0.72) # ovale, come un manico vero
+	handle.scale = Vector3(1.0, 1.0, 0.72) # oval, like a real handle
 	handle.position = Vector3(0.115, 0.0065, 0.0)
 	root.add_child(handle)
 
 
-# Lastra piana dal contorno (convesso) dato nel piano XY, spessa `thickness` in Z.
+# Flat slab from the (convex) outline given in the XY plane, `thickness` thick in Z.
 static func _prism(pts: PackedVector2Array, thickness: float) -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var h := thickness * 0.5
 	var n := pts.size()
 	for k in range(1, n - 1):
-		# facce davanti e dietro (ventaglio dal primo punto)
+		# front and back faces (fan from the first point)
 		for tri: Array in [[0, k, k + 1, h], [0, k + 1, k, -h]]:
 			st.set_normal(Vector3(0.0, 0.0, signf(tri[3])))
 			for idx: int in [tri[0], tri[1], tri[2]]:

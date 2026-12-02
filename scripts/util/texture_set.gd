@@ -1,11 +1,11 @@
 extends RefCounted
-## Crea un materiale PBR da una cartella di texture CC0 (Poly Haven, ambientCG).
-## Riconosce i file dal nome: diff/color/albedo, nor_gl/NormalGL, rough, ao, arm.
-## Usa la proiezione "triplanare" in coordinate del mondo, così non servono UV
-## e la scala del legno è la stessa su tutti gli oggetti.
+## Creates a PBR material from a folder of CC0 textures (Poly Haven, ambientCG).
+## It recognizes the files by name: diff/color/albedo, nor_gl/NormalGL, rough, ao, arm.
+## It uses "triplanar" projection in world coordinates, so no UVs are needed
+## and the wood scale is the same on all objects.
 
 
-## Restituisce null se la cartella non esiste o non contiene un'immagine di colore.
+## Returns null if the folder does not exist or contains no color image.
 static func load_material(dir_path: String, tile_meters := 1.0) -> StandardMaterial3D:
 	if not DirAccess.dir_exists_absolute(dir_path):
 		return null
@@ -31,7 +31,7 @@ static func load_material(dir_path: String, tile_meters := 1.0) -> StandardMater
 			mat.normal_enabled = true
 			mat.normal_texture = tex
 		elif "_arm" in low:
-			# AO, rugosità e metallo nei canali rosso, verde e blu
+			# AO, roughness and metallic in the red, green and blue channels
 			mat.ao_enabled = true
 			mat.ao_texture = tex
 			mat.ao_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_RED

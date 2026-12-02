@@ -1,6 +1,6 @@
-// Acqua del torrente, qualità Alta: come la Media, più la rifrazione sfocata dove
-// l'acqua è fonda, le caustiche (le luci tremolanti) sul fondo, increspature e
-// schiuma più ricche.
+// Stream water, High quality: like Medium, plus blurred refraction where
+// the water is deep, caustics (the flickering lights) on the bed, richer ripples and
+// foam.
 shader_type spatial;
 render_mode blend_mix, depth_draw_never, cull_disabled, diffuse_burley, specular_schlick_ggx, fog_disabled;
 
