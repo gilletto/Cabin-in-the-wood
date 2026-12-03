@@ -24,12 +24,17 @@ func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--autostart="):
 			auto = a.trim_prefix("--autostart=") # test of this screen: "presses Play" by itself
+		elif a.begins_with("--start-shot="):
+			_shot_dir = a.trim_prefix("--start-shot=") # test: photos of this screen per language
 		elif not a.begins_with("--lang="):
 			direct = true
 	if direct:
 		_go_now.call_deferred()
 		return
 	_build()
+	if _shot_dir != "":
+		_shots.call_deferred()
+		return
 	if auto != "":
 		await get_tree().create_timer(1.0).timeout
 		_seed_edit.text = auto
@@ -81,6 +86,23 @@ func _go() -> void:
 
 
 var _going := false
+var _shot_dir := ""
+
+
+## Test: one photo of the screen per language, then the language is put back.
+func _shots() -> void:
+	var loc := get_node("/root/Locale")
+	var before := str(loc.get("language"))
+	DirAccess.make_dir_recursive_absolute(_shot_dir)
+	for lang: String in loc.call("available"):
+		loc.call("set_language", lang)
+		await _rebuild()
+		await get_tree().create_timer(0.6).timeout
+		var path := _shot_dir.path_join("start_%s.png" % lang)
+		get_viewport().get_texture().get_image().save_png(path)
+		print("START: %s" % path)
+	loc.call("set_language", before)
+	get_tree().quit()
 
 
 func _play_cabin_forest() -> void:
@@ -146,7 +168,47 @@ func _build() -> void:
 	box.add_child(play)
 	box.add_child(_gap(10))
 	box.add_child(_label(tr("Generating a new forest takes a minute or two: the whole world is built, every tree ready for the axe."), 14))
+	_add_language_picker()
 	cabin.grab_focus()
+
+
+## Top right: the language (remembered for the next start by the Locale autoload).
+## Changing it rebuilds the screen in the new language, keeping the typed seed.
+func _add_language_picker() -> void:
+	var loc := get_node_or_null("/root/Locale")
+	if loc == null:
+		return
+	var row := HBoxContainer.new()
+	row.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	row.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	row.position += Vector2(-24.0, 20.0)
+	row.add_theme_constant_override("separation", 8)
+	var l := Label.new()
+	l.text = tr("Language")
+	l.add_theme_color_override("font_color", INK)
+	l.add_theme_font_size_override("font_size", 18)
+	row.add_child(l)
+	var pick := OptionButton.new()
+	pick.add_theme_font_size_override("font_size", 18)
+	var langs: Array = loc.call("available")
+	for i in langs.size():
+		pick.add_item(str(loc.call("display_name", langs[i])), i)
+		if langs[i] == str(loc.get("language")):
+			pick.select(i)
+	pick.item_selected.connect(func(i: int) -> void:
+		loc.call("set_language", langs[i])
+		_rebuild())
+	row.add_child(pick)
+	add_child(row)
+
+
+func _rebuild() -> void:
+	var typed := _seed_edit.text
+	for c in get_children():
+		c.queue_free()
+	await get_tree().process_frame
+	_build()
+	_seed_edit.text = typed
 
 
 func _label(text: String, size: int) -> Label:

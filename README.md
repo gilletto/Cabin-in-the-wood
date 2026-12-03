@@ -264,6 +264,7 @@ Godot reimports it. The game starts in English; `-- --lang=it` starts it in Ital
 (`scripts/util/locale.gd`). Another language = another column.
 
 ## To do later
+Ideas and known issues are collected in [docs/BACKLOG.md](docs/BACKLOG.md).
 - Fireplace (after the wood prototype): burn the carved pieces you don't like.
   It needs interaction with the environment: picking up objects, carrying them around and dropping
   them (for example into the fireplace). The offcuts (`offcut.gd`) already have their own SDF grid.

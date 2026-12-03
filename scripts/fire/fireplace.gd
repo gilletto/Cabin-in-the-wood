@@ -105,12 +105,55 @@ func _ready() -> void:
 	bag.name = "LogBag"
 	bag.position = BAG_POS
 	add_child(bag)
+	if _defer_build():
+		_build_heavy.call_deferred()
+	else:
+		_build_heavy_now()
+
+
+## Emitted when logs, fire simulation and effects exist (see _build_heavy).
+signal built
+var is_built := false
+
+
+## The heavy part of the fireplace (~1.3 s on the laptop: the logs in the bag, the
+## fire simulation and its effects). In play it is built a couple of frames later,
+## in two steps, so the loading screen is already up and moving instead of the game
+## freezing after "Play". Tests drive the fireplace at once: for them it is built
+## right away, as before.
+func _defer_build() -> bool:
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--") and not (a.begins_with("--lang=") or a.begins_with("--seed=") or a.begins_with("--autostart=")):
+			return false
+	return true
+
+
+func _build_heavy() -> void:
+	set_process(false)
+	await get_tree().process_frame
+	await get_tree().process_frame
 	bag.fill(_make_deco_log, 5)
+	await get_tree().process_frame
+	_build_modules()
+	set_process(true)
+
+
+func _build_heavy_now() -> void:
+	bag.fill(_make_deco_log, 5)
+	_build_modules()
+
+
+func _build_modules() -> void:
 	_make_fire_modules()
 	station = FireStation.new()
 	station.name = "FireStation"
 	add_child(station)
 	station.setup(self)
+	# the cabin may have set quality and look before the modules existed
+	set_quality(quality)
+	is_built = true
+	print("FIREPLACE: built (fire simulation, effects, logs)")
+	built.emit()
 
 
 func _make_fire_modules() -> void:
