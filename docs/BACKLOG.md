@@ -28,6 +28,22 @@ When one is picked up, move it out of here (to the commit message / README).
   3. Where the axe works, a local SDF band appears around the cut (the same technique as the
      felling band at the base, generalised to any height and to branches), so chips, notch and
      kerf stay as free as today.
+- **Cutting rules and guides for felled trees** (otherwise cutting never ends: tiny logs,
+  hundreds of physics pieces). Each piece of the skeleton gets a category from its diameter,
+  and the category decides what can be cut and how short:
+  | Category | Diameter | What you can do | Shortest piece |
+  |---|---|---|---|
+  | Trunk | >= 15 cm | buck into logs; logs > 20 cm must be split on the chopping block (half, quarter: the LogFactory kinds) | ~25 cm |
+  | Big branch | 5-15 cm | limb at the junction, buck into lengths | ~40 cm |
+  | Twigs and crown top | < 5 cm | no single cuts: taken as a whole, become a bundle of brushwood (kindling, or left on the ground) | - |
+  | Stump | - | stays (later: dig out or leave) | - |
+  - Guide: aiming at a felled piece shows a tape along it with marks at the allowed lengths from
+    the last cut (fireplace log, long log to sell); green where a cut is allowed, red where the
+    leftover would be shorter than the minimum. The cut snaps to the nearest mark within a wide
+    tolerance.
+  - A leftover end shorter than the minimum is not a piece of its own: it joins the kindling.
+  - Physics budget: only logs and big pieces are rigid bodies; brushwood and small leftovers are
+    simple debris or bundles.
 - **Bucking the felled trunk into firewood logs**, picking them up and carrying them (also to the
   fireplace: see the burn idea). The logs come from the real trunk: diameter from its profile at
   that height, length from the two cuts, species and bark of the tree, passed to LogFactory
