@@ -33,7 +33,6 @@ enabled=PackedStringArray("res://addons/terrain_3d/plugin.cfg")
 [internationalization]
 
 locale/translations=PackedStringArray("res://localization/strings.en.translation", "res://localization/strings.it.translation")
-locale/fallback="en"
 
 [physics]
 
