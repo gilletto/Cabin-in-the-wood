@@ -28,7 +28,7 @@ const MODE_NAMES := ["walk", "bench", "fireplace", "seated", "transition"]
 
 ## Command-line flags that belong to the cabin; all the other
 ## "--something" are workbench tests and start the workbench mode right away.
-const OWN_FLAGS := ["--fireplace", "--cabin", "--no-fireplace", "--looks", "--forest", "--no-forest", "--fell", "--axe", "--prepare"]
+const OWN_FLAGS := ["--fireplace", "--cabin", "--no-fireplace", "--looks", "--forest", "--no-forest", "--fell", "--axe", "--prepare", "--bark"]
 const OWN_PREFIXES := ["--lang=", "--seed=", "--autostart=", "--timeout=", "--stall=", "--shots=", "--time-scale=", "--look=", "--time-of-day=", "--quality=", "--species=", "--only-views="]
 
 const QUALITY_NAMES := ["Low", "Medium", "High"]
@@ -209,6 +209,8 @@ func _ready() -> void:
 		_axe_test.call_deferred()
 	elif "--prepare" in OS.get_cmdline_user_args():
 		_prepare_test.call_deferred()
+	elif "--bark" in OS.get_cmdline_user_args():
+		_bark_test.call_deferred()
 	else:
 		hud.set_fade(1.0)
 		_start_after_loading()
@@ -1707,6 +1709,81 @@ func _axe_test() -> void:
 
 
 const STRIKE_WAIT := 0.2
+
+
+# --- Test: godot --path . -- --bark --shots=<folder> [--quality=N] ---------------------
+## Close-ups of the bark above the felling band (1.5-3 m, where the projection around
+## the trunk ends), for the leaning species too: once as a forest tree and once
+## swapped for the tree to fell (the two must look the same). Then the ground and a
+## corner of the cabin up close, for screen-space patterns (shadow noise).
+func _bark_test() -> void:
+	print("BARK: start (quality %s)" % QUALITY_NAMES[quality])
+	hud.set_fade(0.0)
+	hud.visible = false
+	player.mouse_sensitivity = 0.0
+	await _forest_ready()
+	var sc: Variant = forest.get("scatter")
+	if sc == null:
+		print("BARK: no forest")
+		get_tree().quit()
+		return
+	var trees: Array = sc.get("trees")
+	for sp: String in ["oak", "birch", "beech"]:
+		var best := -1
+		var bd := 1e9
+		for i in trees.size():
+			var t: Dictionary = trees[i]
+			if t.get("young", false) or str(t["species"]) != sp or not t.has("xf"):
+				continue
+			var d := (t["pos"] as Vector2).distance_to(Vector2(0.0, 3.0))
+			if d > 10.0 and d < bd:
+				bd = d
+				best = i
+		if best < 0:
+			print("BARK: no %s" % sp)
+			continue
+		var base: Vector3 = (trees[best]["xf"] as Transform3D).origin
+		# from the side the trunk leans to (where the streaks showed) and from the front
+		for side: int in 2:
+			var dir := Vector3(-base.x, 0.0, 3.0 - base.z).normalized()
+			if side == 1:
+				dir = dir.cross(Vector3.UP)
+			var st := base + dir * 1.3
+			st.y = _ground_y(st.x, st.z)
+			player.place(st, 0.0)
+			player.look_toward(base + Vector3.UP * 2.3)
+			await _wait(1.0)
+			await _shot("bark_%s_%d_forest" % [sp, side])
+		var ft: Node3D = forest.call("activate_tree", best)
+		while not ft.call("is_ready") or not ft.visible:
+			await get_tree().process_frame
+		for side: int in 2:
+			var dir := Vector3(-base.x, 0.0, 3.0 - base.z).normalized()
+			if side == 1:
+				dir = dir.cross(Vector3.UP)
+			var st := base + dir * 1.3
+			st.y = _ground_y(st.x, st.z)
+			player.place(st, 0.0)
+			player.look_toward(base + Vector3.UP * 2.3)
+			await _wait(0.6)
+			await _shot("bark_%s_%d_swapped" % [sp, side])
+		print("BARK: %s tree %d at %.1f m" % [sp, best, bd])
+	# the ground up close, in the sun
+	var g := Vector3(9.0, 0.0, 18.0)
+	g.y = _ground_y(g.x, g.z)
+	player.place(g, 0.0)
+	player.look_toward(g + Vector3(1.5, -1.2, 1.5))
+	await _wait(1.0)
+	await _shot("bark_ground")
+	# a corner of the cabin in the sun (the log ends)
+	var cn := Vector3(CabinBuilder.X1 + 1.6, 0.0, CabinBuilder.Z1 + 1.6)
+	cn.y = _ground_y(cn.x, cn.z)
+	player.place(cn, 0.0)
+	player.look_toward(Vector3(CabinBuilder.X1, 1.1, CabinBuilder.Z1))
+	await _wait(1.0)
+	await _shot("bark_cabin_corner")
+	print("BARK: end")
+	get_tree().quit()
 
 
 # --- Test: godot --path . -- --prepare [--quality=N] -----------------------------------

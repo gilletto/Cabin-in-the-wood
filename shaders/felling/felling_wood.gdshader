@@ -74,9 +74,9 @@ void vertex() {
 	v_tree = (wood_to_tree * vec4(VERTEX, 1.0)).xyz;
 	v_tn = normalize((wood_to_tree * vec4(NORMAL, 0.0)).xyz);
 	v_wn = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
-	// tangent along the trunk's circumference around the model axis (like the
+	// tangent along the trunk's circumference around its centre line (like the
 	// forest bark, tree_bark.gdshaderinc): same light on the relief
-	vec2 rd = normalize(v_tree.xz + vec2(1e-5));
+	vec2 rd = normalize(bark_on_axis(v_tree, model_scale).xz + vec2(1e-5));
 	vec3 t_tree = vec3(-rd.y, 0.0, rd.x);
 	mat3 inv = mat3(inverse(wood_to_tree));
 	TANGENT = normalize(inv * t_tree);
@@ -109,11 +109,11 @@ void fragment() {
 	bool outer = depth < bark_thickness * 0.6 && radial > 0.55;
 	if (outer) {
 		// bark seen from outside: the photo, wrapped around the trunk
-		// same projection as the forest bark: around the model axis
+		// same projection as the forest bark: around the trunk's centre line
 		vec2 ua;
 		vec2 ub;
 		float wb;
-		bark_cyl_uv(p, bark_tile, ua, ub, wb);
+		bark_cyl_uv(bark_on_axis(p, model_scale), bark_tile, ua, ub, wb);
 		vec3 b = BARK_CYL(bark_albedo, ua, ub, wb).rgb;
 		float l = dot(b, vec3(0.2126, 0.7152, 0.0722));
 		col = mix(b, vec3(l), bark_desat) * bark_tint;

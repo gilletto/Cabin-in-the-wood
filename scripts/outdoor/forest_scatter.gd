@@ -17,6 +17,7 @@ extends RefCounted
 const Layout := preload("res://scripts/outdoor/forest_layout.gd")
 const FOLIAGE := preload("res://shaders/outdoor/foliage.gdshader")
 const BARK := preload("res://shaders/outdoor/tree_bark.gdshader")
+const TrunkAxis := preload("res://scripts/outdoor/trunk_axis.gd")
 const PLANT := preload("res://shaders/outdoor/plant.gdshader")
 const TREES_DIR := "res://assets/nature/trees/"
 const MODELS_DIR := "res://assets/nature/models/"
@@ -816,21 +817,25 @@ func _tree_mesh(file: String) -> ArrayMesh:
 		var cbase := float(meta.get("crown_base_height_m", height * 0.4))
 		var cxz: Array = meta.get("crown_center_xz", [0.0, 0.0])
 		var centre := Vector3(float(cxz[0]), (cbase + height) * 0.5, float(cxz[1]))
+		# the trunk's real centre line, for the bark projection (leaning trunks)
+		var arr := mesh.surface_get_arrays(0)
+		var axis := TrunkAxis.measure(arr[Mesh.ARRAY_VERTEX], arr[Mesh.ARRAY_INDEX])
 		for s in mesh.get_surface_count():
 			var mname := ""
 			var old := mesh.surface_get_material(s)
 			if old != null:
 				mname = old.resource_name
 			if s == 0 or mname.begins_with("bark"):
-				mesh.surface_set_material(s, _bark_material(sp, height))
+				mesh.surface_set_material(s, _bark_material(sp, file, height, axis))
 			else:
 				mesh.surface_set_material(s, _leaf_material(sp, height, centre))
 	_mesh_cache[file] = mesh
 	return mesh
 
 
-func _bark_material(sp: String, height: float) -> ShaderMaterial:
-	var key := "bark_" + sp + str(snappedf(height, 1.0))
+## One per model file: each trunk leans in its own way (trunk_axis.gd).
+func _bark_material(sp: String, file: String, height: float, axis: PackedVector2Array) -> ShaderMaterial:
+	var key := "bark_" + file
 	if _mesh_cache.has(key):
 		return _mesh_cache[key]
 	var info: Dictionary = SPECIES[sp]
@@ -854,6 +859,7 @@ func _bark_material(sp: String, height: float) -> ShaderMaterial:
 	sm.set_shader_parameter("desaturate", info["desat"])
 	sm.set_shader_parameter("tree_height", height)
 	sm.set_shader_parameter("moss_amount", 0.15 if sp == "birch" else 0.55)
+	TrunkAxis.apply(sm, axis)
 	_mesh_cache[key] = sm
 	return sm
 

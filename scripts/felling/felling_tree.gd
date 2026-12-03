@@ -406,7 +406,9 @@ func _make_wood_material(bark_src: ShaderMaterial) -> ShaderMaterial:
 			m.set_shader_parameter(p, bark_src.get_shader_parameter(p))
 		m.set_shader_parameter("bark_tint", bark_src.get_shader_parameter("tint"))
 		m.set_shader_parameter("bark_desat", bark_src.get_shader_parameter("desaturate"))
-		for pair: Array in [["moss_amount", "moss_amount"], ["moss_color", "moss_color"], ["normal_strength", "normal_strength"]]:
+		# with the trunk's centre line: the same bark projection as the forest tree
+		for pair: Array in [["moss_amount", "moss_amount"], ["moss_color", "moss_color"], ["normal_strength", "normal_strength"],
+				["trunk_axis", "trunk_axis"], ["trunk_axis_step", "trunk_axis_step"]]:
 			var v: Variant = bark_src.get_shader_parameter(pair[0])
 			if v != null:
 				m.set_shader_parameter(pair[1], v)

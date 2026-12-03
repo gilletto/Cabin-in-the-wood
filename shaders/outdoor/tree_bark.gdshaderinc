@@ -1,6 +1,6 @@
 // Common body of the bark shaders (tree_bark and tree_bark_clip).
 // In the lower part of the trunk (up to ~3 m) the bark uses a cylindrical
-// projection around the model's axis, the same as the SDF band of the trees
+// projection around the trunk's centre line, the same as the SDF band of the trees
 // to fell (felling_wood.gdshader, bark_cyl.gdshaderinc): when a tree
 // goes from the forest to the axe, the trunk does not change its look. Higher up and on
 // the branches: the EZ-Tree UVs.
@@ -42,7 +42,7 @@ void vertex() {
 	v_wn = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	// in the lower part (cylindrical projection) the tangent turns around the axis,
 	// as in the SDF band: the bark relief catches the light in the same way
-	vec3 pm = v_local * v_scale;
+	vec3 pm = bark_on_axis(v_local * v_scale, v_scale);
 	float rr = length(pm.xz);
 	if (pm.y < cyl_until - cyl_fade * 0.5 && rr < 0.5) {
 		vec2 rd = pm.xz / max(rr, 1e-4);
@@ -59,6 +59,8 @@ void fragment() {
 		discard;
 	}
 #endif
+	// the projection turns around the trunk's real centre line (leaning trunks)
+	pm = bark_on_axis(pm, v_scale);
 	// how much the model's UVs rule (on the branches, away from the axis, and high up)
 	float k = 1.0;
 	if (pm.y < cyl_until) {

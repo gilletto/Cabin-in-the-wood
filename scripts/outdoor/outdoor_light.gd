@@ -54,7 +54,11 @@ func setup(root: Node3D, envs: Array[Environment], window_lights: Array) -> void
 	sun.directional_shadow_blend_splits = true
 	sun.shadow_bias = 0.04
 	sun.shadow_normal_bias = 1.2
-	sun.light_angular_distance = 0.6
+	# no variable penumbra (PCSS, light_angular_distance > 0): its blocker search is
+	# noisy and, without TAA, the noise stays on screen as a fine dark grid on everything
+	# under the half-open shadow of the crowns (trunks, ground, cabin logs); it also cost
+	# ~4-9 ms on the GPU. The soft edge comes from shadow_blur (apply_quality).
+	sun.light_angular_distance = 0.0
 	root.add_child(sun)
 	probe = ReflectionProbe.new()
 	probe.name = "InsideLight"
@@ -134,7 +138,9 @@ func apply_quality(q: int) -> void:
 	sun.directional_shadow_split_2 = 0.18
 	sun.directional_shadow_split_3 = 0.45
 	sun.directional_shadow_fade_start = 0.85
-	sun.shadow_blur = 1.0
+	# the blur is measured in shadow-map texels: on Low the map is coarse and a full
+	# blur spreads its sampling noise over several screen pixels (grain at the edges)
+	sun.shadow_blur = [0.5, 1.0, 1.0][q]
 
 
 ## Graphic styles: in the forest only the two realistic ones count; "Current" and
