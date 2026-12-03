@@ -53,7 +53,12 @@ When one is picked up, move it out of here (to the commit message / README).
 - **A crate where wood is sold** (from Arbor Simulator's idea): put wood in, it is sold.
 - **Felling young trees** (today only adult trees can be felled: young ones are too thin for
   the notch logic).
-- Chainsaws: decided against for now (axe only).
+- **Hand saws for the felled trees: bow saw and hand saw** (decided by the owner): manual,
+  not mechanical, so they fit the "no chainsaws" choice. Bow saw for bucking trunks and big
+  branches (clean square cuts, natural with the tape guide's marks); hand saw for branches and
+  shorter work. The axe stays for felling, limbing and splitting. The bench already has a saw
+  (bench_saw sounds, tool_controller.gd): reuse its stroke feel where it fits.
+- Chainsaws: decided against (axe and hand saws only).
 
 ### World
 - **Seasons**: palettes, terrain mix and snow as parameters of the same forest.
