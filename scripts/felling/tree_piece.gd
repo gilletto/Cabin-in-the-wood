@@ -24,6 +24,8 @@ const WoodRules := preload("res://scripts/felling/wood_rules.gd")
 const PIECE_LAYER := 64
 const MAX_WINDOWS := 3 ## cut ends plus the cut in progress (shader slots)
 const MAX_SHAPES := 8
+const HALF_W := 0.065 ## half the axe's edge (as when felling)
+const IN_MARGIN := 0.07 ## a stroke must land this far inside the cut's window (m)
 
 signal hit_done(held: float)
 ## The trunk parted at this point (world): the pieces on both sides.
@@ -58,6 +60,10 @@ var _queue: Array = []
 var _task := -1
 var _aim_key := Vector4(1e9, 0, 0, 0)
 var _version := 0 ## changes with every change of the wood (aim cache)
+var _last_sign := 1.0 ## the blade's last lean along the trunk (kept when the aim is ambiguous)
+var _pending_win: RefCounted = null ## a cut whose first stroke is still in the worker
+var _splits := 0 ## times this piece parted: an aim from before a split is stale
+var _parting := false ## the worker is splitting this piece (strokes now would be lost)
 var _aim_cache := {}
 
 ## for tests: the longest worker job and split (ms), the longest main-thread step (µs)
@@ -219,7 +225,7 @@ func _count_branches() -> Vector2i:
 			continue
 		var chopped := false
 		for w in windows:
-			if not w.band and absf(ps - w.s_k) < _mouth_s(w):
+			if not w.band and absf(ps - _cut_s(w)) < _mouth_s(w):
 				chopped = true
 		if not chopped:
 			if lid > 0 and lid < 255:
@@ -229,9 +235,9 @@ func _count_branches() -> Vector2i:
 	return n
 
 
-## Half the mouth of a window's V, in s (model units): twigs rooted there were chopped off.
+## Half the mouth of a cut, in s (model units): twigs rooted there were chopped off with it.
 func _mouth_s(w: RefCounted) -> float:
-	return (1.9 * float(w.radius) * tan(float(w.phi)) * 0.85) / scale_m
+	return float(w.radius) / scale_m
 
 
 # --- What the piece draws ------------------------------------------------------------------------
@@ -250,7 +256,7 @@ func _update_uniforms() -> void:
 		var xf: Transform3D = w.xf
 		var c := xf.origin * inv
 		var ax := xf.basis.y.normalized()
-		ws[slot] = w.s_k
+		ws[slot] = _cut_s(w)
 		wh[slot] = _mouth_s(w)
 		model.set_instance_shader_parameter("win_a%d" % slot, Vector4(c.x, c.y, c.z, (float(w.half_len) - 1.5 * float(w.voxel)) * inv))
 		model.set_instance_shader_parameter("win_b%d" % slot, Vector4(ax.x, ax.y, ax.z, float(w.radius) * 0.97 * inv))
@@ -268,8 +274,11 @@ func _apply_window_meshes(w: RefCounted, meshes: Dictionary) -> void:
 		nd.name = "Cut"
 		space.add_child(nd)
 		w.node = nd
-	var mat: Material = tree.get("_wood_mat")
-	var axis: Vector3 = (w.xf as Transform3D).basis.y.normalized()
+	if w.mat == null:
+		var m := (tree.get("_wood_mat") as ShaderMaterial).duplicate() as ShaderMaterial
+		m.set_shader_parameter("grain_axis", (w.xf as Transform3D).basis.y.normalized())
+		w.mat = m
+	var mat: Material = w.mat
 	var nodes: Dictionary = w.chunk_nodes
 	for c: Vector3i in meshes:
 		var res: Array = meshes[c]
@@ -282,7 +291,6 @@ func _apply_window_meshes(w: RefCounted, meshes: Dictionary) -> void:
 			mi = MeshInstance3D.new()
 			mi.material_override = mat
 			(w.node as Node3D).add_child(mi)
-			mi.set_instance_shader_parameter("grain_axis", axis)
 			nodes[c] = mi
 		mi.mesh = SdfWindow.array_mesh(res)
 
@@ -329,6 +337,11 @@ func raycast(from: Vector3, dir: Vector3, max_dist: float) -> Variant:
 	return null
 
 
+## Where a window's cut is on the main chain: where the wood parted once sealed, its centre before.
+func _cut_s(w: RefCounted) -> float:
+	return float(w.s_cut) if w.sealed and not w.band else float(w.s_k)
+
+
 ## The cut in progress (a window not sealed yet), or null.
 func _active_window() -> RefCounted:
 	for w in windows:
@@ -337,25 +350,27 @@ func _active_window() -> RefCounted:
 	return null
 
 
-## A cut aimed at a world point, seen from the eye: where the blade would enter and how, or why
-## not. {ok, msg, point (world), t (blade travel, world), e (edge, world), half_w, s, down (tree
-## frame), sigma}.
-func buck_aim(world_point: Vector3, eye: Vector3) -> Dictionary:
-	var key := Vector4(world_point.x, world_point.y, world_point.z, float(_version))
-	if _aim_cache.size() > 0 and Vector3(key.x, key.y, key.z).distance_to(Vector3(_aim_key.x, _aim_key.y, _aim_key.z)) < 0.006 \
+## A stroke aimed at a world point, seen from the eye, with the blade leaning tilt_deg along the
+## trunk: where the blade would enter and how, or why not. Free, as when felling: the blade comes
+## down where you aim (into an open cut: to its bottom), leaning towards the cut in progress (or the
+## way you look); the V is yours to make. {ok, msg, point (world), t (blade travel), e (edge), n
+## (chip side), half_w, sign, and the same in the tree frame for chop()}.
+func buck_aim(world_point: Vector3, eye: Vector3, tilt_deg := 0.0) -> Dictionary:
+	var key := Vector4(world_point.x, world_point.y, world_point.z, float(_version) * 1000.0 + tilt_deg)
+	if _aim_cache.size() > 0 and Vector3(key.x, key.y, key.z).distance_to(Vector3(_aim_key.x, _aim_key.y, _aim_key.z)) < 0.004 \
 			and key.w == _aim_key.w:
 		return _aim_cache
 	var t0 := Time.get_ticks_usec()
-	var out := _buck_aim(world_point, eye)
+	var out := _buck_aim(world_point, eye, tilt_deg)
 	_note_us("aim", t0)
 	_aim_key = key
 	_aim_cache = out
 	return out
 
 
-func _buck_aim(world_point: Vector3, eye: Vector3) -> Dictionary:
+func _buck_aim(world_point: Vector3, eye: Vector3, tilt_deg: float) -> Dictionary:
 	var out := {"ok": false, "msg": "", "point": world_point, "t": Vector3.DOWN, "e": Vector3.RIGHT,
-		"half_w": 0.065, "s": 0.0, "down": Vector3.DOWN, "sigma": 0.0}
+		"n": Vector3.UP, "half_w": HALF_W, "sign": 1.0}
 	if not settled:
 		return out
 	var to_tree := space.global_transform
@@ -363,80 +378,82 @@ func _buck_aim(world_point: Vector3, eye: Vector3) -> Dictionary:
 	var pt := inv * world_point
 	var eye_t := inv * eye
 	var s: float = skel.project(pt / scale_m, pt.y / scale_m).x
-	out["s"] = s
-	var w := _active_window()
-	var win: RefCounted = null
+	var fr: Array = skel.frame(s)
+	var tt: Vector3 = fr[1]
+	var up_t := (inv.basis * Vector3.UP).normalized()
+	# the swing comes down onto the log from the player's side
+	var down := (pt - eye_t).normalized() - up_t * 0.6
+	down = down - tt * down.dot(tt)
+	if down.length() < 0.05:
+		down = -up_t
+	down = down.normalized()
+	# the blade leans along the trunk back towards the player (standing at the cut, the left face's
+	# strokes lean right and the right face's left: a V); with a cut in progress, towards its middle
+	var along := (eye_t - pt).dot(tt)
+	var sgn := _last_sign
+	if absf(along) > 0.05:
+		sgn = 1.0 if along > 0.0 else -1.0
+	if _limb_at(s):
+		out["msg"] = "Cut off the branch first (coming soon)"
+		return out
+	var w := _pending_win if _pending_win != null else _active_window()
+	var probe_hl := 0.0
+	var s_k := s
 	if w != null:
-		if absf(s - float(w.s_k)) * scale_m > float(w.half_len) + WoodRules.KERF_SNAP:
+		var off := (s - float(w.s_k)) * scale_m
+		if absf(off) > float(w.half_len) - IN_MARGIN:
 			out["msg"] = "Finish the cut you started"
+			out["off"] = off
 			return out
-		win = w
+		if absf(off) > 0.02:
+			sgn = -signf(off)
+		s_k = w.s_k
 	else:
-		var fr: Array = skel.frame(s)
-		var tt: Vector3 = fr[1]
-		var up_t := (inv.basis * Vector3.UP).normalized()
-		var down := (pt - eye_t).normalized() - up_t * 0.6
-		down = down - tt * down.dot(tt)
-		if down.length() < 0.05:
-			down = -up_t
-		down = down.normalized()
-		win = SdfWindow.new()
-		win.setup_buck(skel, scale_m, s, down, WoodRules.BUCK_FACE_DEG)
-		var why := _cut_refused(win)
+		# a new cut: its window is centred where a V started here would be (where the blade leans to)
+		if tilt_deg >= 10.0:
+			s_k = s + sgn * float(fr[4])
+		var probe: RefCounted = SdfWindow.new()
+		probe.setup_buck(skel, scale_m, s_k, down)
+		probe_hl = probe.half_len
+		var why := _cut_refused(probe)
 		if why != "":
 			out["msg"] = why
 			return out
-		out["down"] = down
-	# which face of the V the blade comes down on: the shallower one, unless the aim is clearly on
-	# one side of the cut (then that side)
-	var sigma := _pick_face(win, s)
-	var entry: Variant = _face_entry_tree(win, sigma)
-	if entry == null:
-		sigma = -sigma
-		entry = _face_entry_tree(win, sigma)
-	if entry == null:
+	var a := deg_to_rad(tilt_deg)
+	var t := (down * cos(a) + tt * sgn * sin(a)).normalized()
+	var e := down.cross(tt).normalized()
+	e = (e - t * e.dot(t)).normalized()
+	var n := t.cross(e).normalized()
+	if n.dot(tt * sgn) < 0.0:
+		n = -n # the chip flies off on the side the blade leans to (into the cut)
+	# where the blade really enters: back along its path from the aimed point, then the first wood
+	# slightly on the chip side (a stroke into an open cut goes to its bottom, not its lip)
+	var start := pt - t * 0.5
+	var probe_off := n * 0.012
+	var entry := pt
+	var d := 0.0
+	while d < 1.2:
+		var dist := _sdf_tree(start + probe_off + t * d)
+		if dist < 0.002:
+			entry = start + t * d
+			break
+		d += clampf(dist * 0.8, 0.003, 0.02)
+	# the stroke must enter the wood inside its window (a leaning blade travels along the trunk)
+	var lim_hl: float = float(w.half_len) if w != null else float(probe_hl)
+	var s_e: float = skel.project(entry / scale_m, s).x
+	if absf(s_e - s_k) * scale_m > lim_hl - IN_MARGIN * 0.5:
+		out["msg"] = "Finish the cut you started" if w != null else "Too close to the end"
+		out["point"] = to_tree * entry
 		return out
-	var b: Basis = (win.xf as Transform3D).basis
-	out["point"] = to_tree * (entry as Vector3)
-	out["t"] = (to_tree.basis * (b * win.face_t(sigma))).normalized()
-	out["e"] = (to_tree.basis * b.z).normalized()
-	out["half_w"] = _half_w(win)
-	out["sigma"] = sigma
+	out["point"] = to_tree * entry
+	out["t"] = (to_tree.basis * t).normalized()
+	out["e"] = (to_tree.basis * e).normalized()
+	out["n"] = (to_tree.basis * n).normalized()
+	out["sign"] = sgn
+	_last_sign = sgn
+	out["tree"] = {"p": entry, "t": t, "e": e, "n": n, "s_k": s_k, "down": down, "gen": _splits}
 	out["ok"] = true
 	return out
-
-
-func _pick_face(win: RefCounted, s_aim: float) -> float:
-	var mouth := 1.9 * float(win.radius) * tan(float(win.phi))
-	var off := (s_aim - float(win.s_k)) * scale_m
-	if absf(off) > mouth * 0.6 and int(win.hits) > 0:
-		return 1.0 if off < 0.0 else -1.0
-	var dep: Vector2 = win.depth
-	return 1.0 if dep.x <= dep.y else -1.0
-
-
-## The blade's entry on a face, in the tree frame (an existing window: its grid; a new one: the
-## intact piece).
-func _face_entry_tree(win: RefCounted, sigma: float) -> Variant:
-	var xf: Transform3D = win.xf
-	if not win.grid.is_empty():
-		var l: Variant = win.face_entry(win.grid, sigma)
-		return null if l == null else xf * (l as Vector3)
-	var t: Vector3 = win.face_t(sigma)
-	var len0 := (1.9 * float(win.radius) + 0.06) / cos(float(win.phi))
-	var start: Vector3 = win.apex_local() - t * len0
-	var d := 0.0
-	while d < len0:
-		var p := xf * (start + t * d)
-		var dist := _sdf_tree(p)
-		if dist < 0.002:
-			return p
-		d += maxf(dist * 0.8, 0.004)
-	return null
-
-
-func _half_w(win: RefCounted) -> float:
-	return float(win.radius) * 1.1 + 0.03
 
 
 ## Why a new cut cannot start here ("" = it can).
@@ -457,26 +474,45 @@ func _cut_refused(win: RefCounted) -> String:
 			return "Too close to the end" if w.band or w.sealed else "Too close to another cut"
 	if windows.size() >= MAX_WINDOWS + 1:
 		return "Too close to the end"
-	# a thick branch growing there: it must come off first (limbing comes with the next milestone)
+	# a thick branch in the cut's mouth would vanish with it: it must come off first (limbing, M4)
 	var hidden: PackedInt32Array = tree.get("_hidden")
 	for ch: Dictionary in skel.header.get("chains", []):
 		var lid := int(ch["limb"])
 		if int(ch["parent"]) != 0 or lid <= 0 or lid >= 255 or hidden.has(lid):
 			continue
 		var gap := absf(float(ch["parent_s"]) - float(win.s_k)) * scale_m
-		if gap < float(win.half_len) + float(ch["root_r"]) * scale_m + WoodRules.LIMB_GUARD:
+		if gap < float(win.radius) + float(ch["root_r"]) * scale_m + WoodRules.LIMB_GUARD:
 			return "Cut off the branch first (coming soon)"
 	return ""
+
+
+## True if a stroke at s (model units) would land on the base of a thick branch still on the trunk
+## (it must come off first: limbing comes with the next milestone).
+func _limb_at(s: float) -> bool:
+	var hidden: PackedInt32Array = tree.get("_hidden")
+	for ch: Dictionary in skel.header.get("chains", []):
+		var lid := int(ch["limb"])
+		if int(ch["parent"]) != 0 or lid <= 0 or lid >= 255 or hidden.has(lid):
+			continue
+		var gap := absf(float(ch["parent_s"]) - s) * scale_m
+		if gap < float(ch["root_r"]) * scale_m + HALF_W + WoodRules.LIMB_GUARD:
+			return true
+	return false
 
 
 # --- The hit ------------------------------------------------------------------------------------
 
 ## An axe hit with the aim from buck_aim() and a power 0..1. False if it cannot be made.
 func chop(aim: Dictionary, power: float) -> bool:
-	if not aim.get("ok", false) or not settled:
+	if not aim.get("ok", false) or not settled or _parting:
 		return false
+	if int((aim["tree"] as Dictionary).get("gen", -1)) != _splits:
+		return false # aimed before the trunk parted
 	hits += 1
-	_queue.append({"s": aim["s"], "down": aim["down"], "sigma": aim["sigma"], "power": power, "hit": hits})
+	var job: Dictionary = (aim["tree"] as Dictionary).duplicate()
+	job["power"] = power
+	job["hit"] = hits
+	_queue.append(job)
 	if not _busy:
 		_next_job()
 	return true
@@ -490,13 +526,17 @@ func _next_job() -> void:
 	var job: Dictionary = _queue.pop_front()
 	var win := _active_window()
 	var is_new := false
+	if win != null and absf(float(job["s_k"]) - float(win.s_k)) * scale_m > float(win.half_len) - IN_MARGIN:
+		_next_job() # aimed elsewhere before this cut existed: not into it
+		return
 	if win == null:
 		win = SdfWindow.new()
-		win.setup_buck(skel, scale_m, float(job["s"]), job["down"], WoodRules.BUCK_FACE_DEG)
+		win.setup_buck(skel, scale_m, float(job["s_k"]), job["down"])
 		if _cut_refused(win) != "":
 			_next_job()
 			return
 		is_new = true
+		_pending_win = win
 	_task = WorkerThreadPool.add_task(_job.bind(win, job, is_new))
 
 
@@ -526,48 +566,35 @@ func _job(win: RefCounted, job: Dictionary, is_new: bool) -> void:
 		g = win.grid
 	else:
 		g = (win.grid as PackedFloat32Array).duplicate()
-	var sigma := float(job["sigma"])
-	if sigma == 0.0 or not is_new:
-		sigma = _pick_face(win, float(job["s"]))
-	var entry: Variant = win.face_entry(g, sigma)
-	if entry == null:
-		sigma = -sigma
-		entry = win.face_entry(g, sigma)
-	var box := AABB()
-	var dep: Vector2 = win.depth
 	var seed_i := int(job["hit"]) * 7919 + int(float(win.s_k) * 1000.0)
-	if entry != null:
-		var e_l := entry as Vector3
-		var b: Basis = (win.xf as Transform3D).basis
-		var hseed := hash(Vector3i(roundi(e_l.x * 1000.0), roundi(e_l.y * 1000.0), seed_i))
-		var j1 := (float(hseed & 1023) / 1023.0 - 0.5) * 0.07 # ±2°: facets, not one plane
-		var j2 := (float((hseed >> 10) & 1023) / 1023.0 - 0.5) * 0.05
-		var tl: Vector3 = win.face_t(sigma)
-		var el := Vector3(0.0, 0.0, 1.0)
-		tl = tl.rotated(el, j1).normalized()
-		el = el.rotated(tl, j2).normalized()
-		var nl := tl.cross(el).normalized()
-		if nl.dot(win.face_n(sigma)) < 0.0:
-			nl = -nl
-		var power := float(job["power"])
-		var bite: float = {"beech": 1.0, "oak": 0.85, "birch": 1.12, "spruce": 1.2}.get(species, 1.0)
-		var sweet := 1.15 if power > 0.72 and power < 0.95 else 1.0
-		var j3 := float((hseed >> 20) & 1023) / 1023.0 - 0.5
-		var depth := lerpf(0.022, 0.07, pow(clampf(power, 0.0, 1.0), 0.8)) * bite * sweet * (1.0 + j3 * 0.24) * WoodRules.BUCK_BITE
-		var p_tree: Vector3 = win.xf * (e_l + el * (float(hseed % 211) / 211.0 - 0.5) * 0.016)
-		box = win.carve(g, {"p": p_tree, "t": b * tl, "e": b * el, "n": b * nl, "depth": depth,
-			"beta": 0.6 + (float(hseed % 509) / 509.0 - 0.5) * 0.3, "half_w": _half_w(win), "edge_r": 2.0,
-			"nseed": float(hseed % 997)})
-		var tip := e_l + tl * depth
-		var d_top := tip.x + float(win.radius)
-		if sigma > 0.0:
-			dep.x = maxf(dep.x, d_top)
-		else:
-			dep.y = maxf(dep.y, d_top)
-	win.depth = dep
-	var pop: AABB = win.pop_core(g, float(seed_i % 997))
-	if pop.size != Vector3.ZERO:
-		box = pop if box.size == Vector3.ZERO else box.merge(pop)
+	# the stroke as when felling (felling_tree.gd _apply_wedge): no two land the same, a few degrees
+	# off, a little aside; the edge 13 cm, curved
+	var p: Vector3 = job["p"]
+	var t: Vector3 = job["t"]
+	var e: Vector3 = job["e"]
+	var hseed := hash(Vector3i(roundi(p.x * 1000.0), roundi(p.y * 1000.0), roundi(p.z * 1000.0)))
+	var j1 := (float(hseed & 1023) / 1023.0 - 0.5) * 0.14 # ±4°
+	var j2 := (float((hseed >> 10) & 1023) / 1023.0 - 0.5) * 0.10
+	t = t.rotated(e, j1).normalized()
+	e = e.rotated(t, j2).normalized()
+	var n := t.cross(e).normalized()
+	if n.dot(job["n"]) < 0.0:
+		n = -n
+	var power := float(job["power"])
+	var bite: float = {"beech": 1.0, "oak": 0.85, "birch": 1.12, "spruce": 1.2}.get(species, 1.0)
+	var sweet := 1.15 if power > 0.72 and power < 0.95 else 1.0
+	var j3 := float((hseed >> 20) & 1023) / 1023.0 - 0.5
+	var depth := lerpf(0.022, 0.07, pow(clampf(power, 0.0, 1.0), 0.8)) * bite * sweet * (1.0 + j3 * 0.24) * WoodRules.BUCK_BITE
+	p += e * (float(hseed % 211) / 211.0 - 0.5) * 0.016
+	var box: AABB = win.carve(g, {"p": p, "t": t, "e": e, "n": n, "depth": depth,
+		"beta": 0.6 + (float(hseed % 509) / 509.0 - 0.5) * 0.3, "half_w": HALF_W, "edge_r": 0.15,
+		"nseed": float(hseed % 997)})
+	# wood the strokes have cut free (the wedge between two cuts that met) falls off
+	var isl: Array = win.remove_islands(g)
+	var ibox: AABB = isl[0]
+	var loose: PackedVector3Array = isl[1]
+	if ibox.size != Vector3.ZERO or (ibox.position != Vector3.ZERO):
+		box = ibox if box.size == Vector3.ZERO else box.merge(ibox)
 	var held: float = win.analyze_axial(g)
 	if held <= WoodRules.SNAP_HELD:
 		var halves: Array = win.split_halves(g, seed_i)
@@ -580,19 +607,24 @@ func _job(win: RefCounted, job: Dictionary, is_new: bool) -> void:
 		wa.torn = PackedFloat32Array()
 		wb.torn = PackedFloat32Array()
 		var ms := (Time.get_ticks_usec() - t0) / 1000.0
-		_split_done.call_deferred(win, wa, wb, ma, mb, halves[3], is_new, ms)
+		var lo2: PackedVector3Array = halves[3]
+		loose.append_array(lo2)
+		wa.s_cut = float(win.s_k) + float(halves[4]) / float(win.scale)
+		wb.s_cut = wa.s_cut
+		_parting = true
+		_split_done.call_deferred(win, wa, wb, ma, mb, loose, is_new, ms)
 		return
 	var dirty: Array[Vector3i] = win.all_chunks() if is_new else win.chunks_in(box)
 	var meshes: Dictionary = win.mesh_chunks(g, dirty)
 	var ms2 := (Time.get_ticks_usec() - t0) / 1000.0
-	_job_done.call_deferred(win, g, meshes, is_new, held, ms2)
+	_job_done.call_deferred(win, g, meshes, is_new, held, ms2, loose)
 
 
 ## A sealed copy of a window's frame with another grid (a half after the split).
 func _clone(w: RefCounted, g: PackedFloat32Array, tor: PackedFloat32Array) -> RefCounted:
 	var c := SdfWindow.new()
 	for p: String in ["xf", "nx", "ny", "nz", "voxel", "origin", "skel", "scale", "s_k", "radius",
-			"half_len", "half_xz", "phi", "depth", "hits"]:
+			"half_len", "half_xz", "hits", "s_cut"]:
 		c.set(p, w.get(p))
 	c.grid = g
 	c.torn = tor
@@ -600,7 +632,8 @@ func _clone(w: RefCounted, g: PackedFloat32Array, tor: PackedFloat32Array) -> Re
 	return c
 
 
-func _job_done(win: RefCounted, g: PackedFloat32Array, meshes: Dictionary, is_new: bool, held: float, ms: float) -> void:
+func _job_done(win: RefCounted, g: PackedFloat32Array, meshes: Dictionary, is_new: bool, held: float, ms: float,
+		loose: PackedVector3Array) -> void:
 	_finish_task()
 	var t0 := Time.get_ticks_usec()
 	job_ms_max = maxf(job_ms_max, ms)
@@ -610,11 +643,14 @@ func _job_done(win: RefCounted, g: PackedFloat32Array, meshes: Dictionary, is_ne
 	_version += 1
 	if is_new:
 		windows.append(win)
+		_pending_win = null
 	_apply_window_meshes(win, meshes)
 	if is_new:
 		# in the same frame as its meshes: the tube gives way to the window
 		_update_uniforms()
 	_note_us("hit", t0)
+	for lp in loose:
+		chips_at.emit(space.global_transform * lp)
 	hit_done.emit(held)
 	_next_job()
 
@@ -628,11 +664,14 @@ func _split_done(win: RefCounted, wa: RefCounted, wb: RefCounted, ma: Dictionary
 	split_ms_max = maxf(split_ms_max, ms)
 	_version += 1
 	_queue.clear() # hits still waiting were aimed at wood that is no longer there
+	_pending_win = null
+	_splits += 1
+	_parting = false
 	if not is_new:
 		windows.erase(win)
 	if win.node != null:
 		(win.node as Node3D).queue_free()
-	var kerf := float(win.s_k)
+	var kerf := float(wa.s_cut) # where the wood actually parted
 	var other: RigidBody3D = (get_script() as GDScript).new()
 	other.name = "Piece%d" % pieces_made
 	tree.add_child(other)

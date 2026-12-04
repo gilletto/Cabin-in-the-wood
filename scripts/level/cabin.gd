@@ -1730,8 +1730,10 @@ var TEST_TILT := 0.0
 
 # --- Test: godot --path . -- --buck --shots=<folder> [--species=beech] ---------------------------
 ## Fells a tree near the cabin, then cuts the lying trunk across (bucking) at 2, 3 and 4 m from the
-## butt, from beside it, as the axe would (tree_piece.gd buck_aim + chop). Prints hits per cut,
-## timings, the pieces (size, mass, what they are good for) and how they rest on the ground.
+## butt as a player would: standing beside the cut, strokes alternating on the two faces of a V
+## (blade leaning 35° towards the middle), moving across the log's width (tree_piece.gd buck_aim +
+## chop). Prints hits per cut, timings, the pieces (size, mass, what they are good for) and how
+## they rest on the ground.
 func _buck_test() -> void:
 	var want := "beech"
 	for a in OS.get_cmdline_user_args():
@@ -1788,31 +1790,47 @@ func _buck_test() -> void:
 		player.look_toward(axis_w + Vector3.UP * r)
 		var eye := stand + Vector3.UP * 1.62
 		await _wait(0.5)
-		# aimed a little above the pith: once the V is deep, a ray at the top could pass over the
-		# last wood at the bottom of the cut
-		var top := axis_w + Vector3.UP * r * 0.2
+		var top := axis_w + Vector3.UP * r * 0.95
 		var n_before: int = ft.call("pieces").size()
 		var hits := 0
 		var t0 := Time.get_ticks_msec()
 		var msg := ""
-		while hits < 50 and ft.call("pieces").size() == n_before:
-			var hp: Variant = piece.call("raycast", eye, (top - eye).normalized(), 3.5)
+		var misses := 0
+		const LAT: Array[float] = [0.0, -0.6, 0.6]
+		var k35 := deg_to_rad(35.0)
+		while hits < 90 and misses < 6 and ft.call("pieces").size() == n_before:
+			# the two faces of the V: their edges 1.3 radii either side of the cut, leaning 35° to the
+			# middle; aimed at the face, half a radius down (into an open cut the blade finds the bottom)
+			var face := -1.0 if (hits + misses) % 2 == 0 else 1.0
+			var lat: float = LAT[((hits + misses) / 2) % 3]
+			var edge := top + tan_w * face * r * 1.3 + side * lat * r
+			var aim := edge + (Vector3.DOWN * cos(k35) - tan_w * face * sin(k35)) * r * 0.5 / cos(k35)
+			var hp: Variant = piece.call("raycast", eye, (aim - eye).normalized(), 3.5)
 			if hp == null:
+				misses += 1
 				msg = "ray missed"
-				break
-			var info: Dictionary = piece.call("buck_aim", hp, eye)
+				continue
+			var info: Dictionary = piece.call("buck_aim", hp, eye, 35.0)
 			if not info.get("ok", false):
 				msg = str(info.get("msg", "?"))
+				if info.has("off"):
+					var sp: Vector3 = space.global_transform.affine_inverse() * (hp as Vector3)
+					msg += " (%.2f m from the cut; aimed %.2f m from the planned cut)" % [float(info["off"]), (sk.call("project", sp / sc, sp.y / sc).x - s_cut) * sc]
+				misses += 1
 				await _until_idle(piece)
-				info = piece.call("buck_aim", hp, eye)
-				if not info.get("ok", false):
-					break
+				continue
 			piece.call("chop", info, 0.85)
 			ft.call("add_litter", info["point"], -side, 0.85)
 			hits += 1
 			await _wait(0.12)
 			await _until_idle(piece)
-			if hits == 4:
+			if hits % 6 == 0:
+				var hw := 1.0
+				for w2: RefCounted in piece.get("windows"):
+					if not w2.band and not w2.sealed:
+						hw = w2.held_frac
+				print("BUCK:   %d hits, fibres holding %.0f%%" % [hits, hw * 100.0])
+			if hits == 10:
 				player.look_toward(top)
 				await _wait(0.2)
 				await _shot("buck_%02d_cut_%d_notch" % [cut_no * 10, cut_no])
@@ -1865,6 +1883,14 @@ func _buck_test() -> void:
 			await _wait(0.4)
 			await _shot("buck_%02d_end_%d" % [91 + k, k])
 			k += 1
+	# the chopping block by the door: its top is end grain in the same wood shader
+	var blk := Vector3(AXE_BLOCK_POS.x, _ground_y(AXE_BLOCK_POS.x, AXE_BLOCK_POS.y), AXE_BLOCK_POS.y)
+	var bfrom := blk + Vector3(0.55, 0.0, 0.3)
+	bfrom.y = _ground_y(bfrom.x, bfrom.z)
+	player.place(bfrom, 0.0)
+	player.look_toward(blk + Vector3.UP * 0.5)
+	await _wait(0.6)
+	await _shot("buck_99_axe_block")
 	print("BUCK: end")
 	get_tree().quit()
 

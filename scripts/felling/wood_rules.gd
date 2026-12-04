@@ -15,10 +15,8 @@ const CARRY_MAX_KG := 35.0 ## heaviest piece carried on the shoulder
 const CARRY_MAX_LEN := 1.6 ## longest piece carried (it must fit through the door)
 const HAND_MAX_KG := 8.0 ## carried in one hand
 
-# bucking with the axe (a V cut across the lying trunk)
-const BUCK_FACE_DEG := 30.0 ## half angle of the V: wider = more wood lost on thick trunks
-const BUCK_BITE := 0.8 ## depth of a bite across the trunk, relative to felling
-const KERF_SNAP := 0.12 ## hits within this distance of a cut in progress go into it
+# bucking with the axe (cutting across the lying trunk: free strokes from above, the player makes the V)
+const BUCK_BITE := 1.2 ## depth of a stroke from above, relative to felling (the swing comes down)
 const SNAP_HELD := 0.15 ## the trunk parts when this fraction of its fibres or fewer still hold
 const LIMB_GUARD := 0.05 ## a cut must stay this far from a thick branch's base (beyond its radius)
 

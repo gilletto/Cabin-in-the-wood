@@ -16,7 +16,8 @@ Short list per version. The readable story is in `docs/devlog/`.
 - Each stroke leaves chips on the ground; thin torn fibres on the hinge (Medium/High).
 - The butt of the felled trunk slides off the stump.
 - The felled trunk is solid along its real shape; the axe can aim at it.
-- Cut the felled trunk into logs anywhere with the axe: a V from above, then it parts.
+- Cut the felled trunk into logs anywhere with the axe: free strokes from above, you make the V.
+- Fixed: swirling lines on the end grain (chopping block, stump tops).
 
 ## v0.1.0 — 2026-12-03
 - Carving bench: free-form carving, saw, sanding, guide shapes.

@@ -4,8 +4,9 @@ extends RefCounted
 ## Two uses:
 ##  - a VIEW of the felling band of a standing tree (felling_tree.gd): grid frame = tree frame;
 ##  - a WINDOW cut on a felled trunk (tree_piece.gd, bucking): a grid aligned with the trunk at the
-##    kerf (local Y = the chain's tangent T, local X = the direction the V is cut from), filled from
-##    the skeleton's tube, carved by the axe into a V, then split in two when little wood holds.
+##    cut (local Y = the chain's tangent T, local X = the direction the first stroke came down),
+##    filled from the skeleton's tube, carved by the axe stroke by stroke wherever it lands (the
+##    player makes the V), then split in two when little wood holds.
 ##
 ## Grid layout as the band's: index x + y·nx + z·nx·ny, value = signed distance in metres (< 0 =
 ## wood), voxel (x, y, z) at local position origin + (x, y, z)·voxel. Local metres map to the tree
@@ -32,17 +33,17 @@ var torn := PackedFloat32Array()
 # --- bucking ---------------------------------------------------------------------------
 var band := false ## the felling band kept on the butt of a felled trunk (not cut again)
 var sealed := false ## the cut is finished: this is the end of a piece
-var s_k := 0.0 ## kerf centre on the main chain (model units)
+var s_k := 0.0 ## the window's centre on the main chain (model units)
+var s_cut := 0.0 ## sealed: where the wood parted, on the main chain (model units)
 var radius := 0.2 ## mean radius of the trunk at the kerf (m)
 var half_len := 0.3 ## the window's half length along the trunk (m)
 var half_xz := 0.3
-var phi := deg_to_rad(30.0) ## half angle of the V
-var depth := Vector2.ZERO ## how deep each face of the V has gone, from the top of the log (m): x = face A (-T side), y = face B
 var hits := 0
 var held_frac := 1.0
 ## main thread only: the meshes of this window (chunk -> MeshInstance3D) and their parent
 var chunk_nodes := {}
 var node: Node3D = null
+var mat: Material = null ## the wood material with this window's grain axis
 
 
 ## A view of an existing grid in the tree frame (the standing tree's band).
@@ -59,13 +60,12 @@ static func view(g: PackedFloat32Array, dims: Vector3i, org: Vector3, vox: float
 	return w
 
 
-## A bucking window at s (model units) of the main chain, the V cut from `down` (tree frame).
-## Only sizes and frame: fill() builds the grid (worker).
-func setup_buck(sk: RefCounted, sc: float, s: float, down_tree: Vector3, phi_deg: float) -> void:
+## A bucking window centred at s (model units) of the main chain, the strokes coming down along
+## `down` (tree frame). Only sizes and frame: fill() builds the grid (worker).
+func setup_buck(sk: RefCounted, sc: float, s: float, down_tree: Vector3) -> void:
 	skel = sk
 	scale = sc
 	s_k = s
-	phi = deg_to_rad(phi_deg)
 	var fr: Array = skel.frame(s_k)
 	var c: Vector3 = (fr[0] as Vector3) * scale
 	var t: Vector3 = fr[1]
@@ -83,9 +83,9 @@ func setup_buck(sk: RefCounted, sc: float, s: float, down_tree: Vector3, phi_deg
 		x = (fr[2] as Vector3)
 	var z := x.cross(t).normalized()
 	xf = Transform3D(Basis(x, t, z), c)
-	# along the trunk: the V's mouth (its faces meet near the bottom) plus a margin for the
-	# bites' cheeks and the tear
-	half_len = 1.9 * rmax * tan(phi) + 0.05 + voxel * 2.0
+	# along the trunk: room for a V as wide as the trunk is thick (its faces leaning ~30-45°), the
+	# strokes wandering a little, the bites' cheeks and the tear
+	half_len = clampf(1.9 * rmax + 0.12, 0.25, 0.55)
 	# across: the trunk plus how far its pith wanders from the window's axis in that stretch
 	var drift := 0.0
 	var inv := xf.affine_inverse()
@@ -243,73 +243,55 @@ func carve(g: PackedFloat32Array, b: Dictionary) -> AABB:
 	return AABB(Vector3(x0, y0, z0), Vector3(x1 - x0, y1 - y0, z1 - z0))
 
 
-## Bucking: local direction a face's blade travels (sigma +1: face A on the -T side, going down it
-## moves towards the kerf; -1: face B) and the normal towards the inside of the V.
-func face_t(sigma: float) -> Vector3:
-	return Vector3(cos(phi), sigma * sin(phi), 0.0)
-
-
-func face_n(sigma: float) -> Vector3:
-	return Vector3(-sin(phi), sigma * cos(phi), 0.0)
-
-
-## Local point where the two faces of the V meet (near the bottom of the log).
-func apex_local() -> Vector3:
-	return Vector3(radius * 0.9, 0.0, 0.0)
-
-
-## Where the blade of face sigma enters the wood now (local), or null if that face is done:
-## along the face's plane, on the log's centre line, the first wood from above.
-func face_entry(g: PackedFloat32Array, sigma: float) -> Variant:
-	var t := face_t(sigma)
-	var len0 := (1.9 * radius + 0.06) / cos(phi)
-	var start := apex_local() - t * len0
-	var step := voxel * 0.5
-	var d := 0.0
-	while d < len0 + 0.01:
-		var p := start + t * d
-		if sample(g, p) < 0.0:
-			return p
-		d += step
-	return null
-
-
-## The V's core: the wood between the two faces, above where both have gone, splits off.
-## (Each bite only cuts along its face; the wedge between them pops out when both faces are
-## deep enough, as the chips of a real V-notch do.) Returns the touched box.
-func pop_core(g: PackedFloat32Array, nseed: float) -> AABB:
-	var d_pop := minf(depth.x, depth.y) + absf(depth.x - depth.y) * 0.25
-	if d_pop <= 0.0:
-		return AABB()
-	var ax := apex_local().x
-	var tp := tan(phi)
-	var x_top := -radius - voxel * 2.0
-	var x0 := clampi(int(floor((x_top - origin.x) / voxel)), 0, nx - 1)
-	var x1 := clampi(int(ceil((-radius + d_pop + voxel * 2.0 - origin.x) / voxel)), 0, nx - 1)
-	var y_half := (ax - x_top) * tp + voxel * 2.0
-	var y0 := clampi(int(floor((-y_half - origin.y) / voxel)), 0, ny - 1)
-	var y1 := clampi(int(ceil((y_half - origin.y) / voxel)), 0, ny - 1)
-	var touched := false
-	for z in nz:
-		var lz := origin.z + z * voxel
-		for y in range(y0, y1 + 1):
-			var ly := origin.y + y * voxel
-			var row := y * nx + z * nx * ny
-			for x in range(x0, x1 + 1):
-				var lx := origin.x + x * voxel
-				# inside the V: |y| <= (apex - x)·tan(phi); above the split line: x <= top + d_pop
-				var vin := absf(ly) - (ax - lx) * tp
-				var rough := (vnoise3(Vector3(lx * 60.0 + nseed, ly * 25.0, lz * 60.0)) - 0.5) * 0.008
-				var below := lx - (-radius + d_pop) + rough
-				var sdf := maxf(vin, below)
-				var k := row + x
-				var nd := maxf(g[k], -sdf)
-				if nd != g[k]:
-					g[k] = nd
-					touched = true
-	if not touched:
-		return AABB()
-	return AABB(Vector3(x0, y0, 0), Vector3(x1 - x0, y1 - y0, nz - 1))
+## Wood left hanging on nothing (the wedge between two cuts that met, a splinter) falls off: wood not
+## connected to either end of the window (its two ends are the rest of the trunk) becomes air.
+## Returns [box of touched voxels, a few points (tree frame) for the chips].
+func remove_islands(g: PackedFloat32Array) -> Array:
+	var n := nx * ny * nz
+	var layer := nx * ny
+	var seen := PackedByteArray()
+	seen.resize(n)
+	var q := PackedInt32Array()
+	q.resize(n)
+	var head := 0
+	var tail := 0
+	for ys: int in [0, ny - 1]:
+		for z in nz:
+			for x in nx:
+				var k := x + ys * nx + z * layer
+				if g[k] < 0.0 and seen[k] == 0:
+					seen[k] = 1
+					q[tail] = k
+					tail += 1
+	while head < tail:
+		var k := q[head]
+		head += 1
+		var x := k % nx
+		var y := (k / nx) % ny
+		var z := k / layer
+		for nb: int in [k - 1 if x > 0 else -1, k + 1 if x < nx - 1 else -1,
+				k - nx if y > 0 else -1, k + nx if y < ny - 1 else -1,
+				k - layer if z > 0 else -1, k + layer if z < nz - 1 else -1]:
+			if nb >= 0 and seen[nb] == 0 and g[nb] < 0.0:
+				seen[nb] = 1
+				q[tail] = nb
+				tail += 1
+	var lo := Vector3i(nx, ny, nz)
+	var hi := Vector3i(-1, -1, -1)
+	var loose := PackedVector3Array()
+	var cnt := 0
+	for k in n:
+		if g[k] < 0.0 and seen[k] == 0:
+			g[k] = voxel * 0.5
+			var c := Vector3i(k % nx, (k / nx) % ny, k / layer)
+			lo = lo.min(c)
+			hi = hi.max(c)
+			cnt += 1
+			if cnt % 40 == 1 and loose.size() < 8:
+				loose.append(xf * (origin + Vector3(c) * voxel))
+	if hi.x < 0:
+		return [AABB(), loose]
+	return [AABB(Vector3(lo), Vector3(hi - lo)), loose]
 
 
 ## Fibres along the window (local Y) inside the trunk: the fraction with no gap anywhere.
@@ -335,19 +317,21 @@ func analyze_axial(g: PackedFloat32Array) -> float:
 	return float(held) / maxf(total, 1.0)
 
 
-## Splits the window's wood in two (worker): side A (local y below the kerf, the piece towards
-## the butt) and side B. Fibres already cut part along their gap; the few still whole tear,
-## jagged, with slabs along the growth rings. Wood left without a hold on its own side falls
-## off as chips. Returns [grid A, grid B, torn per column, loose points (tree frame)].
+## Splits the window's wood in two (worker): side A (local y below the cut, the piece towards the
+## butt) and side B. Fibres already cut part along their gap; the few still whole tear, jagged,
+## with slabs along the growth rings, at the height where the others parted (the player's V may be
+## anywhere in the window). Wood left without a hold on its own side falls off as chips.
+## Returns [grid A, grid B, torn per column, loose points (tree frame), local y of the cut].
 func split_halves(g: PackedFloat32Array, seed_i: int) -> Array:
 	var ga := g.duplicate()
 	var gb := g.duplicate()
 	var tor := PackedFloat32Array()
 	tor.resize(nx * nz)
 	tor.fill(-1e9)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = seed_i
-	var lim := 2.0 * voxel
+	var col_h := PackedFloat32Array() # per column: where it parts (1e9: no wood, -1e9: whole fibre)
+	col_h.resize(nx * nz)
+	var mids: Array[float] = []
+	# pass 1: the gaps along each fibre; the one nearest the window's middle decides where it parts
 	for z in nz:
 		for x in nx:
 			var lo := -1
@@ -355,10 +339,8 @@ func split_halves(g: PackedFloat32Array, seed_i: int) -> Array:
 			var best := 1e9
 			var any_wood := false
 			var y := 0
-			# gaps along the fibre: the one nearest the kerf decides where it parts
 			while y < ny:
-				var k := x + y * nx + z * nx * ny
-				if g[k] < 0.0:
+				if g[x + y * nx + z * nx * ny] < 0.0:
 					any_wood = true
 					y += 1
 					continue
@@ -374,26 +356,41 @@ func split_halves(g: PackedFloat32Array, seed_i: int) -> Array:
 					best = dist
 					lo = y_start
 					hi = y_end
+			var c := x + z * nx
 			if not any_wood:
-				continue
-			var h: float
-			if lo >= 0:
-				h = origin.y + (lo + hi) * 0.5 * voxel
+				col_h[c] = 1e9
+			elif lo >= 0:
+				col_h[c] = origin.y + (lo + hi) * 0.5 * voxel
+				mids.append(col_h[c])
 			else:
-				# a whole fibre tears: near the kerf, with slabs along the rings sticking out
+				col_h[c] = -1e9
+	mids.sort()
+	var h_cut: float = mids[mids.size() / 2] if not mids.is_empty() else 0.0
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_i
+	var lim := 2.0 * voxel
+	# pass 2: each side keeps its wood
+	for z in nz:
+		for x in nx:
+			var c := x + z * nx
+			var h := col_h[c]
+			if h > 1e8:
+				continue
+			if h < -1e8:
+				# a whole fibre tears near the cut, with slabs along the rings sticking out
 				var lx := origin.x + x * voxel
 				var lz := origin.z + z * voxel
 				var r := sqrt(lx * lx + lz * lz)
 				var tang := atan2(lz, lx) * r
 				var key := hash(Vector3i(floori(r / 0.012), floori(tang / 0.05), seed_i))
-				h = 0.0
+				h = h_cut
 				if float(key & 1023) / 1023.0 < 0.35:
 					var length := 0.02 + 0.07 * float((key >> 10) & 1023) / 1023.0
 					var dd := absf(fposmod(tang / 0.05, 1.0) - 0.5) * 2.0
 					var taper := pow(maxf(0.0, 1.0 - dd), 1.5)
 					h += length * taper * (1.0 if (key >> 20) & 1 == 0 else -1.0)
 				h += rng.randf_range(-0.004, 0.004)
-				tor[x + z * nx] = h
+				tor[c] = h
 			for yy in ny:
 				var k := x + yy * nx + z * nx * ny
 				var py := origin.y + yy * voxel
@@ -402,9 +399,9 @@ func split_halves(g: PackedFloat32Array, seed_i: int) -> Array:
 	var loose := keep_connected(ga, false)
 	loose.append_array(keep_connected(gb, true))
 	var loose_tree := PackedVector3Array()
-	for p in loose:
-		loose_tree.append(xf * p)
-	return [ga, gb, tor, loose_tree]
+	for pp in loose:
+		loose_tree.append(xf * pp)
+	return [ga, gb, tor, loose_tree, h_cut]
 
 
 ## Drops the rows (along local Y) with no wood, keeping 2 rows of air beyond it: a half after

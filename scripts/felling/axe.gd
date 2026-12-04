@@ -81,7 +81,7 @@ var _forest_hooked := false
 # a felled trunk lying on the ground (tree_piece.gd): cut across from above (bucking)
 var _target_piece: Node3D = null
 var _locked_piece: Node3D = null
-var _buck := {} ## tree_piece.gd buck_aim(): entry point, blade travel t, edge e
+var _buck := {} ## tree_piece.gd buck_aim(): entry point, blade travel t, edge e, chip side n
 var _locked_buck := {}
 const LEAF_COLORS := {"beech": Color(0.82, 0.45, 0.14), "oak": Color(0.62, 0.45, 0.17),
 	"birch": Color(0.94, 0.78, 0.24), "spruce": Color(0.22, 0.28, 0.13)}
@@ -210,17 +210,24 @@ func _aim() -> void:
 	_place_marker(point, sw, tilt(), _target_ok)
 
 
-## Aiming at a felled trunk lying on the ground: a cut across it, chopped from above in a V
-## (tree_piece.gd). The marker lies along the edge where the blade will enter; the piece says
-## why not, if it cannot be cut there.
+## Aiming at a felled trunk lying on the ground: strokes from above, free as when felling (where
+## you aim; wheel / right click lean the blade along the trunk, towards the cut you are making).
+## The marker lies along the edge where the blade will enter; the piece says why not, if it can't.
 func _aim_piece(piece: Node3D, from: Vector3, fwd: Vector3) -> void:
 	var p: Variant = piece.call("raycast", from, fwd, REACH + 1.2)
 	if p == null:
 		_marker.visible = false
 		return
-	var info: Dictionary = piece.call("buck_aim", p, from)
+	var info: Dictionary = piece.call("buck_aim", p, from, tilt())
 	_target_piece = piece
 	_buck = info
+	if info.get("ok", false):
+		# the side the hit comes from, on screen: against where the leaning blade travels
+		var rt := _cam.global_transform.basis.x
+		rt.y = 0.0
+		var lean := (info["t"] as Vector3).dot(rt.normalized())
+		if absf(lean) > 0.05:
+			side = -signf(lean)
 	var point: Vector3 = info["point"]
 	_target_point = point
 	_target_axis = point

@@ -56,8 +56,10 @@ uniform float normal_strength = 1.0;
 uniform vec3 north_tree = vec3(0.0, 0.0, -1.0);
 uniform float use_north_tree = 0.0;
 // the trunk's direction in the tree frame: Y for the standing band; a window cut on a felled trunk
-// (tree_piece.gd) sets the chain's tangent there (faces across it show the end grain)
-instance uniform vec3 grain_axis = vec3(0.0, 1.0, 0.0);
+// (tree_piece.gd) has its own material with the chain's tangent there (faces across it show the end
+// grain). A material uniform, not an instance one: every band chunk in the forest would take a slot
+// of the global instance buffer, which the forest already nearly fills.
+uniform vec3 grain_axis = vec3(0.0, 1.0, 0.0);
 
 varying vec3 v_tree;
 varying vec3 v_tn;
@@ -212,11 +214,18 @@ void fragment() {
 		NORMAL_MAP_DEPTH = normal_strength;
 	} else if (!outer) {
 		// cut and torn wood is not smooth: the fibres (long along the trunk) catch the light. The
-		// tangent runs around the trunk: streaks along the trunk bend the normal sideways (x)
-		float f1 = vnoise2(vec2(th * r * 420.0, s_m * 14.0));
+		// tangent runs around the trunk: streaks along the trunk bend the normal sideways (x). On the
+		// end grain the fibres are seen end-on: plain noise from the position there (keyed on the
+		// angle it drew spirals around the pith and a seam where the angle jumps at ±180°)
+		float e_n = smoothstep(0.55, 0.9, abs(dot(normalize(v_tn), grain_axis)));
+		float f1 = mix(vnoise2(vec2(th * r * 420.0, s_m * 14.0)), vnoise2(pxz * 150.0 + vec2(s_m * 22.0, 0.0)), e_n);
 		float f2 = vnoise2(pxz * 150.0 + vec2(17.3, s_m * 22.0));
-		float f3 = vnoise2(pxz * 420.0 + vec2(s_m * 60.0, 3.1));
-		float amp = mix(0.4, 1.0, v_torn);
+		// fine grain (2.4 mm): faded where a pixel covers several cells (it would shimmer)
+		vec2 p3 = pxz * 420.0 + vec2(s_m * 60.0, 3.1);
+		vec2 fw3 = fwidth(p3);
+		float f3 = mix(vnoise2(p3), 0.5, smoothstep(0.3, 0.8, max(fw3.x, fw3.y)));
+		// end grain cut clean is nearly smooth (strong relief there reads as stains under a low sun)
+		float amp = mix(0.4, 1.0, v_torn) * mix(1.0, 0.35, e_n * (1.0 - v_torn));
 		NORMAL_MAP = vec3(0.5 + ((f1 - 0.5) * 0.7 + (f3 - 0.5) * 0.25) * amp, 0.5 + (f2 - 0.5) * 0.45 * amp, 1.0);
 		NORMAL_MAP_DEPTH = 1.0;
 	}
