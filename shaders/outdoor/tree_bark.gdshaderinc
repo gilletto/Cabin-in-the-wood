@@ -19,8 +19,9 @@ uniform float moss_amount = 0.6;
 uniform float tree_height = 20.0;
 uniform float bend = 0.35;
 uniform float branch = 0.12;
-// the tree being felled: between clip_below and clip_above (real metres, tree frame) the trunk
-// tube is drawn by the SDF band; branches are never clipped
+// the tree being felled: the trunk tube is not drawn below clip_below (real metres, tree frame:
+// the SDF band is there); nothing is drawn above clip_above (the Foot copy of the model, which
+// stays with the stump, keeps only the trunk's foot: no branches left hanging after the fall)
 uniform float clip_below = -100.0;
 uniform float clip_above = 1000.0;
 // where north is in the mesh's own system (w = 1: use it). The felled tree
@@ -53,7 +54,7 @@ void fragment() {
 #ifdef CLIP_BELOW
 	// in real metres: the same material works for trees of different scale
 	float h = v_local.y * v_scale;
-	if (v_kind < 0.5 && (h < clip_below || h > clip_above)) {
+	if ((v_kind < 0.5 && h < clip_below) || h > clip_above) {
 		discard;
 	}
 #endif

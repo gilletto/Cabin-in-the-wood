@@ -279,7 +279,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func set_quality(q: int) -> void:
 	quality = q
-	BandCache.cap_mb = CACHE_MB[clampi(q, 0, 2)]
+	if loading_done: # while loading there is no cap (_prepare_bands_near_cabin sets it at the end)
+		BandCache.cap_mb = CACHE_MB[clampi(q, 0, 2)]
 	if scatter != null:
 		scatter.set_quality(q)
 
@@ -324,6 +325,7 @@ var prepare_enabled := false
 var _prep_timer := 0.0
 var _aim_idx := -1
 var _aim_since := 0
+var _aim_last := 0 ## last time the axe aimed at _aim_idx
 
 
 func tree_from_hit(collider: Object, shape_idx: int) -> int:
@@ -397,6 +399,7 @@ func _update_shaking(delta: float) -> void:
 ## invisible). The others shown but never hit go back to the forest (less drawing).
 func activate_tree(i: int) -> FellingTree:
 	var now := Time.get_ticks_msec()
+	_aim_last = now
 	if i != _aim_idx:
 		_aim_idx = i
 		_aim_since = now
@@ -440,9 +443,17 @@ func _build_world(s: int) -> Array:
 	return result
 
 
+## The forest goes away (quit, or back to the start screen for another world): the band cache
+## is static, its worker threads are waited for and its memory freed.
+func _exit_tree() -> void:
+	BandCache.clear()
+
+
 ## The band of tree i is wanted with this priority (band_cache.gd).
 func _want_band(i: int, prio: float, dist: float) -> void:
 	var t: Dictionary = scatter.trees[i]
+	if not _fellable(t):
+		return # young trees: never felled, no band
 	var sc := (t["xf"] as Transform3D).basis.get_scale().x
 	BandCache.want(t["file"], sc, scatter.tree_mesh(t["file"]), prio, dist)
 
@@ -555,7 +566,10 @@ func _update_preparation(delta: float) -> void:
 	var out_r: float = PREP_OUT_R[q]
 	BandCache.max_builds = 2 if prepare_enabled else 1
 	BandCache.begin_tick()
-	if _aim_idx >= 0 and Time.get_ticks_msec() - _aim_since >= AIM_REST_MS:
+	var now_ms := Time.get_ticks_msec()
+	if _aim_idx >= 0 and now_ms - _aim_last > 300:
+		_aim_idx = -1 # the marker left the tree, or the axe was put away
+	if _aim_idx >= 0 and now_ms - _aim_since >= AIM_REST_MS:
 		_want_band(_aim_idx, 0.0, 0.0)
 	var trees: Array = scatter.trees
 	for i in trees.size():
@@ -578,7 +592,8 @@ func _update_preparation(delta: float) -> void:
 			felling.erase(j)
 			continue
 		var dj := Vector2(ft.global_position.x, ft.global_position.z).distance_to(here)
-		if dj > radius + PREP_RELEASE and ft.hits == 0 and ft.is_ready() and j != _last_aimed and not ft.has_meta("keep"):
+		# (a node still waiting for its band runs no thread: it can go too)
+		if dj > radius + PREP_RELEASE and ft.hits == 0 and j != _last_aimed and not ft.has_meta("keep"):
 			if ft.revealed:
 				scatter.show_tree(j)
 			ft.queue_free()
@@ -588,7 +603,7 @@ func _update_preparation(delta: float) -> void:
 	var around := 0
 	for j: int in felling:
 		var fj: FellingTree = felling[j]
-		if fj.hits == 0 and not fj.has_meta("keep"):
+		if fj.hits == 0 and fj.is_ready() and not fj.has_meta("keep"):
 			around += 1
 	if not prepare_enabled or around >= int(PREP_MAX[q]):
 		return

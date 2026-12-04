@@ -477,7 +477,8 @@ func _make_grid() -> void:
 # Profile, grid size and band meshes depend only on the model file and the scale, not on
 # where the tree stands: band_cache.gd keeps one band per (file, scale) pair and uses a bare
 # FellingTree (never added to the scene) as the worker that builds it in a thread. Trees share
-# the grid and the meshes; the first hit copies the grid (packed arrays copy on write) and
+# the grid and the meshes; every hit works on a copy of the grid (packed arrays are shared,
+# never copied on write: see _job) and
 # replaces the meshes it touches with the tree's own (meshes are never written in place), so
 # trees never affect each other and the cache can drop an entry at any time.
 
@@ -541,7 +542,7 @@ func _use_band(b: Dictionary, bark: ShaderMaterial) -> void:
 	_ny = b["ny"]
 	_nz = b["nz"]
 	_origin = b["origin"]
-	# shared until the first hit writes into it (packed arrays copy on write)
+	# shared, read only: every hit works on its own copy (_job)
 	_sdf = b["sdf"]
 	_wood_mat = _make_wood_material(bark)
 	var meshes: Dictionary = b["meshes"]
@@ -721,7 +722,7 @@ func chop(point: Vector3, swing: Vector3, tilt_deg: float, power: float) -> bool
 		reveal()
 	if hits == 0:
 		_t_first = Time.get_ticks_msec() / 1000.0
-		# from now on the tree has its own grid (copied on the first write): the cache may drop it
+		# from now on the tree has its own grid (each hit copies it in _job): the cache may drop it
 		_release_band()
 	hits += 1
 	var inv := global_transform.affine_inverse()
@@ -743,7 +744,10 @@ func _next_job() -> void:
 
 ## In a thread: removes the wedge, rebuilds the touched chunks, analyses the fibres.
 func _job(w: Dictionary) -> void:
-	var g := _sdf # copy on first write: the main thread still reads the old one
+	# a copy: packed arrays are shared by reference (no copy on write). The cached grid shared
+	# by the other trees of this model stays intact, and the main thread keeps reading the old
+	# grid (_sample) until _job_done swaps it in. ~1 MB, a millisecond.
+	var g := _sdf.duplicate()
 	var box := _apply_wedge(g, w)
 	var dirty: Array[Vector3i] = []
 	if box.size != Vector3.ZERO:

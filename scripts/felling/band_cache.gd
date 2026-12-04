@@ -14,7 +14,7 @@ extends RefCounted
 ## meshes_per_frame chunk meshes created per frame, a memory cap by quality. When the cap is
 ## passed the entries of the farthest trees go first; entries nobody keeps go after a short
 ## grace (hysteresis: prepared within one radius, released beyond a larger one).
-## A tree that was hit has its own copy of the grid (copy on write) and its own meshes for the
+## A tree that was hit works on its own copies of the grid (felling_tree.gd _job) and its own meshes for the
 ## chunks it touched: evicting an entry never breaks a tree (see felling_tree.gd).
 
 enum { QUEUED, BUILDING, MESHING, READY }
@@ -28,6 +28,7 @@ const INF := 1e9
 
 static var worker_script: Script = null ## felling_tree.gd (set by the forest: no cyclic preload)
 static var _entries := {} ## key -> Dictionary
+static var _users := {} ## key -> FellingTrees using it (kept apart: an entry may not exist yet)
 static var built := 0 ## statistics, for tests
 static var evicted := 0
 
@@ -49,7 +50,7 @@ static func want(file: String, scale: float, mesh: ArrayMesh, prio: float, dist:
 	var e: Dictionary = _entries.get(k, {})
 	if e.is_empty():
 		e = {"key": k, "file": file, "scale": scale, "mesh": mesh, "state": QUEUED, "prio": prio, "dist": dist,
-			"seen": Time.get_ticks_msec(), "worker": null, "raw": [], "band": {}, "bytes": 0, "users": 0}
+			"seen": Time.get_ticks_msec(), "worker": null, "raw": [], "band": {}, "bytes": 0}
 		_entries[k] = e
 	e["prio"] = minf(e["prio"], prio)
 	e["dist"] = minf(e["dist"], dist)
@@ -80,15 +81,19 @@ static func band(k: String) -> Dictionary:
 
 ## A FellingTree is using (or stopped using) the pair: used entries are never evicted.
 static func acquire(k: String) -> void:
-	var e: Dictionary = _entries.get(k, {})
-	if not e.is_empty():
-		e["users"] = int(e["users"]) + 1
+	_users[k] = int(_users.get(k, 0)) + 1
 
 
 static func release(k: String) -> void:
-	var e: Dictionary = _entries.get(k, {})
-	if not e.is_empty():
-		e["users"] = maxi(int(e["users"]) - 1, 0)
+	var n := int(_users.get(k, 0)) - 1
+	if n <= 0:
+		_users.erase(k)
+	else:
+		_users[k] = n
+
+
+static func _used(k: String) -> bool:
+	return _users.has(k)
 
 
 ## Every frame (main thread): finishes builds, creates a few meshes, starts builds, evicts.
@@ -134,13 +139,14 @@ static func process() -> void:
 			built += 1
 		if budget <= 0:
 			break
-	# start builds: the most urgent wanted entries
+	# start builds: the most urgent wanted entries; over the cap only the aimed tree's
+	var over := memory_mb() >= cap_mb
 	while building < max_builds:
 		var best: Dictionary = {}
 		for e: Dictionary in _entries.values():
 			if int(e["state"]) == QUEUED and float(e["prio"]) < INF and (best.is_empty() or float(e["prio"]) < float(best["prio"])):
 				best = e
-		if best.is_empty():
+		if best.is_empty() or (over and float(best["prio"]) >= 1.0):
 			break
 		var w: Object = worker_script.new()
 		w.call("bake_start", best["file"], best["mesh"], best["scale"])
@@ -154,17 +160,18 @@ static func _evict(now: int) -> void:
 	# nobody keeps it any more (all its trees beyond the release radius): it goes
 	for k: String in _entries.keys():
 		var e: Dictionary = _entries[k]
-		if int(e["state"]) == READY and int(e["users"]) == 0 and now - int(e["seen"]) > RELEASE_GRACE_MS:
+		if int(e["state"]) == READY and not _used(k) and now - int(e["seen"]) > RELEASE_GRACE_MS:
 			_entries.erase(k)
 			evicted += 1
-	# over the cap: the farthest unused ones first
+	# over the cap: the farthest ones first, never one in use or wanted in this tick (it would be
+	# rebuilt at once: an endless loop). Over the cap while the wanted set is bigger than it.
 	while memory_mb() > cap_mb:
 		var worst: Dictionary = {}
 		for e: Dictionary in _entries.values():
-			if int(e["state"]) == READY and int(e["users"]) == 0 and (worst.is_empty() or float(e["dist"]) > float(worst["dist"])):
+			if int(e["state"]) == READY and not _used(e["key"]) and float(e["prio"]) >= INF 					and (worst.is_empty() or float(e["dist"]) > float(worst["dist"])):
 				worst = e
 		if worst.is_empty():
-			return # everything left is in use: over the cap until trees are released
+			return # everything left is in use or wanted
 		_entries.erase(worst["key"])
 		evicted += 1
 
@@ -210,3 +217,4 @@ static func clear() -> void:
 			(e["worker"] as Object).call("bake_wait")
 			(e["worker"] as Object).free()
 	_entries.clear()
+	_users.clear()
