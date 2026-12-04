@@ -26,3 +26,9 @@ __pycache__/
 
 # translations compiled by Godot from localization/strings.csv
 localization/*.translation
+
+# Beckett MCP (addons/beckett): per-machine port and access token, never committed
+.beckett/
+.mcp.json
+.cursor/mcp.json
+.vscode/mcp.json
