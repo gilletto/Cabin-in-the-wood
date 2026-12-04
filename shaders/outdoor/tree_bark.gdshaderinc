@@ -48,6 +48,9 @@ void vertex() {
 		+ shake_offset(v_local, tree_height, phase, INSTANCE_CUSTOM.w);
 	v_wn = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	v_ln = NORMAL;
+	if (limb_hidden(COLOR.r * 255.0)) {
+		VERTEX = vec3(0.0); // a broken branch: its triangles collapse to nothing
+	}
 }
 
 void fragment() {

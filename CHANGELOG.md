@@ -8,6 +8,10 @@ Short list per version. The readable story is in `docs/devlog/`.
 - The stream sounds quieter and muffled inside the cabin.
 - Round tree trunks with one continuous bark: no streaks, no seam at the axe band.
 - Faster loading: trees are made ready for the axe around the player, not all at start.
+- The falling tree breaks the branches it lands on, depending on its weight and their thickness.
+- The fall sounds start when the trunk moves; the crash lines up with the impact.
+- Bigger trees hit harder: louder impact, more cracks, more leaves, the crown quivers.
+- Torn wood at the hinge is jagged, with splinters; cut faces have a fibrous look.
 
 ## v0.1.0 — 2026-12-03
 - Carving bench: free-form carving, saw, sanding, guide shapes.

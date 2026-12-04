@@ -10,6 +10,20 @@ global uniform float wind_strength = 0.6;
 // movements are computed in the mesh's system with Y = up: on a tree lying on the
 // ground they would lift and slide the whole trunk. Only the leaves' flutter stays.
 instance uniform float wind_amount = 1.0;
+// Limbs broken off in the fall (felling_tree.gd): bit L set = the thick branch L (with its twigs
+// and leaves: COLOR.r of the tree meshes is the owner limb, tools/eztree/skeleton.mjs) is gone.
+// 24 bits per component (floats hold integers exactly up to 2^24): limbs 1..95.
+instance uniform vec4 hidden_limbs = vec4(0.0);
+
+bool limb_hidden(float owner) {
+	if (owner < 0.5) {
+		return false; // the trunk
+	}
+	int L = int(owner + 0.5);
+	int comp = L / 24;
+	float v = comp == 0 ? hidden_limbs.x : (comp == 1 ? hidden_limbs.y : (comp == 2 ? hidden_limbs.z : hidden_limbs.w));
+	return mod(floor(v / exp2(float(L - comp * 24))), 2.0) >= 1.0;
+}
 
 vec3 wind_offset(vec3 v, vec3 world_origin, float height, float phase, float bend, float branch, float leaf_flutter) {
 	float t = TIME;

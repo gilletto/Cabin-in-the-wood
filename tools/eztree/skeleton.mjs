@@ -15,7 +15,9 @@
 //      UV  = (px, pz)   position around the pith in the chain's frame (model units)
 //      UV2 = (s, r_nom) arc length along the chain and nominal radius (model units)
 //      TANGENT = direction around the branch (w = -1: binormal = +T, along the branch)
-//      COLOR_0 = (limb id, cluster id lo, cluster id hi, kind) as bytes
+//      COLOR_0 = (owner limb, cluster id lo, cluster id hi, kind) as bytes: owner limb = the thick
+//                chain this vertex belongs to, or its nearest thick ancestor (0 = main chain): hiding
+//                a limb (a branch broken in the fall) hides its twigs and leaves too
 //  - the .skel sidecar (rings of the tube, sections of every chain, chains and clusters).
 // All output is post-lean (the whole-tree tilt is applied at the end, as before).
 
@@ -238,8 +240,10 @@ export function buildTree(tree, extra, options, THREE, leanQuat) {
     ch.cluster = 0;
   }
   for (const ch of chains) { // chains come in queue order: a parent always before its children
-    if (ch.id === 0 || ch.limb !== NO_LIMB) continue;
+    if (ch.id === 0) { ch.owner = 0; continue; }
     const parent = chains[ch.parentChain];
+    ch.owner = ch.limb !== NO_LIMB ? ch.limb : parent.owner;
+    if (ch.limb !== NO_LIMB) continue;
     ch.cluster = parent.limb !== NO_LIMB ? nextCluster++ : parent.cluster;
   }
 
@@ -305,7 +309,7 @@ export function buildTree(tree, extra, options, THREE, leanQuat) {
   const ownerChain = (bid) => chains[chainOf[bid]];
   for (const ch of chains) {
     if (ch.id === 0) continue;
-    const color = [ch.limb, ch.cluster & 255, (ch.cluster >> 8) & 255, KIND_TWIG];
+    const color = [ch.owner, ch.cluster & 255, (ch.cluster >> 8) & 255, KIND_TWIG];
     let sBase = 0;
     ch.branches.forEach((bid, k) => {
       const r = B[bid], N1 = r.seg + 1, rings = r.sec + 1;
@@ -332,7 +336,7 @@ export function buildTree(tree, extra, options, THREE, leanQuat) {
   const leafCol = new Uint8Array((LV.length / 3) * 4);
   for (const r of B) {
     const ch = chains[chainOf[r.id]];
-    for (let v = r.l0; v < r.l1; v++) leafCol.set([ch.limb === NO_LIMB ? NO_LIMB : ch.limb, ch.cluster & 255, (ch.cluster >> 8) & 255, KIND_LEAF], v * 4);
+    for (let v = r.l0; v < r.l1; v++) leafCol.set([ch.owner, ch.cluster & 255, (ch.cluster >> 8) & 255, KIND_LEAF], v * 4);
   }
 
   // ---- s_emerge and attach points (projection on the parent chain)
@@ -393,7 +397,7 @@ export function buildTree(tree, extra, options, THREE, leanQuat) {
     main: { ring_off: 0, ring_count: sched.s.length, length: curve.length },
     chains: chains.map((ch) => ({
       id: ch.id, branches: ch.branches, parent: ch.parentChain, parent_s: r4(ch.parent_s), s_emerge: r4(ch.s_emerge),
-      level: B[ch.root].level, limb: ch.limb, cluster: ch.cluster, root_r: r4(ch.rootRadius), length: r4(ch.length),
+      level: B[ch.root].level, limb: ch.limb, owner: ch.owner, cluster: ch.cluster, root_r: r4(ch.rootRadius), length: r4(ch.length),
       end_r: r4(ch.rad[ch.rad.length - 1]), sec_off: ch.sec_off, sec_count: ch.sec_count,
     })),
     clusters: [],

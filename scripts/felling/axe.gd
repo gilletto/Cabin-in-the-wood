@@ -425,6 +425,8 @@ func _impact() -> void:
 		ft.hit_done.connect(_on_hit_done.bind(ft))
 		ft.creaking.connect(_on_creak.bind(ft))
 		ft.fell.connect(_on_fell.bind(ft))
+		ft.fall_started.connect(_on_fall_started.bind(ft))
+		ft.branch_broke.connect(_on_branch_broke.bind(ft))
 		ft.landed.connect(_on_landed.bind(ft))
 		ft.chips_at.connect(func(pt: Vector3) -> void: _burst_chips(pt, Vector3.DOWN, 0.6, ft.species))
 
@@ -440,12 +442,66 @@ func _on_creak(level: float, ft: FellingTree) -> void:
 		message.emit(tr("The tree creaks…") if level < 0.6 else tr("It's about to fall!"))
 
 
-func _on_fell(report: Dictionary, ft: FellingTree) -> void:
-	# the hinge tearing, then the rustle of the crown coming down
-	_play("tree_creak", ft.global_position + Vector3.UP * 1.2, 4.0)
-	_play("leaves_rustle", ft.global_position + Vector3.UP * ft.tree_height * 0.6, 0.0, 30.0)
+func _on_fell(report: Dictionary, _ft: FellingTree) -> void:
+	# the sounds start with the movement (_on_fall_started)
 	message.emit(tr("Timber!"))
 	report_ready.emit(report)
+
+
+## Where the crash is in each recording of the fall (seconds): the clip is started so that its
+## crash comes when the trunk hits the ground (assets/audio/forest/README.md).
+const FALL_CRASH_AT := {"tree_fall_01": 3.3, "tree_fall_02": 1.4, "tree_fall_03": 2.4}
+
+
+## The trunk starts moving: the hinge tears, the crown rushes through the air, and the clip of the
+## fall is lined up so that its crash lands with the trunk, t_land seconds from now.
+func _on_fall_started(t_land: float, ft: FellingTree) -> void:
+	var base := ft.global_position + Vector3.UP * 1.2
+	_play("tree_creak", base, 5.0)
+	_play("leaves_rustle", ft.global_position + Vector3.UP * ft.tree_height * 0.6, 0.0, 30.0)
+	if not _sounds.has("tree_fall"):
+		return
+	# the clip whose crash is the latest one that still fits; otherwise the one that fits best
+	var best: AudioStream = null
+	var best_at := -1.0
+	for st: AudioStream in _sounds["tree_fall"]:
+		var at: float = FALL_CRASH_AT.get(st.resource_path.get_file().get_basename(), 2.0)
+		if (at <= t_land and at > best_at) or (best_at < 0.0 and best == null):
+			best = st
+			best_at = at
+	if best_at > t_land:
+		# shorter fall than the clip's lead-in: start into the clip
+		_play_stream(best, base + Vector3.UP * 4.0, 4.0, 40.0, best_at - t_land)
+	else:
+		get_tree().create_timer(t_land - best_at).timeout.connect(func() -> void:
+			if is_instance_valid(ft):
+				_play_stream(best, ft.impact_point if ft.impact_point != Vector3.ZERO else base, 4.0, 40.0, 0.0))
+
+
+## A branch the tree came down on snapped: a dry crack and a few leaves.
+func _on_branch_broke(point: Vector3, radius: float, _ft: FellingTree) -> void:
+	_play_snap(point, -4.0 + clampf(radius / 0.1, 0.2, 1.5) * 6.0)
+	var l := _leaves.duplicate() as CPUParticles3D
+	add_child(l)
+	l.global_position = point + Vector3.UP * 0.5
+	l.emission_sphere_radius = 1.2
+	l.amount = int(40 + radius * 400.0)
+	l.emitting = true
+	l.finished.connect(l.queue_free)
+
+
+## A short dry crack: half a second of the snapping recording, faded out.
+func _play_snap(at: Vector3, db: float) -> void:
+	var list: Array = _sounds.get("tree_creak", [])
+	if list.is_empty():
+		return
+	var st: AudioStream = list[mini(1, list.size() - 1)] # tree_creak_02: dry snaps
+	var p := _play_stream(st, at, db, 25.0, randf_range(0.0, 2.2))
+	if p != null:
+		var tw := p.create_tween()
+		tw.tween_interval(0.35)
+		tw.tween_property(p, "volume_db", db - 40.0, 0.25)
+		tw.tween_callback(p.queue_free)
 
 
 ## The crash: deep thud, breaking branches, leaves and dust; the view
@@ -454,20 +510,40 @@ func _on_landed(strength: float, ft: FellingTree) -> void:
 	var at := ft.impact_point
 	var dist := _cam.global_position.distance_to(at)
 	var near_k := clampf(1.3 - dist / 30.0, 0.35, 1.3)
-	_play("tree_thud", at, 8.0, 40.0)
-	_play("tree_creak", at, 6.0, 40.0)
-	_play("tree_fall", at, 2.0, 40.0)
-	_play("leaves_rustle", at, 4.0, 30.0)
-	_flat_thump(near_k * strength)
-	shake.emit((0.8 + strength * 0.9) * near_k)
-	var cols: Array = FellingTree.WOOD_COLORS.get(ft.species, FellingTree.WOOD_COLORS["beech"])
+	# a bigger tree: louder, longer, more cracks and more leaves (k ~ 1 for an adult beech of
+	# ~600 kg of trunk; the biggest oaks and spruces ~1.5-2)
+	var k := clampf(ft.mass_kg / 600.0, 0.3, 2.5)
+	var kdb := linear_to_db(k) * 0.8
+	_play("tree_thud", at, 7.0 + kdb, 40.0 + 10.0 * k)
+	_play("leaves_rustle", at, 4.0 + kdb * 0.5, 30.0)
+	_flat_thump(near_k * strength * sqrt(k))
+	shake.emit((0.8 + strength * 0.9) * near_k * clampf(sqrt(k), 0.6, 1.4))
+	# branches cracking under the crown, spread over the next second
+	var cracks := int(round(2.0 + 3.0 * k))
+	for i in cracks:
+		var pt := at + Vector3(randf_range(-1.0, 1.0), 0.3, randf_range(-1.0, 1.0)) * ft.crown_radius * 0.6
+		get_tree().create_timer(randf_range(0.02, 0.9)).timeout.connect(_play_snap.bind(pt, -2.0 + kdb))
 	_leaf_mat.albedo_color = LEAF_COLORS.get(ft.species, Color(0.82, 0.45, 0.14))
-	_leaves.emission_sphere_radius = ft.crown_radius * 0.6
+	_leaves.emission_sphere_radius = ft.crown_radius * 0.7
 	_leaves.global_position = at + Vector3.UP * 1.5
-	_leaves.amount = 220
+	_leaves.amount = int(160 + 220 * k)
 	_leaves.restart()
+	# a second wave: leaves shaken loose drift down from higher up a moment later
+	var l2 := _leaves.duplicate() as CPUParticles3D
+	add_child(l2)
+	l2.global_position = at + Vector3.UP * (2.5 + ft.crown_radius * 0.3)
+	l2.emission_sphere_radius = ft.crown_radius * 0.8
+	l2.amount = int(80 + 140 * k)
+	l2.initial_velocity_max = 1.0
+	get_tree().create_timer(0.6).timeout.connect(func() -> void:
+		if is_instance_valid(l2):
+			l2.emitting = true)
+	l2.finished.connect(l2.queue_free)
 	_dust.global_position = at
+	_dust.emission_sphere_radius = 1.5 + 1.2 * k
+	_dust.amount = int(30 + 30 * k)
 	_dust.restart()
+	var cols: Array = FellingTree.WOOD_COLORS.get(ft.species, FellingTree.WOOD_COLORS["beech"])
 	_burst_chips(at, Vector3.DOWN, 1.0, ft.species)
 	if cols.is_empty():
 		return
@@ -657,16 +733,23 @@ func _play(key: String, at: Vector3, db: float, unit := 8.0) -> void:
 	var list: Array = _sounds[key]
 	if list.is_empty():
 		return
+	_play_stream(list[randi() % list.size()], at, db, unit, 0.0)
+
+
+func _play_stream(st: AudioStream, at: Vector3, db: float, unit: float, from: float) -> AudioStreamPlayer3D:
+	if _audio == null or st == null:
+		return null
 	var p := AudioStreamPlayer3D.new()
-	p.stream = list[randi() % list.size()]
+	p.stream = st
 	p.volume_db = db
 	p.pitch_scale = randf_range(0.94, 1.06)
 	p.unit_size = unit
 	p.top_level = true
 	add_child(p)
 	p.global_position = at
-	p.play()
+	p.play(from)
 	p.finished.connect(p.queue_free)
+	return p
 
 
 # --- Interface: strike power and tilt -------------------------------------------

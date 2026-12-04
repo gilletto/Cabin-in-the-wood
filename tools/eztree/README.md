@@ -49,8 +49,8 @@ After generation (`skeleton.mjs` `buildTree`, see docs/design/destructible_trees
   thin; root flare by (s, θ); two rings underground (0.5–0.6 m) for sloping terrain;
 - **every bark vertex** (tube and EZ-Tree branches) gets the shared bark coordinates:
   UV = (px, pz) around the pith, UV2 = (s, r_nom) along the branch (model units), TANGENT
-  around the branch, COLOR_0 = (limb id, cluster id lo, cluster id hi, kind 0 tube / 1 branch
-  / 2 leaf); the leaves get COLOR_0 too;
+  around the branch, COLOR_0 = (owner limb: the thick branch it belongs to, 0 = trunk; cluster id lo, cluster id hi;
+  kind 0 tube / 1 branch / 2 leaf); the leaves get COLOR_0 too;
 - a `<name>.skel` sidecar is written next to each GLB: the tube rings, the sections of every
   chain, chains (limbs = chains at least 5 cm thick at the base) and twig clusters. Godot reads it
   with `scripts/felling/tree_skeleton.gd`;

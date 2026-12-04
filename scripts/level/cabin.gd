@@ -1566,6 +1566,16 @@ func _fell_test() -> void:
 	print("FELL: tree %d (%s) at %.1f m, grid ready in %d ms, radius %.2f-%.2f m, lean %s" % [best,
 		ft.get("species"), bd, ready_ms, ft.get("radius_base"), ft.get("radius_top"), ft.get("lean")])
 	holding_axe = true
+	# timing of the fall and the branches it breaks (the sound of the fall lines up with these)
+	var fall_t := [0.0, 0.0]
+	ft.connect("fall_started", func(t_land: float) -> void:
+		fall_t[0] = Time.get_ticks_msec() / 1000.0
+		fall_t[1] = t_land
+		print("FELL: the trunk moves, impact expected in %.2f s, mass %.0f kg" % [t_land, ft.get("mass_kg")]))
+	ft.connect("branch_broke", func(pt: Vector3, r: float) -> void:
+		print("FELL: branch broke, radius %.1f cm, at %.1f s" % [r * 100.0, Time.get_ticks_msec() / 1000.0 - fall_t[0]]))
+	ft.connect("landed", func(_st: float) -> void:
+		print("FELL: impact after %.2f s (expected %.2f)" % [Time.get_ticks_msec() / 1000.0 - fall_t[0], fall_t[1]]))
 	var base: Vector3 = ft.global_position
 	var toward := Vector3(-base.x, 0.0, 3.0 - base.z).normalized() # from the trunk towards the cabin
 	var side := toward.cross(Vector3.UP).normalized()
@@ -1669,6 +1679,22 @@ func _fell_test() -> void:
 	player.look_toward(base + Vector3.UP * 0.4)
 	await _wait(0.6)
 	await _shot("fell_06_stump")
+	# the torn wood, close: the stump top from above and the butt end of the fallen trunk
+	var top_from := base + toward * 0.55
+	top_from.y = _ground_y(top_from.x, top_from.z)
+	player.place(top_from, 0.0)
+	player.look_toward(base + Vector3.UP * 0.75)
+	await _wait(0.6)
+	await _shot("fell_07_stump_top")
+	var stem2: Node3D = ft.get_node_or_null("Trunk")
+	if stem2 != null:
+		var butt := stem2.global_transform * Vector3(0.0, 0.05, 0.0)
+		var bfrom := butt - (stem2.global_transform.basis.y).normalized() * 1.1 + side * 0.3
+		bfrom.y = _ground_y(bfrom.x, bfrom.z)
+		player.place(bfrom, 0.0)
+		player.look_toward(butt)
+		await _wait(0.6)
+		await _shot("fell_08_butt_end")
 	print("FELL: end")
 	get_tree().quit()
 

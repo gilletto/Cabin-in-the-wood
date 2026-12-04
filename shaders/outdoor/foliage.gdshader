@@ -55,6 +55,9 @@ void vertex() {
 	VERTEX += shake_offset(v, tree_height, phase, INSTANCE_CUSTOM.w);
 	v_var = rnd;
 	v_zone = hash13(floor(v * 0.45) + vec3(rnd * 37.0));
+	if (limb_hidden(COLOR.r * 255.0)) {
+		VERTEX = vec3(0.0); // leaves of a branch broken in the fall
+	}
 }
 
 void fragment() {

@@ -50,6 +50,11 @@ signal hit_done(info: Dictionary)
 signal creaking(level: float)
 signal fell(report: Dictionary)
 signal landed(strength: float)
+## The trunk starts moving (the hinge has torn): t_land = seconds until it hits the ground
+## (simulated ahead with the same dynamics), for the sound of the fall to line up.
+signal fall_started(t_land: float)
+## A branch the tree was coming down on broke under its weight (world point, radius in metres).
+signal branch_broke(world_point: Vector3, radius: float)
 ## A piece of wood left without support jumped off (for the chips).
 signal chips_at(world_point: Vector3)
 ## The trunk has touched the ground: where (world), which direction, how long and wide
@@ -139,6 +144,7 @@ func _setup(tree: Dictionary, mesh: ArrayMesh, meta: Dictionary, terrain_node: N
 	_measure_trunk()
 	_wood_mat = _make_wood_material(c["bark"])
 	var custom: Color = tree.get("custom", Color(0, 0, 0, 0))
+	_custom = custom
 	# the same forest tree, drawn in the same way: a one-instance MultiMesh
 	# with the same data (wind phase, randomness) as the original instance
 	_model = _one_instance(c["model"], custom, "Model")
@@ -1041,7 +1047,7 @@ func _split_job(g: PackedFloat32Array, split_y: float, held_pts: Array, hinge3: 
 					if lo < 0:
 						lo = y
 					hi = y
-			var tear := ys + int(rng.randf_range(-1.6, 1.6) + rng.randf_range(-1.0, 1.0))
+			var tear := ys + _tear_offset(x, z, rng)
 			for y in _ny:
 				var k := x + y * _nx + z * _nx * _ny
 				var to_stem: bool
@@ -1065,6 +1071,21 @@ func _split_job(g: PackedFloat32Array, split_y: float, held_pts: Array, hinge3: 
 	var m_stem := _mesh_chunks(stem, all)
 	var m_stump := _mesh_chunks(stump, all)
 	_split_done.call_deferred(m_stem, m_stump, hinge3, loose)
+
+
+## Where an intact fibre of the hinge tears (voxels from the split height): torn wood is
+## jagged, with long splinters sticking out of the stump and out of the trunk. The splinters come
+## in small groups (blocks of 2x2 fibres share their length), plus a little jitter per fibre.
+func _tear_offset(x: int, z: int, rng: RandomNumberGenerator) -> int:
+	var h := hash(Vector3i(x / 2, z / 2, tree_index))
+	var r := float(h & 1023) / 1023.0
+	var len_v := 2 + (h >> 10) % 5 # 2..6 voxels (2.4-7 cm)
+	var off := 0
+	if r < 0.28:
+		off = len_v # a splinter that stays with the stump, sticking up
+	elif r < 0.56:
+		off = -len_v # a splinter that goes with the trunk, sticking down
+	return off + int(round(rng.randf_range(-1.4, 1.4)))
 
 
 ## Keeps only the wood connected to the bottom (stump) or the top (trunk) of the grid,
@@ -1149,9 +1170,10 @@ func _split_done(m_stem: Dictionary, m_stump: Dictionary, hinge3: Vector3, loose
 	_inertia = _lever * _lever + length * length / 12.0
 	_theta = 0.015
 	_omega = 0.02
-	_theta_land = _find_landing(hinge3)
+	_plan_fall(hinge3)
 	_bounced = false
 	set_process(true)
+	fall_started.emit(_predict_landing_time())
 
 
 func _add_meshes(parent: Node3D, meshes: Dictionary, offset: Vector3) -> void:
@@ -1166,28 +1188,237 @@ func _add_meshes(parent: Node3D, meshes: Dictionary, offset: Vector3) -> void:
 		parent.add_child(mi)
 
 
-## The angle at which the trunk touches the ground: we try rotating it in steps and see
-## when a point of the trunk or the bottom of the crown goes below the terrain.
-func _find_landing(hinge: Vector3) -> float:
-	var pts: Array[Vector3] = []
-	var length := tree_height - hinge.y
-	for k in range(1, 12):
-		pts.append(Vector3(0.0, length * k / 12.0, 0.0))
-	var cy := (crown_base + tree_height) * 0.5 - hinge.y
-	var cr := crown_radius * 0.5
-	for a in 8:
-		var ang := TAU * a / 8.0
-		pts.append(Vector3(cos(ang) * cr, cy, sin(ang) * cr))
-	var th := 0.05
+# --- The fall on the branches ---------------------------------------------------------------
+# Before the trunk moves, the fall is planned on the skeleton (.skel): rotating the tree around
+# the hinge in small steps, the angle at which each thick branch (limb) touches the ground, and
+# the angle at which the trunk itself does. A limb that touches first must carry the falling
+# tree: it breaks if the bending stress at its base passes the strength of green wood. The
+# stress grows with the tree's weight and the lever (how far from its base it touches), and falls
+# with the cube of its radius: a big tree breaks thin branches, a thick oak limb can hold a
+# trunk up. Broken limbs (with their twigs and leaves) disappear from the crown, become pieces
+# on the ground and crack; the first limb that holds, or the trunk, is where the tree comes to rest.
+
+## Green wood density (kg/m3): heavier than seasoned (LogFactory.SPECIES), full of water.
+const GREEN_DENSITY := {"beech": 980.0, "oak": 1010.0, "birch": 880.0, "spruce": 720.0}
+const WOOD_STRENGTH := 4.0e7 ## Pa, bending strength of green wood (a cozy round number)
+const IMPACT_FACTOR := 4.0 ## the falling tree hits: a few times its weight
+const LOAD_SHARE := 0.3 ## the part of the weight one branch takes
+
+var mass_kg := 1000.0 ## the felled trunk (main chain), for the effects
+var _breaks: Array = [] ## [theta, chain index, world contact point, radius] in order, still to happen
+var _hidden := PackedInt32Array() ## owner limb ids hidden (broken)
+var _custom := Color() ## the instance data of the model (wind phase, shake)
+var _shake := 0.0
+
+
+func _plan_fall(hinge: Vector3) -> void:
+	_breaks.clear()
+	_theta_land = 1.6
+	mass_kg = _trunk_mass(hinge.y)
+	if _skel == null:
+		return
+	var chains: Array = _skel.header.get("chains", [])
+	var secs: PackedFloat32Array = _skel.sections
+	var to_world := global_transform
+	# trunk: the main chain's rings above the hinge
+	var trunk_pts: Array[Vector3] = []
+	for i in _skel.rs.size():
+		var sv: float = _skel.rs[i]
+		var c: Vector3 = _skel.rc[i] * _scale
+		if c.y > hinge.y + 1.0:
+			trunk_pts.append(c - hinge)
+	var limbs: Array = [] # [chain, points (relative to hinge), base radius]
+	for ci in chains.size():
+		var ch: Dictionary = chains[ci]
+		var lid := int(ch["limb"])
+		if lid <= 0 or lid >= 255:
+			continue
+		var pts: Array[Vector3] = []
+		var off := int(ch["sec_off"])
+		for k in int(ch["sec_count"]):
+			var o := (off + k) * TreeSkeleton.SECTION_FLOATS
+			if secs[o] < float(ch["s_emerge"]):
+				continue
+			pts.append(Vector3(secs[o + 1], secs[o + 2], secs[o + 3]) * _scale - hinge)
+		if not pts.is_empty():
+			limbs.append([ci, pts, float(ch["root_r"]) * _scale])
+	# rotate in steps: who touches first
+	var contact := {} # limb index in `limbs` -> [theta, point relative to hinge]
+	var th := 0.03
+	var trunk_land := 1.6
 	while th < 1.62:
-		var b := Basis(_fall_axis, th)
-		for p in pts:
-			var wl := global_transform * (hinge + b * p)
-			var gy := _ground(wl)
-			if wl.y < gy + 0.12:
-				return th
+		var bas := Basis(_fall_axis, th)
+		for li in limbs.size():
+			if contact.has(li):
+				continue
+			for p: Vector3 in limbs[li][1]:
+				var q := hinge + bas * p
+				var wl := to_world * q
+				if wl.y < _ground(wl) + 0.05:
+					contact[li] = [th, p]
+					break
+		for p in trunk_pts:
+			var wl := to_world * (hinge + bas * p)
+			if wl.y < _ground(wl) + radius_top * 0.6:
+				trunk_land = th
+				break
+		if trunk_land < 1.6:
+			break
 		th += 0.01
-	return 1.6
+	# in order of contact: each one breaks or holds
+	var order: Array = contact.keys()
+	order.sort_custom(func(a: int, b: int) -> bool: return contact[a][0] < contact[b][0])
+	_theta_land = trunk_land
+	for li: int in order:
+		var tc: float = contact[li][0]
+		if tc >= _theta_land:
+			break
+		var lb: Array = limbs[li]
+		var r: float = lb[2]
+		var base: Vector3 = lb[1][0]
+		var arm := maxf((contact[li][1] as Vector3).distance_to(base), 0.3)
+		var stress := IMPACT_FACTOR * LOAD_SHARE * mass_kg * 9.81 * arm / (PI * r * r * r / 4.0)
+		var wpt := to_world * (hinge + Basis(_fall_axis, tc) * (contact[li][1] as Vector3))
+		if stress > WOOD_STRENGTH:
+			_breaks.append([tc, int(lb[0]), wpt, r])
+		else:
+			_theta_land = tc # it holds: the trunk rests on it
+			break
+
+
+## Mass of the trunk above the cut (main chain volume x green density).
+func _trunk_mass(cut_y: float) -> float:
+	var rho: float = GREEN_DENSITY.get(species, 950.0)
+	if _skel == null:
+		return PI * radius_base * radius_base * tree_height * 0.4 * rho
+	var v := 0.0
+	for i in range(1, _skel.rs.size()):
+		var y: float = (_skel.rc[i] as Vector3).y * _scale
+		if y < cut_y:
+			continue
+		var ds: float = (_skel.rs[i] - _skel.rs[i - 1]) * _scale
+		var r: float = (_skel.rr[i] + _skel.rr[i - 1]) * 0.5 * _scale
+		v += PI * r * r * ds
+	return v * rho
+
+
+## The fall until the first impact, integrated ahead in small fixed steps (the crown weighs at
+## the top: g x 1.3; the hinge brakes a little at the start; each breaking branch takes some
+## speed). _process then plays this trajectory back by the real clock, so the impact comes
+## exactly when announced (fall_started) whatever the frame rate or a hitch. Returns the seconds to the impact.
+const TRAJ_DT := 1.0 / 240.0
+var _traj := PackedFloat32Array() ## theta every TRAJ_DT
+var _traj_omega_end := 0.0
+var _fall_t := 0.0
+var _fall_t0 := 0
+
+
+func _predict_landing_time() -> float:
+	var th := _theta
+	var om := _omega
+	var t := 0.0
+	var bi := 0
+	_traj = PackedFloat32Array([th])
+	while th < _theta_land and t < 20.0:
+		var acc := 9.81 * 1.3 * _lever * sin(th) / _inertia
+		om += (acc - 0.6 * exp(-th * 6.0) * om) * TRAJ_DT
+		th = minf(th + om * TRAJ_DT, _theta_land)
+		while bi < _breaks.size() and th >= float(_breaks[bi][0]):
+			om *= _break_loss(float(_breaks[bi][3]))
+			bi += 1
+		t += TRAJ_DT
+		_traj.append(th)
+	_traj_omega_end = om
+	_fall_t = 0.0
+	_fall_t0 = Time.get_ticks_usec()
+	return t
+
+
+## A breaking branch takes a little of the fall's speed (more if thick).
+func _break_loss(r: float) -> float:
+	return 1.0 - clampf(r / 0.12, 0.03, 0.2)
+
+
+## A limb breaks: it and the thick limbs growing on it disappear (twigs and leaves with them),
+## pieces of it fall to the ground, and it cracks.
+func _break_limb(chain_index: int, wpt: Vector3, r: float) -> void:
+	var chains: Array = _skel.header["chains"]
+	var todo: Array[int] = [chain_index]
+	while not todo.is_empty():
+		var ci: int = todo.pop_back()
+		var ch: Dictionary = chains[ci]
+		var lid := int(ch["limb"])
+		if lid > 0 and lid < 255 and not _hidden.has(lid):
+			_hidden.append(lid)
+		for cj in chains.size():
+			if int((chains[cj] as Dictionary)["parent"]) == ci and int((chains[cj] as Dictionary)["limb"]) < 255:
+				todo.append(cj)
+	var bits := Vector4.ZERO
+	for lid in _hidden:
+		var comp := lid / 24
+		if comp < 4:
+			bits[comp] += float(1 << (lid - comp * 24))
+	_model.set_instance_shader_parameter("hidden_limbs", bits)
+	branch_broke.emit(wpt, r)
+	_spawn_limb_pieces(chain_index, r)
+
+
+## The pieces of a broken limb: sticks along it (at most 3), sized from the skeleton.
+func _spawn_limb_pieces(chain_index: int, r: float) -> void:
+	var ch: Dictionary = (_skel.header["chains"] as Array)[chain_index]
+	var secs: PackedFloat32Array = _skel.sections
+	var off := int(ch["sec_off"])
+	var n := int(ch["sec_count"])
+	var to_stem := _stem.global_transform
+	var hinge := _stem.position
+	var pts: Array[Vector3] = []
+	for k in n:
+		var o := (off + k) * TreeSkeleton.SECTION_FLOATS
+		pts.append(to_stem * (Vector3(secs[o + 1], secs[o + 2], secs[o + 3]) * _scale - hinge))
+	var made := 0
+	var k0 := 0
+	while k0 < pts.size() - 1 and made < 3:
+		var k1 := k0 + 1
+		while k1 < pts.size() - 1 and pts[k0].distance_to(pts[k1]) < 1.2:
+			k1 += 1
+		var o0 := (off + k0) * TreeSkeleton.SECTION_FLOATS
+		var rr: float = clampf(secs[o0 + 8] * _scale, 0.015, 0.14)
+		_spawn_stick(pts[k0], pts[k1], rr)
+		made += 1
+		k0 = k1
+
+
+## One branch piece on the ground: a rigid stick between two points.
+func _spawn_stick(a: Vector3, b: Vector3, r: float) -> void:
+	_ensure_bark_mat()
+	var length := maxf(a.distance_to(b), 0.2)
+	var rb := RigidBody3D.new()
+	rb.collision_layer = 4
+	rb.collision_mask = 1
+	rb.mass = clampf(PI * r * r * length * 900.0, 0.5, 60.0)
+	var mi := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = r * 0.8
+	cm.bottom_radius = r
+	cm.height = length
+	cm.radial_segments = 7
+	cm.rings = 1
+	mi.mesh = cm
+	mi.material_override = _bark_mat
+	rb.add_child(mi)
+	var cs := CollisionShape3D.new()
+	var cap := CapsuleShape3D.new()
+	cap.radius = r
+	cap.height = maxf(length, r * 2.0 + 0.01)
+	cs.shape = cap
+	rb.add_child(cs)
+	get_parent().add_child(rb)
+	var mid := (a + b) * 0.5
+	var y := (b - a).normalized()
+	var x := y.cross(Vector3.UP if absf(y.y) < 0.9 else Vector3.RIGHT).normalized()
+	rb.global_transform = Transform3D(Basis(x, y, x.cross(y)), mid + Vector3.UP * 0.1)
+	rb.linear_velocity = Vector3(randf_range(-0.5, 0.5), randf_range(0.5, 1.5), randf_range(-0.5, 0.5))
+	rb.angular_velocity = Vector3(randf_range(-2, 2), randf_range(-2, 2), randf_range(-2, 2))
 
 
 func _ground(p: Vector3) -> float:
@@ -1204,12 +1435,26 @@ func _process(delta: float) -> void:
 	if _stem == null:
 		return
 	if state == "falling":
-		var g := 9.81 * 1.3 # the crown weighs at the top: it falls more decisively than the ideal stick
-		var acc := g * _lever * sin(_theta) / _inertia
-		# the hinge brakes a little at the start (it bends, it doesn't snap right away)
-		var hinge_brake := 0.6 * exp(-_theta * 6.0)
-		_omega += (acc - hinge_brake * _omega) * delta
-		_theta += _omega * delta
+		if _impacts == 0 and _traj.size() > 1:
+			# before the first impact: the planned trajectory, played back by time
+			# by the real clock, as the sound: a hitch (loading, a screenshot) does not shift them
+			_fall_t = (Time.get_ticks_usec() - _fall_t0) / 1000000.0
+			var f := _fall_t / TRAJ_DT
+			var i0 := mini(int(f), _traj.size() - 2)
+			_theta = lerpf(_traj[i0], _traj[i0 + 1], clampf(f - i0, 0.0, 1.0))
+			_omega = (_traj[i0 + 1] - _traj[i0]) / TRAJ_DT
+			if f >= _traj.size() - 1:
+				_theta = _theta_land
+				_omega = _traj_omega_end
+		else:
+			# the bounces after the impact: plain dynamics
+			var acc := 9.81 * 1.3 * _lever * sin(_theta) / _inertia
+			_omega += (acc - 0.6 * exp(-_theta * 6.0) * _omega) * delta
+			_theta += _omega * delta
+		# the branches it comes down on, in order: they snap
+		while not _breaks.is_empty() and _theta >= float(_breaks[0][0]):
+			var ev: Array = _breaks.pop_front()
+			_break_limb(int(ev[1]), ev[2], float(ev[3])) # (its loss of speed is in the trajectory)
 		# the wind lets go of the falling tree (on the ground it would lift and slide
 		# the whole trunk: the wind is computed with the model's Y as "up")
 		_model.set_instance_shader_parameter("wind_amount", clampf(1.0 - _theta / 0.35, 0.0, 1.0))
@@ -1231,8 +1476,13 @@ func _process(delta: float) -> void:
 	elif state == "fallen":
 		_roll = lerpf(_roll, _roll_goal, 1.0 - exp(-delta * 5.0))
 		_stem.basis = Basis(_fall_axis, _theta) * Basis(Vector3.UP, _roll)
-		if absf(_roll - _roll_goal) < 0.001:
+		if absf(_roll - _roll_goal) < 0.001 and _shake <= 0.0:
 			set_process(false)
+	# the crown quivers after the crash and settles (shake_offset in the tree shaders)
+	if _shake > 0.0:
+		_shake = maxf(_shake - delta * 0.5, 0.0)
+		var mm := (_model as MultiMeshInstance3D).multimesh
+		mm.set_instance_custom_data(0, Color(_custom.r, _custom.g, _custom.b, _shake * _shake))
 
 
 ## The first impact with the ground: strength, impact point, broken branches, trees hit squarely.
@@ -1243,17 +1493,18 @@ func _on_first_impact(omega: float) -> void:
 	impact_point = global_transform * (hinge + b * Vector3(0.0, cy, 0.0))
 	_roll_goal = randf_range(-0.12, 0.12)
 	var strength := clampf(omega / 1.2, 0.5, 1.4)
+	_shake = clampf(0.55 + mass_kg / 4000.0, 0.55, 0.95)
 	landed.emit(strength)
 	var base := global_transform * hinge
 	var top := global_transform * (hinge + b * Vector3(0.0, tree_height - hinge.y, 0.0))
 	var dir := top - base
 	swept.emit(base, dir.normalized(), dir.length(), crown_radius)
-	_spawn_branches(impact_point, int(clampf(crown_radius * 1.6, 5.0, 12.0)), strength)
+	_spawn_branches(impact_point, int(clampf(crown_radius * 1.2, 4.0, 10.0)), strength)
 
 
 ## Branches broken by the impact: sticks with physics, that fly off the crown and
 ## stay on the ground (one day: firewood to collect).
-func _spawn_branches(at: Vector3, n: int, strength: float) -> void:
+func _ensure_bark_mat() -> void:
 	if _bark_mat == null:
 		_bark_mat = StandardMaterial3D.new()
 		_bark_mat.albedo_texture = _wood_mat.get_shader_parameter("bark_albedo")
@@ -1261,6 +1512,10 @@ func _spawn_branches(at: Vector3, n: int, strength: float) -> void:
 		_bark_mat.normal_texture = _wood_mat.get_shader_parameter("bark_normal")
 		_bark_mat.uv1_scale = Vector3(0.3, 2.0, 1.0)
 		_bark_mat.roughness = 0.9
+
+
+func _spawn_branches(at: Vector3, n: int, strength: float) -> void:
+	_ensure_bark_mat()
 	var parent := get_parent()
 	for i in n:
 		var rb := RigidBody3D.new()

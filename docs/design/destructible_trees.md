@@ -205,6 +205,15 @@ with that pair. Implemented before the lazy windows below, and kept by them.
 7. FellingTree nodes (axe in hand, nearest trees) are created only when their band is ready, so
    creating one is instant.
 
+### The fall on the branches (owner's request, 2026-12-04; done)
+The fall is planned on the skeleton when the trunk starts moving (felling_tree.gd `_plan_fall`):
+the angle at which each thick limb, and the trunk, touch the ground. A limb touching first breaks
+if the bending stress at its base, IMPACT_FACTOR x LOAD_SHARE x trunk mass x g x lever /
+(pi r^3 / 4), passes WOOD_STRENGTH (green wood); otherwise the trunk rests on it. Broken limbs
+(with their twigs and leaves: COLOR.r = owner limb, `hidden_limbs` instance uniform) disappear and
+leave sticks on the ground. The trajectory is integrated ahead and played back by the real clock,
+so `fall_started(t_land)` lets the sound of the fall put its crash on the impact (axe.gd).
+
 ### M2: lazy windows, no bake
 - Delete `forest._prepare_all_bands` (forest.gd:425-457), the static `_bands`, `bake_*` and `_use_band` (:478-577). The load gets −25-30 s and −91 MB.
 - `_update_preparation` still creates FellingTree nodes (PREP_RADIUS/PREP_MAX unchanged) but no grid.

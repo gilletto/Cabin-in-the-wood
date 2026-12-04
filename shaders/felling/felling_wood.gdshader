@@ -171,5 +171,12 @@ void fragment() {
 	if (use_normal > 0.5 && outer) {
 		NORMAL_MAP = nmap;
 		NORMAL_MAP_DEPTH = normal_strength;
+	} else if (!outer) {
+		// cut and torn wood is not smooth: the fibres (long along the trunk) catch the light
+		float f1 = vnoise2(pxz * 150.0 + vec2(s_m * 22.0, 0.0));
+		float f2 = vnoise2(pxz * 150.0 + vec2(17.3, s_m * 22.0));
+		float f3 = vnoise2(pxz * 420.0 + vec2(s_m * 60.0, 3.1));
+		NORMAL_MAP = vec3(0.5 + (f1 - 0.5) * 0.55 + (f3 - 0.5) * 0.25, 0.5 + (f2 - 0.5) * 0.55, 1.0);
+		NORMAL_MAP_DEPTH = 1.0;
 	}
 }

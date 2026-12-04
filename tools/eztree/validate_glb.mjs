@@ -101,7 +101,7 @@ for (const rel of Object.keys(manifest.trees)) {
       }
       out.tube_err_mm = +(worst * 1000).toFixed(3);
       if (worst > 1e-4) fail(rel, `tube vertices off the ring table by ${(worst * 1000).toFixed(2)} mm`);
-      // ids: limbs 1..n contiguous, clusters contiguous
+      // ids: owner limbs 1..n (every thick limb owns at least its own vertices), clusters contiguous
       const limbs = new Set(), clusters = new Set();
       for (let i = 0; i < nv; i++) { const l = C.data[i * 4]; if (l > 0 && l < 255) limbs.add(l); const cl = C.data[i * 4 + 1] | (C.data[i * 4 + 2] << 8); if (cl) clusters.add(cl); }
       if (limbs.size !== skel.header.chains.filter((ch) => ch.limb > 0 && ch.limb < 255).length) fail(rel, 'limb ids != .skel');
