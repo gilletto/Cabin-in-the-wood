@@ -145,6 +145,12 @@ func _setup(tree: Dictionary, mesh: ArrayMesh, meta: Dictionary, terrain_node: N
 	if c["foot"] != null:
 		# the foot (below the band): the model's bark with its roots; it stays with the stump
 		_one_instance(c["foot"], custom, "Foot")
+	# the moss stays on its side of the bark (the world's north, seen from the standing
+	# tree), also when the trunk falls and lies down: see moss_north in tree_bark.gdshaderinc
+	var n := _north_in_tree()
+	for mmi: GeometryInstance3D in [_model, get_node_or_null("Foot")]:
+		if mmi != null:
+			mmi.set_instance_shader_parameter("moss_north", Vector4(n.x, n.y, n.z, 1.0))
 	_band = Node3D.new()
 	_band.name = "Band"
 	add_child(_band)
@@ -157,6 +163,11 @@ func _setup(tree: Dictionary, mesh: ArrayMesh, meta: Dictionary, terrain_node: N
 		_grid_ready.call_deferred()
 	else:
 		WorkerThreadPool.add_task(_build_grid)
+
+
+## The world's north (-Z) in the tree frame of the standing tree.
+func _north_in_tree() -> Vector3:
+	return (transform.basis.inverse() * Vector3(0.0, 0.0, -1.0)).normalized()
 
 
 static var _cache := {}
@@ -401,6 +412,8 @@ func _make_wood_material(bark_src: ShaderMaterial) -> ShaderMaterial:
 	m.set_shader_parameter("ring_density", 70.0 if species == "oak" else 95.0)
 	m.set_shader_parameter("bark_thickness", 0.006 if species == "beech" or species == "birch" else 0.014)
 	m.set_shader_parameter("model_scale", _scale)
+	m.set_shader_parameter("north_tree", _north_in_tree())
+	m.set_shader_parameter("use_north_tree", 1.0)
 	if bark_src != null:
 		for p: String in ["bark_albedo", "bark_normal", "bark_arm"]:
 			m.set_shader_parameter(p, bark_src.get_shader_parameter(p))
@@ -814,6 +827,10 @@ func _job(w: Dictionary) -> void:
 
 
 func _job_done(g: PackedFloat32Array, meshes: Dictionary, an: Dictionary) -> void:
+	if state == "falling" or state == "fallen":
+		# the band is being split (or is gone): this wedge no longer has wood to cut
+		_busy = false
+		return
 	_sdf = g
 	_apply_meshes(meshes, false)
 	held_frac = float(an["frac"])
@@ -1021,7 +1038,11 @@ func _start_fall(an: Dictionary) -> void:
 	_fall_axis = Vector3.UP.cross(dir3).normalized()
 	var split_y := float(an["cut_y"])
 	var hinge3 := Vector3(hinge_c.x, split_y, hinge_c.y) + Vector3(center0.x + lean.x * split_y, 0.0, center0.y + lean.y * split_y)
-	WorkerThreadPool.add_task(_split_job.bind(split_y, pts, hinge3))
+	# the hits still waiting are dropped: a wedge job running in a thread together with
+	# the split would replace _sdf under its feet (the split read past the end of the
+	# array and the tree stayed half-fallen). The split works on its own snapshot.
+	_queue.clear()
+	WorkerThreadPool.add_task(_split_job.bind(_sdf, split_y, pts, hinge3))
 	fell.emit(report)
 
 
@@ -1062,9 +1083,9 @@ func _notch_report(face: Vector2, radius: float) -> Dictionary:
 ## In a thread: splits the grid into stump and trunk. For each vertical fibre:
 ## the wood above the cut goes to the trunk, the one below to the stump; in the hinge
 ## fibres the tear is at height split_y, jagged (splinters).
-func _split_job(split_y: float, held_pts: Array, hinge3: Vector3) -> void:
-	var stem := _sdf.duplicate()
-	var stump := _sdf.duplicate()
+func _split_job(g: PackedFloat32Array, split_y: float, held_pts: Array, hinge3: Vector3) -> void:
+	var stem := g.duplicate()
+	var stump := g.duplicate()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = tree_index * 7919 + hits
 	var ys := int((split_y - _origin.y) / VOXEL)
@@ -1076,7 +1097,7 @@ func _split_job(split_y: float, held_pts: Array, hinge3: Vector3) -> void:
 				if y < 0 or y >= _ny:
 					continue
 				var p := _origin + Vector3(x, y, z) * VOXEL
-				if _sdf[x + y * _nx + z * _nx * _ny] > 0.0 and _trunk_sdf(p) < -0.004:
+				if g[x + y * _nx + z * _nx * _ny] > 0.0 and _trunk_sdf(p) < -0.004:
 					if lo < 0:
 						lo = y
 					hi = y
@@ -1256,6 +1277,9 @@ func _process(delta: float) -> void:
 		var hinge_brake := 0.6 * exp(-_theta * 6.0)
 		_omega += (acc - hinge_brake * _omega) * delta
 		_theta += _omega * delta
+		# the wind lets go of the falling tree (on the ground it would lift and slide
+		# the whole trunk: the wind is computed with the model's Y as "up")
+		_model.set_instance_shader_parameter("wind_amount", clampf(1.0 - _theta / 0.35, 0.0, 1.0))
 		if _theta >= _theta_land:
 			_theta = _theta_land
 			_impacts += 1

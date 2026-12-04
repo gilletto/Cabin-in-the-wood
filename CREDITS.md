@@ -141,6 +141,8 @@ All CC0 or MIT, details in `assets/nature/README.md` and `assets/nature/trees/RE
   The barks are the CC0 ones of the fireplace logs.
 - Terrain: Terrain3D by Cory Petkovsek, Roope Palmroos and contributors (MIT),
   https://github.com/TokisanGames/Terrain3D (`addons/terrain_3d/`).
+- Development tool (editor only, not in exported games): Beckett MCP for Godot, Lite edition
+  v1.17.0 by Beckett Lab (MIT), https://github.com/beckettlab/beckett-godot-mcp (`addons/beckett/`).
 
 ## Tree felling
 - Axe: Poly Haven "Wooden Axe 02" (CC0), https://polyhaven.com/a/wooden_axe_02 (`assets/nature/tools/`)

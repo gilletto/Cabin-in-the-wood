@@ -1646,6 +1646,22 @@ func _fell_test() -> void:
 	print("FELL: on the ground after %.1f s" % w)
 	await _wait(1.0)
 	await _shot("fell_05_on_ground")
+	# the same view a moment later: the trunk on the ground must not move (no wind)
+	await _wait(0.9)
+	await _shot("fell_05b_on_ground_later")
+	# close-up of the fallen trunk where the SDF band meets the model (Y1)
+	var stem: Node3D = ft.get_node_or_null("Trunk")
+	if stem != null:
+		var y1: float = (ft.get_script() as Script).get_script_constant_map()["Y1"]
+		var joint := stem.global_transform * (Vector3(0.0, y1, 0.0) - stem.position)
+		var look_from := joint + side * 1.6 + Vector3.UP * 0.2
+		look_from.y = _ground_y(look_from.x, look_from.z)
+		player.place(look_from, 0.0)
+		player.look_toward(joint)
+		await _wait(0.6)
+		await _shot("fell_05c_joint")
+		await _wait(0.9)
+		await _shot("fell_05d_joint_later")
 	var near := base + toward * 1.3 + side * 0.4
 	near.y = _ground_y(near.x, near.z)
 	player.place(near, 0.0)

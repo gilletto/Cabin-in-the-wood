@@ -3,6 +3,9 @@
 Short list per version. The readable story is in `docs/devlog/`.
 
 ## Unreleased
+- Felled trees no longer sway in the wind; moss stays on its side while falling.
+- Fixed: a tree could stay half-fallen when hitting fast.
+- The stream sounds quieter and muffled inside the cabin.
 
 ## v0.1.0 — 2026-12-03
 - Carving bench: free-form carving, saw, sanding, guide shapes.

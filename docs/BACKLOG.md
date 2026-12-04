@@ -94,6 +94,19 @@ the rest.
   stream, and a straight top-down view (a real map of the generated world).
 
 ## Known issues (with the planned fix)
+- **Bark: streaks on trunk sides and a change of scale at 2.4-3 m.** Two causes, seen on
+  2026-12-04 (fell/bark tests):
+  - the EZ-Tree trunk has only 10 sides (`segments: { 0: 10 }` in generate_trees.mjs): when a
+    flat side is seen edge-on, texture filtering smears it into a vertical strip of horizontal
+    streaks (clear on spruces, forest tree and felling band alike). Fix: 16-20 sides for the
+    trunk only (a few hundred triangles per tree), regenerate the models.
+  - the trunk bark has two mappings: the cylindrical projection up to 3 m (0.6 m per repetition,
+    shared with the felling band) and the model's UVs above (one repetition = 2*pi*r0/nU, about
+    0.8-1.1 m, and squeezed sideways as the branch tapers). In the 2.4-3 m blend the pattern
+    changes size; higher up the bark looks stretched along the trunk. Fix: one bark coordinate
+    system for everything (angle around the branch's own centre line, length along it, current
+    radius), stored per vertex by the generator and computed the same way by the SDF bands. This
+    is also step 1 of "cutting anywhere on the felled tree" (skeleton export): do them together.
 - **High quality looks murky.** Volumetric fog and SSAO are tuned for the cabin interior. Tune
   them for outdoors: thinner volumetric fog, kept low (height falloff) so it shows as sun rays
   and valley haze, not a veil; weaker SSAO outside. Method: the same view in Medium and High
