@@ -47,6 +47,10 @@ uniform vec3 moss_color : source_color = vec3(0.24, 0.29, 0.12);
 uniform float moss_amount = 0.0;
 uniform float model_scale = 1.0;         // scale of the EZ-Tree model (for the moss heights)
 uniform float normal_strength = 1.0;
+// north in the tree frame (use_north_tree = 1): the moss stays on its side of the bark
+// when the trunk falls (as in tree_bark.gdshaderinc, moss_north); otherwise world north
+uniform vec3 north_tree = vec3(0.0, 0.0, -1.0);
+uniform float use_north_tree = 0.0;
 
 varying vec3 v_tree;
 varying vec3 v_tn;
@@ -118,7 +122,8 @@ void fragment() {
 		float l = dot(b, vec3(0.2126, 0.7152, 0.0722));
 		col = mix(b, vec3(l), bark_desat) * bark_tint;
 		float ym = p.y / model_scale;
-		float north = smoothstep(0.1, 0.8, -v_wn.z) * smoothstep(6.0, 0.5, ym);
+		float to_north = use_north_tree > 0.5 ? dot(normalize(v_tn), north_tree) : -v_wn.z;
+		float north = smoothstep(0.1, 0.8, to_north) * smoothstep(6.0, 0.5, ym);
 		float base = smoothstep(0.9, 0.0, ym);
 		float moss = clamp(max(north, base) * moss_amount * smoothstep(0.35, 0.6, BARK_CYL(bark_albedo, ua * 0.37, ub * 0.37, wb).g + l * 0.3), 0.0, 1.0);
 		col = mix(col, moss_color * (0.7 + 0.6 * l), moss);

@@ -6,6 +6,10 @@
 // The gust travels through the world: nearby trees move together, not in unison.
 global uniform vec3 wind_dir = vec3(0.8, 0.0, 0.6);
 global uniform float wind_strength = 0.6;
+// 1 = standing tree; 0 = felled (felling_tree.gd fades it out during the fall). The
+// movements are computed in the mesh's system with Y = up: on a tree lying on the
+// ground they would lift and slide the whole trunk. Only the leaves' flutter stays.
+instance uniform float wind_amount = 1.0;
 
 vec3 wind_offset(vec3 v, vec3 world_origin, float height, float phase, float bend, float branch, float leaf_flutter) {
 	float t = TIME;
@@ -15,6 +19,11 @@ vec3 wind_offset(vec3 v, vec3 world_origin, float height, float phase, float ben
 	float gust = 0.55 + 0.45 * sin(gust_phase) * sin(gust_phase * 0.37 + 1.3);
 	float s = wind_strength * gust;
 	float hn = clamp(v.y / max(height, 0.1), 0.0, 1.2);
+	// the foot of the trunk stays still (as in reality): the SDF felling band (up to
+	// 1.5 m, felling_tree.gd) does not move, and the model above it must meet it exactly
+	float still = smoothstep(0.13, 0.3, hn) * wind_amount;
+	bend *= still;
+	branch *= still;
 	// trunk: bends under the wind and sways gently
 	float sway = sin(t * 0.9 + phase) * 0.35 + 0.65;
 	vec3 off = wd * (hn * hn) * bend * s * sway;
