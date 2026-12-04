@@ -17,7 +17,6 @@ extends RefCounted
 const Layout := preload("res://scripts/outdoor/forest_layout.gd")
 const FOLIAGE := preload("res://shaders/outdoor/foliage.gdshader")
 const BARK := preload("res://shaders/outdoor/tree_bark.gdshader")
-const TrunkAxis := preload("res://scripts/outdoor/trunk_axis.gd")
 const PLANT := preload("res://shaders/outdoor/plant.gdshader")
 const TREES_DIR := "res://assets/nature/trees/"
 const MODELS_DIR := "res://assets/nature/models/"
@@ -33,16 +32,16 @@ const PIECES_DIR := "res://scenes/forest/pieces/"
 
 ## Species: log folder for the bark, EZ-Tree leaf, autumn palette.
 const SPECIES := {
-	"beech": {"bark": "res://assets/textures/logs/beech/Bark005", "leaf": "aspen_color.png", "uv": Vector2(1.0, 1.0),
+	"beech": {"bark": "res://assets/textures/logs/beech/Bark005", "leaf": "aspen_color.png",
 		"a": Color(0.8, 0.43, 0.12), "b": Color(0.6, 0.28, 0.08), "c": Color(0.9, 0.66, 0.2), "green": 0.18,
 		"back": Color(0.6, 0.36, 0.1), "spacing": 8.5, "bark_tint": Color(1.0, 1.0, 1.0), "desat": 0.2},
-	"oak": {"bark": "res://assets/textures/logs/oak/jolcham_oak_bark_01", "leaf": "oak_color.png", "uv": Vector2(1.0, 1.0),
+	"oak": {"bark": "res://assets/textures/logs/oak/jolcham_oak_bark_01", "leaf": "oak_color.png",
 		"a": Color(0.62, 0.45, 0.16), "b": Color(0.46, 0.3, 0.11), "c": Color(0.72, 0.58, 0.22), "green": 0.3,
 		"back": Color(0.45, 0.33, 0.1), "spacing": 10.0, "bark_tint": Color(1.0, 1.0, 1.0), "desat": 0.0},
-	"birch": {"bark": "res://assets/textures/logs/birch/BirchBark01", "leaf": "aspen_color.png", "uv": Vector2(1.0, 1.0),
+	"birch": {"bark": "res://assets/textures/logs/birch/BirchBark01", "leaf": "aspen_color.png",
 		"a": Color(0.95, 0.78, 0.22), "b": Color(0.86, 0.6, 0.1), "c": Color(0.98, 0.86, 0.4), "green": 0.12,
 		"back": Color(0.75, 0.58, 0.12), "spacing": 6.0, "bark_tint": Color(1.0, 1.0, 1.0), "desat": 0.0},
-	"spruce": {"bark": "res://assets/textures/logs/spruce/Bark014", "leaf": "pine_color.png", "uv": Vector2(1.0, 1.0),
+	"spruce": {"bark": "res://assets/textures/logs/spruce/Bark014", "leaf": "pine_color.png",
 		"a": Color(0.2, 0.26, 0.12), "b": Color(0.15, 0.2, 0.1), "c": Color(0.24, 0.3, 0.14), "green": 0.0,
 		"back": Color(0.12, 0.16, 0.05), "spacing": 5.2, "bark_tint": Color(0.95, 0.92, 0.9), "desat": 0.0},
 }
@@ -140,6 +139,8 @@ func _range_factor() -> float:
 ## plants stays the one chosen at start).
 func set_quality(q: int) -> void:
 	quality = q
+	for m in _bark_mats:
+		m.set_shader_parameter("single_below", _single_below())
 	for r: Array in _ranged:
 		var mmi: MultiMeshInstance3D = r[0]
 		if not is_instance_valid(mmi):
@@ -817,24 +818,22 @@ func _tree_mesh(file: String) -> ArrayMesh:
 		var cbase := float(meta.get("crown_base_height_m", height * 0.4))
 		var cxz: Array = meta.get("crown_center_xz", [0.0, 0.0])
 		var centre := Vector3(float(cxz[0]), (cbase + height) * 0.5, float(cxz[1]))
-		# the trunk's real centre line, for the bark projection (leaning trunks)
-		var arr := mesh.surface_get_arrays(0)
-		var axis := TrunkAxis.measure(arr[Mesh.ARRAY_VERTEX], arr[Mesh.ARRAY_INDEX])
 		for s in mesh.get_surface_count():
 			var mname := ""
 			var old := mesh.surface_get_material(s)
 			if old != null:
 				mname = old.resource_name
 			if s == 0 or mname.begins_with("bark"):
-				mesh.surface_set_material(s, _bark_material(sp, file, height, axis))
+				mesh.surface_set_material(s, _bark_material(sp, file, height))
 			else:
 				mesh.surface_set_material(s, _leaf_material(sp, height, centre))
 	_mesh_cache[file] = mesh
 	return mesh
 
 
-## One per model file: each trunk leans in its own way (trunk_axis.gd).
-func _bark_material(sp: String, file: String, height: float, axis: PackedVector2Array) -> ShaderMaterial:
+## One per model file (tree_height drives the wind). The bark coordinates come with the
+## mesh (tools/eztree/skeleton.mjs): nothing to measure here.
+func _bark_material(sp: String, file: String, height: float) -> ShaderMaterial:
 	var key := "bark_" + file
 	if _mesh_cache.has(key):
 		return _mesh_cache[key]
@@ -854,14 +853,23 @@ func _bark_material(sp: String, file: String, height: float, axis: PackedVector2
 			sm.set_shader_parameter("bark_normal", load(p))
 		elif "arm" in low:
 			sm.set_shader_parameter("bark_arm", load(p))
-	sm.set_shader_parameter("uv_scale", info["uv"])
 	sm.set_shader_parameter("tint", info["bark_tint"])
+	sm.set_shader_parameter("single_below", _single_below())
 	sm.set_shader_parameter("desaturate", info["desat"])
 	sm.set_shader_parameter("tree_height", height)
 	sm.set_shader_parameter("moss_amount", 0.15 if sp == "birch" else 0.55)
-	TrunkAxis.apply(sm, axis)
 	_mesh_cache[key] = sm
+	_bark_mats.append(sm)
 	return sm
+
+
+var _bark_mats: Array[ShaderMaterial] = []
+
+
+## Below this radius (metres) the bark samples one projection only: a hairline seam on thin
+## twigs, half the texture reads (bark_map.gdshaderinc). Off on High.
+func _single_below() -> float:
+	return [0.02, 0.02, 0.0][clampi(quality, 0, 2)]
 
 
 func _leaf_material(sp: String, height: float, centre: Vector3) -> ShaderMaterial:

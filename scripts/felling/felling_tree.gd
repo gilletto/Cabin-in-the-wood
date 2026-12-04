@@ -135,8 +135,8 @@ func _setup(tree: Dictionary, mesh: ArrayMesh, meta: Dictionary, terrain_node: N
 	# model mesh, foot and vertices for measuring: once per file
 	# (copies and reads from the video card are costly), then shared
 	var c: Dictionary = _model_cache(str(tree.get("file", "")), mesh)
-	_mesh_verts = c["verts"]
-	_mesh_idx = c["idx"]
+	_load_skeleton(str(tree.get("file", "")))
+	_measure_trunk()
 	_wood_mat = _make_wood_material(c["bark"])
 	var custom: Color = tree.get("custom", Color(0, 0, 0, 0))
 	# the same forest tree, drawn in the same way: a one-instance MultiMesh
@@ -173,9 +173,8 @@ func _north_in_tree() -> Vector3:
 static var _cache := {}
 
 
-## For each tree file: the model with the bark cut in the band
-## (Y0..Y1, in real metres: valid for all scales), the foot alone, the vertices and
-## indices of the trunk for measuring, the original bark material.
+## For each tree file: the model with the trunk tube cut in the band
+## (Y0..Y1, in real metres: valid for all scales), the foot alone, the original bark material.
 static func _model_cache(file: String, mesh: ArrayMesh) -> Dictionary:
 	if _cache.has(file):
 		return _cache[file]
@@ -202,8 +201,7 @@ static func _model_cache(file: String, mesh: ArrayMesh) -> Dictionary:
 		fm.set_shader_parameter("clip_below", -100.0)
 		fm.set_shader_parameter("clip_above", Y0 + 0.01)
 		foot.surface_set_material(0, fm)
-	var c := {"model": model, "foot": foot, "bark": bark,
-		"verts": arr[Mesh.ARRAY_VERTEX], "idx": arr[Mesh.ARRAY_INDEX]}
+	var c := {"model": model, "foot": foot, "bark": bark}
 	_cache[file] = c
 	return c
 
@@ -223,158 +221,65 @@ func _one_instance(mesh: Mesh, custom: Color, node_name: String) -> MultiMeshIns
 	return mmi
 
 
-var _mesh_verts := PackedVector3Array()
-var _mesh_idx := PackedInt32Array()
 ## Chunks ready to be turned into meshes, a few per frame (no stutter).
 var _mesh_queue: Array = []
 const MESHES_PER_FRAME := 6
 
 
-## Trunk shape taken from the model: it is cut with PROF_K horizontal planes
-## between Y0 and Y1 and for each section the distance of the outline from the
-## centre is recorded, angle by angle (PROF_B sectors): the real polygon of the model
-## (EZ-Tree has about ten sides), not a circle. Between two sections we interpolate.
-## This way the SDF band matches the model even at the edges; the shader receives the
-## same profile (texture) to know where the outer bark is.
-## Branch pieces that touch a plane (spruces) are discarded because they are too far.
-const PROF_K := 12
-const PROF_B := 96
-var _prof_r := PackedFloat32Array() ## PROF_K * PROF_B radii (metres)
-var _prof_c := PackedVector2Array() ## PROF_K centres (metres)
+# --- Trunk shape: the skeleton's round tube (tree_skeleton.gd) -------------------------------
+# The trunk is the tube made by tools/eztree/skeleton.mjs; its .skel sidecar gives the rings,
+# so the SDF band coincides with the drawn tube and shares its bark coordinates. Heights y and
+# points here are in the tree frame (real metres); the skeleton works in model units (/ _scale).
+
+const TreeSkeleton := preload("res://scripts/felling/tree_skeleton.gd")
+var _skel: RefCounted = null
 
 
-func _measure_trunk(verts: PackedVector3Array, idx: PackedInt32Array) -> void:
-	_prof_r = PackedFloat32Array()
-	_prof_r.resize(PROF_K * PROF_B)
-	_prof_c = PackedVector2Array()
-	_prof_c.resize(PROF_K)
-	var ok := 0
-	for k in PROF_K:
-		var y := Y0 + (Y1 - Y0) * k / float(PROF_K - 1)
-		var sl: Variant = _slice_profile(verts, idx, y / _scale)
-		if sl == null:
-			continue
-		ok += 1
-		_prof_c[k] = (sl as Array)[0] * _scale
-		var rr: PackedFloat32Array = (sl as Array)[1]
-		for bi in PROF_B:
-			_prof_r[k * PROF_B + bi] = rr[bi] * _scale
-	if ok < PROF_K:
-		# a section failed: copy the neighbouring one (or a cylinder, if all are missing)
-		for k in PROF_K:
-			if _prof_r[k * PROF_B] > 0.0:
-				continue
-			var src := -1
-			for d in range(1, PROF_K):
-				if k - d >= 0 and _prof_r[(k - d) * PROF_B] > 0.0:
-					src = k - d
-					break
-				if k + d < PROF_K and _prof_r[(k + d) * PROF_B] > 0.0:
-					src = k + d
-					break
-			for bi in PROF_B:
-				_prof_r[k * PROF_B + bi] = _prof_r[src * PROF_B + bi] if src >= 0 else 0.22 * _scale
-			_prof_c[k] = _prof_c[src] if src >= 0 else Vector2.ZERO
-	var r0 := 0.0
-	var r1 := 0.0
-	for bi in PROF_B:
-		r0 += _prof_r[bi]
-		r1 += _prof_r[(PROF_K - 1) * PROF_B + bi]
-	radius_base = r0 / PROF_B
-	radius_top = r1 / PROF_B
-	lean = (_prof_c[PROF_K - 1] - _prof_c[0]) / (Y1 - Y0)
-	center0 = _prof_c[0] - lean * Y0
+func _load_skeleton(file: String) -> void:
+	_skel = TreeSkeleton.for_model(file)
 
 
-## A section of the model at height yl (model units): [centre, radii per sector].
-func _slice_profile(verts: PackedVector3Array, idx: PackedInt32Array, yl: float) -> Variant:
-	var pts: Array[Vector2] = []
-	for k in range(0, idx.size(), 3):
-		var p0 := verts[idx[k]]
-		var p1 := verts[idx[k + 1]]
-		var p2 := verts[idx[k + 2]]
-		if minf(p0.y, minf(p1.y, p2.y)) > yl or maxf(p0.y, maxf(p1.y, p2.y)) < yl:
-			continue
-		if Vector2(p0.x, p0.z).length() > 0.9:
-			continue
-		for e: Array in [[p0, p1], [p1, p2], [p2, p0]]:
-			var u: Vector3 = e[0]
-			var v: Vector3 = e[1]
-			if (u.y - yl) * (v.y - yl) <= 0.0 and absf(u.y - v.y) > 1e-6:
-				var q := u.lerp(v, (yl - u.y) / (v.y - u.y))
-				pts.append(Vector2(q.x, q.z))
-	if pts.size() < 6:
-		return null
-	# centre without the far points (branches), then the points sorted by angle
-	var c := Vector2.ZERO
-	for q in pts:
-		c += q
-	c /= pts.size()
-	var ds: Array[float] = []
-	for q in pts:
-		ds.append(q.distance_to(c))
-	ds.sort()
-	var lim := ds[ds.size() / 2] * 1.35
-	var keep: Array = []
-	var c2 := Vector2.ZERO
-	for q in pts:
-		if q.distance_to(c) <= lim:
-			keep.append(q)
-			c2 += q
-	if keep.size() < 6:
-		return null
-	c2 /= keep.size()
-	var ang: Array = []
-	for q: Vector2 in keep:
-		ang.append([atan2(q.y - c2.y, q.x - c2.x), q])
-	ang.sort_custom(func(x: Array, y: Array) -> bool: return x[0] < y[0])
-	var n := ang.size()
-	var rr := PackedFloat32Array()
-	rr.resize(PROF_B)
-	var j := 0
-	for bi in PROF_B:
-		var th := -PI + TAU * (bi + 0.5) / PROF_B
-		while j < n and float(ang[j][0]) < th:
-			j += 1
-		var pa: Vector2 = ang[(j - 1 + n) % n][1]
-		var pb: Vector2 = ang[j % n][1]
-		# radius = where the ray from the centre cuts the pa-pb side of the polygon
-		var dir := Vector2(cos(th), sin(th))
-		var e := pb - pa
-		var den := dir.x * e.y - dir.y * e.x
-		var r := 0.0
-		if absf(den) > 1e-9:
-			var w := pa - c2
-			r = (w.x * e.y - w.y * e.x) / den
-		if r <= 0.0 or r > lim * 1.5:
-			r = ((pa - c2).length() + (pb - c2).length()) * 0.5
-		rr[bi] = r
-	return [c2, rr]
+## Radius, lean and pith from the skeleton (real metres): the felling logic's measurements.
+func _measure_trunk() -> void:
+	if _skel == null:
+		return
+	var s0: float = _skel.s_at_height(Y0 / _scale)
+	var s1: float = _skel.s_at_height(Y1 / _scale)
+	var c0: Vector3 = (_skel.frame(s0)[0] as Vector3) * _scale
+	var c1: Vector3 = (_skel.frame(s1)[0] as Vector3) * _scale
+	radius_base = _mean_radius(s0) * _scale
+	radius_top = _mean_radius(s1) * _scale
+	lean = Vector2(c1.x - c0.x, c1.z - c0.z) / (c1.y - c0.y)
+	center0 = Vector2(c0.x, c0.z) - lean * c0.y
 
 
-## Centre and radius of the profile at height y (tree frame) and angle th.
+func _mean_radius(s: float) -> float:
+	var r := 0.0
+	for k in 32:
+		r += _skel.poly_radius(s, TAU * k / 32.0)
+	return r / 32.0
+
+
+## Centre of the trunk at height y (tree frame).
 func _prof_center(y: float) -> Vector2:
-	var f := clampf((y - Y0) / (Y1 - Y0), 0.0, 1.0) * (PROF_K - 1)
-	var k0 := mini(int(f), PROF_K - 2)
-	return _prof_c[k0].lerp(_prof_c[k0 + 1], f - k0)
+	if _skel == null:
+		return center0 + lean * y
+	var c: Vector3 = (_skel.frame(_skel.s_at_height(y / _scale))[0] as Vector3) * _scale
+	return Vector2(c.x, c.z)
 
 
+## Radius of the trunk at height y and angle th (tree frame, around _prof_center).
 func _prof_radius(y: float, th: float) -> float:
-	var f := clampf((y - Y0) / (Y1 - Y0), 0.0, 1.0) * (PROF_K - 1)
-	var k0 := mini(int(f), PROF_K - 2)
-	var t := f - k0
-	var fb := (th + PI) / TAU * PROF_B - 0.5
-	var b0 := posmod(int(floor(fb)), PROF_B)
-	var b1 := (b0 + 1) % PROF_B
-	var tb: float = fb - floor(fb)
-	var ra := lerpf(_prof_r[k0 * PROF_B + b0], _prof_r[k0 * PROF_B + b1], tb)
-	var rb := lerpf(_prof_r[(k0 + 1) * PROF_B + b0], _prof_r[(k0 + 1) * PROF_B + b1], tb)
-	return lerpf(ra, rb, t)
+	if _skel == null:
+		return _radius_at(y)
+	var s: float = _skel.s_at_height(y / _scale)
+	var n: Vector3 = _skel.frame(s)[2]
+	return _skel.poly_radius(s, th - atan2(n.z, n.x)) * _scale
 
 
 ## Point of the trunk axis (pith) at height y of the tree frame, in the world.
 func axis_world(y: float) -> Vector3:
-	var c := center0 + lean * y
+	var c := _prof_center(y)
 	return global_transform * Vector3(c.x, y, c.y)
 
 
@@ -386,14 +291,56 @@ func _radius_at(y: float) -> float:
 	return lerpf(radius_base, radius_top, clampf((y - Y0) / (Y1 - Y0), -0.6, 1.6))
 
 
-## Signed distance from the intact trunk (negative inside): the model's profile.
+## Signed distance from the intact trunk (negative inside): the skeleton's tube.
 func _trunk_sdf(p: Vector3) -> float:
-	if _prof_r.is_empty():
+	if _skel == null:
 		var c0 := center0 + lean * p.y
 		return Vector2(p.x - c0.x, p.z - c0.y).length() - _radius_at(p.y)
-	var c := _prof_center(p.y)
-	var d := Vector2(p.x - c.x, p.z - c.y)
-	return d.length() - _prof_radius(p.y, atan2(d.y, d.x))
+	return _skel.sdf(p / _scale, p.y / _scale) * _scale
+
+
+## Bark coordinates of Surface-Nets vertices (worker thread), as the tube's own vertices:
+## UV = (px, pz), UV2 = (s, r_nom) in model units, TANGENT around the trunk, COLOR.r = how much
+## the face looks outwards, COLOR.g = 1 on the original bark surface (decided here, on the exact
+## tube polygon: the shader's analytic radius differs by a few mm between two sides). On the original surface the
+## normal becomes the tube's analytic one: no flat facets, the same light as the tube.
+func _bark_attrs(res: Array) -> Array:
+	if res.is_empty() or _skel == null:
+		return res
+	var verts: PackedVector3Array = res[0]
+	var nor: PackedVector3Array = res[1]
+	var uv := PackedVector2Array()
+	var uv2 := PackedVector2Array()
+	var tan := PackedFloat32Array()
+	var col := PackedColorArray()
+	uv.resize(verts.size())
+	uv2.resize(verts.size())
+	tan.resize(verts.size() * 4)
+	col.resize(verts.size())
+	var inv := 1.0 / _scale
+	var outer_d := 0.004 * inv
+	for i in verts.size():
+		var pm := verts[i] * inv
+		var q: Vector3 = _skel.project(pm, pm.y)
+		var fr: Array = _skel.frame(q.x)
+		var th := atan2(q.z, q.y)
+		var er: Vector3 = (fr[2] as Vector3) * cos(th) + (fr[3] as Vector3) * sin(th)
+		var et: Vector3 = (fr[2] as Vector3) * -sin(th) + (fr[3] as Vector3) * cos(th)
+		uv[i] = Vector2(q.y, q.z)
+		uv2[i] = Vector2(q.x, fr[4])
+		tan[i * 4] = et.x
+		tan[i * 4 + 1] = et.y
+		tan[i * 4 + 2] = et.z
+		tan[i * 4 + 3] = -1.0
+		var radial := nor[i].dot(er)
+		var depth: float = _skel.poly_radius(q.x, th) - Vector2(q.y, q.z).length()
+		var on_surface := 0.0
+		if depth < outer_d and radial > 0.55:
+			nor[i] = _skel.surface_normal(q.x, th)
+			radial = 1.0
+			on_surface = 1.0
+		col[i] = Color(clampf(radial, 0.0, 1.0), on_surface, 0.0, 1.0)
+	return [verts, nor, res[2], uv, uv2, tan, col]
 
 
 func _make_wood_material(bark_src: ShaderMaterial) -> ShaderMaterial:
@@ -409,6 +356,11 @@ func _make_wood_material(bark_src: ShaderMaterial) -> ShaderMaterial:
 	m.set_shader_parameter("radius_top", radius_top)
 	m.set_shader_parameter("band_y0", Y0)
 	m.set_shader_parameter("band_y1", Y1)
+	if _skel != null:
+		# the tube's surface radius R(s, θ) = r_nom · flare (tree_skeleton.gd radius())
+		m.set_shader_parameter("use_attrs", 1.0)
+		m.set_shader_parameter("flare_a", Vector4(_skel.amp, _skel.lobes, _skel.phase, _skel.decay))
+		m.set_shader_parameter("flare_b", Vector4(_skel.k2, _skel.ph2, _skel.ell_end, _skel.under))
 	m.set_shader_parameter("ring_density", 70.0 if species == "oak" else 95.0)
 	m.set_shader_parameter("bark_thickness", 0.006 if species == "beech" or species == "birch" else 0.014)
 	m.set_shader_parameter("model_scale", _scale)
@@ -419,9 +371,9 @@ func _make_wood_material(bark_src: ShaderMaterial) -> ShaderMaterial:
 			m.set_shader_parameter(p, bark_src.get_shader_parameter(p))
 		m.set_shader_parameter("bark_tint", bark_src.get_shader_parameter("tint"))
 		m.set_shader_parameter("bark_desat", bark_src.get_shader_parameter("desaturate"))
-		# with the trunk's centre line: the same bark projection as the forest tree
+		# the same bark look as the forest tree (bark_map.gdshaderinc)
 		for pair: Array in [["moss_amount", "moss_amount"], ["moss_color", "moss_color"], ["normal_strength", "normal_strength"],
-				["trunk_axis", "trunk_axis"], ["trunk_axis_step", "trunk_axis_step"]]:
+				["bark_tile", "bark_tile"], ["single_below", "single_below"]]:
 			var v: Variant = bark_src.get_shader_parameter(pair[0])
 			if v != null:
 				m.set_shader_parameter(pair[1], v)
@@ -431,9 +383,6 @@ func _make_wood_material(bark_src: ShaderMaterial) -> ShaderMaterial:
 # --- SDF grid (in a thread) -------------------------------------------------------
 
 func _build_grid() -> void:
-	_measure_trunk(_mesh_verts, _mesh_idx)
-	_mesh_verts = PackedVector3Array()
-	_mesh_idx = PackedInt32Array()
 	_make_grid()
 	var meshes := _mesh_chunks(_sdf, _all_chunks())
 	_apply_meshes.call_deferred(meshes, true)
@@ -449,7 +398,7 @@ func _all_chunks() -> Array[Vector3i]:
 	return all
 
 
-## The SDF grid of the intact trunk from the measured profile (thread).
+## The SDF grid of the intact trunk: the skeleton's tube (thread).
 func _make_grid() -> void:
 	var rmax := maxf(_radius_at(Y0), _radius_at(Y1)) + 0.04
 	var off := center0 + lean * ((Y0 + Y1) * 0.5)
@@ -460,18 +409,40 @@ func _make_grid() -> void:
 	_origin = Vector3(off.x - half, Y0, off.y - half)
 	var g := PackedFloat32Array()
 	g.resize(_nx * _ny * _nz)
-	var k := 0
+	if _skel == null:
+		var k0 := 0
+		for z in _nz:
+			for y in _ny:
+				for x in _nx:
+					g[k0] = _trunk_sdf(_origin + Vector3(x, y, z) * VOXEL)
+					k0 += 1
+		_sdf = g
+		return
+	# per row: the tube frame at that height; per voxel: s from the row's frame (the trunk is
+	# nearly straight here), then the distance from the ring polygons at (s, θ)
+	var inv := 1.0 / _scale
+	var rows: Array = []
+	for y in _ny:
+		var sy: float = _skel.s_at_height((_origin.y + y * VOXEL) * inv)
+		rows.append([sy, _skel.frame(sy)])
 	for z in _nz:
 		var pz := _origin.z + z * VOXEL
 		for y in _ny:
+			var row: Array = rows[y]
+			var sy: float = row[0]
+			var fr: Array = row[1]
+			var c: Vector3 = fr[0]
+			var t: Vector3 = fr[1]
+			var n: Vector3 = fr[2]
+			var b: Vector3 = fr[3]
 			var py := _origin.y + y * VOXEL
-			var c := _prof_center(py)
+			var k := (z * _ny + y) * _nx
 			for x in _nx:
-				var px := _origin.x + x * VOXEL
-				var dx := px - c.x
-				var dz := pz - c.y
-				g[k] = sqrt(dx * dx + dz * dz) - _prof_radius(py, atan2(dz, dx))
-				k += 1
+				var d := Vector3(_origin.x + x * VOXEL, py, pz) * inv - c
+				var qx := d.dot(n)
+				var qz := d.dot(b)
+				var sv := sy + d.dot(t)
+				g[k + x] = (sqrt(qx * qx + qz * qz) - _skel.poly_radius(sv, atan2(qz, qx))) * _scale
 	_sdf = g
 
 
@@ -515,16 +486,13 @@ var _bake_meshes := {}
 func bake_start(file: String, mesh: ArrayMesh, scale: float) -> void:
 	_scale = scale
 	_bake_key = band_key(file, scale)
-	var c: Dictionary = _model_cache(file, mesh)
-	_mesh_verts = c["verts"]
-	_mesh_idx = c["idx"]
+	_model_cache(file, mesh)
+	_load_skeleton(file)
+	_measure_trunk()
 	_bake_task = WorkerThreadPool.add_task(_bake_work)
 
 
 func _bake_work() -> void:
-	_measure_trunk(_mesh_verts, _mesh_idx)
-	_mesh_verts = PackedVector3Array()
-	_mesh_idx = PackedInt32Array()
 	_make_grid()
 	_bake_meshes = _mesh_chunks(_sdf, _all_chunks())
 
@@ -541,17 +509,14 @@ func bake_store() -> void:
 		var res: Array = _bake_meshes[c]
 		if not res.is_empty():
 			meshes[c] = _array_mesh(res)
-	var tex := _profile_textures()
-	_bands[_bake_key] = {"prof_r": _prof_r, "prof_c": _prof_c, "radius_base": radius_base,
+	_bands[_bake_key] = {"radius_base": radius_base,
 		"radius_top": radius_top, "lean": lean, "center0": center0, "nx": _nx, "ny": _ny, "nz": _nz,
-		"origin": _origin, "meshes": meshes, "tex_r": tex[0], "tex_c": tex[1], "sdf": _sdf}
+		"origin": _origin, "meshes": meshes, "sdf": _sdf}
 	_bake_meshes = {}
 
 
 ## Activation with a prepared band: measurements, material and the shared meshes.
 func _use_band(b: Dictionary, bark: ShaderMaterial) -> void:
-	_prof_r = b["prof_r"]
-	_prof_c = b["prof_c"]
 	radius_base = b["radius_base"]
 	radius_top = b["radius_top"]
 	lean = b["lean"]
@@ -562,12 +527,7 @@ func _use_band(b: Dictionary, bark: ShaderMaterial) -> void:
 	_origin = b["origin"]
 	# shared until the first hit writes into it (packed arrays copy on write)
 	_sdf = b["sdf"]
-	_mesh_verts = PackedVector3Array()
-	_mesh_idx = PackedInt32Array()
 	_wood_mat = _make_wood_material(bark)
-	_wood_mat.set_shader_parameter("prof_radius", b["tex_r"])
-	_wood_mat.set_shader_parameter("prof_center", b["tex_c"])
-	_wood_mat.set_shader_parameter("use_profile", 1.0)
 	var meshes: Dictionary = b["meshes"]
 	for c: Vector3i in meshes:
 		var mi := MeshInstance3D.new()
@@ -590,27 +550,22 @@ func _array_mesh(res: Array) -> ArrayMesh:
 	arrays[Mesh.ARRAY_VERTEX] = res[0]
 	arrays[Mesh.ARRAY_NORMAL] = res[1]
 	arrays[Mesh.ARRAY_INDEX] = res[2]
+	if res.size() >= 7:
+		# bark coordinates of the tube (_bark_attrs)
+		arrays[Mesh.ARRAY_TEX_UV] = res[3]
+		arrays[Mesh.ARRAY_TEX_UV2] = res[4]
+		arrays[Mesh.ARRAY_TANGENT] = res[5]
+		arrays[Mesh.ARRAY_COLOR] = res[6]
 	var am := ArrayMesh.new()
 	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	return am
-
-
-## The trunk profile as textures for the wood shader: [radii, centres].
-func _profile_textures() -> Array:
-	var ri := Image.create_from_data(PROF_B, PROF_K, false, Image.FORMAT_RF, _prof_r.to_byte_array())
-	var cdata := PackedFloat32Array()
-	for c in _prof_c:
-		cdata.append(c.x)
-		cdata.append(c.y)
-	var ci := Image.create_from_data(PROF_K, 1, false, Image.FORMAT_RGF, cdata.to_byte_array())
-	return [ImageTexture.create_from_image(ri), ImageTexture.create_from_image(ci)]
 
 
 func _mesh_chunks(g: PackedFloat32Array, list: Array[Vector3i]) -> Dictionary:
 	var out := {}
 	for c in list:
 		var res := SN.build_chunk(g, _nx, _ny, _nz, c.x, c.y, c.z, CHUNK, VOXEL, _origin)
-		out[c] = res
+		out[c] = _bark_attrs(res)
 	return out
 
 
@@ -659,11 +614,6 @@ func _on_prepared() -> void:
 	# trunk measurements arrived from the thread: the shader uses them too
 	for pname: String in ["lean", "center0", "radius_base", "radius_top"]:
 		_wood_mat.set_shader_parameter(pname, get(pname))
-	if not _prof_r.is_empty():
-		var tex := _profile_textures()
-		_wood_mat.set_shader_parameter("prof_radius", tex[0])
-		_wood_mat.set_shader_parameter("prof_center", tex[1])
-		_wood_mat.set_shader_parameter("use_profile", 1.0)
 	state = "standing"
 	prepared.emit()
 	if _want_reveal:
@@ -1219,15 +1169,8 @@ func _add_meshes(parent: Node3D, meshes: Dictionary, offset: Vector3) -> void:
 		var res: Array = meshes[c]
 		if res.is_empty():
 			continue
-		var arrays := []
-		arrays.resize(Mesh.ARRAY_MAX)
-		arrays[Mesh.ARRAY_VERTEX] = res[0]
-		arrays[Mesh.ARRAY_NORMAL] = res[1]
-		arrays[Mesh.ARRAY_INDEX] = res[2]
-		var am := ArrayMesh.new()
-		am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 		var mi := MeshInstance3D.new()
-		mi.mesh = am
+		mi.mesh = _array_mesh(res)
 		mi.position = offset
 		mi.material_override = _wood_mat
 		parent.add_child(mi)
