@@ -20,6 +20,7 @@ const AxeScript := preload("res://scripts/felling/axe.gd")
 const LoadingScreen := preload("res://scripts/ui/loading_screen.gd")
 const FellingTreeScript := preload("res://scripts/felling/felling_tree.gd")
 const WOOD_SHADER := preload("res://shaders/felling/felling_wood.gdshader")
+const BandCacheScript := preload("res://scripts/felling/band_cache.gd")
 ## The chopping block with the axe stuck in it, next to the door (outside).
 const AXE_BLOCK_POS := Vector2(6.3, 9.4)
 
@@ -1848,13 +1849,19 @@ func _prepare_test() -> void:
 					first_ready = t
 	var fel: Dictionary = forest.get("felling")
 	var ready := 0
+	var near_spot := 0
 	for ft: Node in fel.values():
 		if ft.call("is_ready"):
 			ready += 1
+		if Vector2((ft as Node3D).global_position.x - spot.x, (ft as Node3D).global_position.z - spot.z).length() < 25.0:
+			near_spot += 1
+	print("PREPARE: %d of them around the player (the others are kept near the cabin)" % near_spot)
 	print("PREPARE: main thread: preparing a tree at most %.1f ms, meshes per frame at most %.1f ms" % [
 		float(FellingTreeScript.setup_us_max) / 1000.0, float(FellingTreeScript.main_us_max) / 1000.0])
 	print("PREPARE: quality %s, %d trees prepared (%d ready) in 20 s, the first after %.1f s; worst frame %.0f ms, %d/%d frames over 33 ms" % [
 		QUALITY_NAMES[quality], fel.size(), ready, first_ready, worst * 1000.0, slow, frames])
+	var bc0: Vector3i = BandCacheScript.counts()
+	print("PREPARE: band cache while working: %d ready, %d building, %d queued, %.1f MB" % [bc0.x, bc0.y, bc0.z, BandCacheScript.memory_mb()])
 	# moving away: they are freed
 	var away := spot + Vector3(40.0, 0.0, -40.0)
 	away.y = _ground_y(away.x, away.z)
@@ -1862,6 +1869,13 @@ func _prepare_test() -> void:
 	holding_axe = false
 	await _wait(2.0)
 	print("PREPARE: after moving away %d prepared trees remain" % (forest.get("felling") as Dictionary).size())
+	# the band cache: what is ready, being built, queued; memory; then after the release grace
+	var bc: Vector3i = BandCacheScript.counts()
+	print("PREPARE: band cache %d ready, %d building, %d queued, %.1f MB (cap %.0f), built %d, evicted %d" % [bc.x, bc.y, bc.z,
+		BandCacheScript.memory_mb(), BandCacheScript.cap_mb, BandCacheScript.built, BandCacheScript.evicted])
+	await _wait(3.0)
+	bc = BandCacheScript.counts()
+	print("PREPARE: 3 s later: band cache %d ready, %.1f MB, evicted %d" % [bc.x, BandCacheScript.memory_mb(), BandCacheScript.evicted])
 	get_tree().quit()
 
 

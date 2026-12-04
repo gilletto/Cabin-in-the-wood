@@ -103,7 +103,7 @@ func _ready() -> void:
 	scatter.build_backdrop(self)
 	scatter.set_look(look)
 	# every tree of the forest ready for the axe: one band per (model, scale) pair
-	await _prepare_all_bands()
+	await _prepare_bands_near_cabin()
 	await _preload_near_cabin()
 	loading_done = true
 	loaded.emit()
@@ -115,6 +115,8 @@ func _process(delta: float) -> void:
 	if terrain == null:
 		return
 	_update_preparation(delta)
+	if loading_done:
+		BandCache.process()
 	if not _shaking.is_empty():
 		_update_shaking(delta)
 	var cam := get_viewport().get_camera_3d()
@@ -277,6 +279,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func set_quality(q: int) -> void:
 	quality = q
+	BandCache.cap_mb = CACHE_MB[clampi(q, 0, 2)]
 	if scatter != null:
 		scatter.set_quality(q)
 
@@ -297,17 +300,30 @@ func set_time(i: int) -> void:
 # --- Trees to fell (axe) ---------------------------------------------------------------
 
 const FellingTree := preload("res://scripts/felling/felling_tree.gd")
+const BandCache := preload("res://scripts/felling/band_cache.gd")
 
 ## Trees "detached" from the forest for the axe: index -> FellingTree.
 var felling := {}
 var _last_aimed := -1
-## Area around the player in which trees are prepared in the background (only
-## with the axe in hand): radius, max count, radius beyond which they are released.
-const PREP_RADIUS := [8.0, 12.0, 16.0]
+## Two levels (docs/design/destructible_trees.md, M2):
+##  - the band cache (band_cache.gd): one intact grid per (model, scale), prepared in the
+##    background by priority (aimed tree, trees in view, trees around the player), released
+##    beyond a larger radius (hysteresis), within a memory cap by quality (Low tighter);
+##  - FellingTree nodes, only with the axe in hand, for the trees nearest the player whose band
+##    is ready (they share it: creating one is instant).
+## Per quality Low / Medium / High:
+const PREP_VIEW_R := [15.0, 20.0, 25.0] ## trees in view within this radius get their band
+const PREP_NEAR_R := [8.0, 10.0, 12.0] ## around the player, behind too
+const PREP_OUT_R := [22.0, 30.0, 35.0] ## beyond this the band is no longer kept
+const CACHE_MB := [24.0, 40.0, 64.0] ## memory cap of the band cache
+const AIM_REST_MS := 150 ## the axe marker resting on a tree this long: it goes first
+const PREP_RADIUS := [8.0, 12.0, 16.0] ## FellingTree nodes (axe in hand)
 const PREP_MAX := [6, 10, 16]
-const PREP_RELEASE := 6.0 ## metres beyond the radius before releasing
+const PREP_RELEASE := 6.0 ## metres beyond the radius before releasing a FellingTree
 var prepare_enabled := false
 var _prep_timer := 0.0
+var _aim_idx := -1
+var _aim_since := 0
 
 
 func tree_from_hit(collider: Object, shape_idx: int) -> int:
@@ -380,6 +396,12 @@ func _update_shaking(delta: float) -> void:
 ## The tree aimed at with the axe: it is shown as soon as it is ready (the swap is
 ## invisible). The others shown but never hit go back to the forest (less drawing).
 func activate_tree(i: int) -> FellingTree:
+	var now := Time.get_ticks_msec()
+	if i != _aim_idx:
+		_aim_idx = i
+		_aim_since = now
+	elif now - _aim_since >= AIM_REST_MS:
+		_want_band(i, 0.0, 0.0)
 	var ft := _ensure_tree(i)
 	if ft == null:
 		return null
@@ -418,47 +440,63 @@ func _build_world(s: int) -> Array:
 	return result
 
 
-## Load time: the felling band of every (model, scale) pair used by the adult trees
-## (felling_tree.gd, "Bands shared..."), several at once in worker threads, a couple of
-## results turned into meshes per frame. Afterwards any tree is ready for the axe at
-## once (grid and meshes are shared until the first hit).
-func _prepare_all_bands() -> void:
-	var todo := {}
-	for t: Dictionary in scatter.trees:
-		if t.get("young", false) or not t.has("xf"):
-			continue
-		var s := (t["xf"] as Transform3D).basis.get_scale().x
-		var key := FellingTree.band_key(t["file"], s)
-		if not todo.has(key):
-			todo[key] = [t["file"], s]
-	var queue: Array = todo.values()
-	var n := queue.size()
-	var parallel := clampi(OS.get_processor_count() - 2, 2, 8)
-	var running: Array[FellingTree] = []
-	var done := 0
+## The band of tree i is wanted with this priority (band_cache.gd).
+func _want_band(i: int, prio: float, dist: float) -> void:
+	var t: Dictionary = scatter.trees[i]
+	var sc := (t["xf"] as Transform3D).basis.get_scale().x
+	BandCache.want(t["file"], sc, scatter.tree_mesh(t["file"]), prio, dist)
+
+
+func _fellable(t: Dictionary) -> bool:
+	return not t.get("young", false) and t.has("xf")
+
+
+## Load time: only the bands of the trees near the cabin, the first to be used (the rest is
+## prepared while playing, around the player). Several at once: the loading screen is up.
+func _prepare_bands_near_cabin() -> void:
+	BandCache.worker_script = FellingTree
+	# no cap while loading (an entry dropped before the others are ready would never end);
+	# the cap applies from the first frame of play
+	BandCache.cap_mb = 1e9
+	BandCache.max_builds = clampi(OS.get_processor_count() - 2, 2, 4)
+	BandCache.meshes_per_frame = 24
+	# the trees within PRELOAD_RADIUS of the cabin, and at least the ones _preload_near_cabin uses
+	var cand: Array = []
+	for i in scatter.trees.size():
+		var t: Dictionary = scatter.trees[i]
+		if _fellable(t):
+			cand.append([(t["pos"] as Vector2).distance_to(PRELOAD_CENTER), i])
+	cand.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	var near: Array[int] = []
+	for k in cand.size():
+		if cand[k][0] <= PRELOAD_RADIUS or k < int(PRELOAD_COUNT[clampi(quality, 0, 2)]):
+			near.append(cand[k][1])
 	var t0 := Time.get_ticks_msec()
-	while not queue.is_empty() or not running.is_empty():
-		while running.size() < parallel and not queue.is_empty():
-			var job: Array = queue.pop_front()
-			var b := FellingTree.new()
-			b.bake_start(job[0], scatter.tree_mesh(job[0]), job[1])
-			running.append(b)
-		loading_step.emit(0.66 + 0.3 * done / maxf(n, 1.0),
-			tr("Every tree is getting ready for the axe (%d/%d)") % [done, n])
+	while true:
+		BandCache.begin_tick()
+		var missing := 0
+		for i in near:
+			var t: Dictionary = scatter.trees[i]
+			_want_band(i, 3.0, (t["pos"] as Vector2).distance_to(PRELOAD_CENTER))
+			if not BandCache.is_ready(BandCache.key(t["file"], (t["xf"] as Transform3D).basis.get_scale().x)):
+				missing += 1
+		if missing == 0:
+			break
+		BandCache.process()
+		loading_step.emit(0.66 + 0.3 * (1.0 - float(missing) / maxf(near.size(), 1.0)),
+			tr("The trees near the cabin are getting ready for the axe"))
 		await get_tree().process_frame
-		var stored := 0
-		for b in running.duplicate():
-			if stored < 2 and b.bake_done():
-				b.bake_store()
-				running.erase(b)
-				b.free()
-				done += 1
-				stored += 1
-	print("FOREST: %d felling bands (model x scale) ready in %.1f s, grids %.0f MB" % [n, (Time.get_ticks_msec() - t0) / 1000.0, FellingTree.band_memory_mb()])
+	BandCache.max_builds = 1
+	BandCache.meshes_per_frame = 4
+	BandCache.cap_mb = CACHE_MB[clampi(quality, 0, 2)]
+	var c := BandCache.counts()
+	print("FOREST: %d felling bands near the cabin ready in %.1f s (%d trees within %.0f m), cache %.0f MB" % [c.x,
+		(Time.get_ticks_msec() - t0) / 1000.0, near.size(), PRELOAD_RADIUS, BandCache.memory_mb()])
 
 
 const PRELOAD_COUNT := [6, 12, 20]
 const PRELOAD_CENTER := Vector2(0.0, 3.0)
+const PRELOAD_RADIUS := 18.0 ## bands prepared at load around the cabin
 const PRELOAD_PARALLEL := 3
 
 
@@ -488,6 +526,7 @@ func _preload_near_cabin() -> void:
 				continue
 			ft.set_meta("keep", true)
 			running.append(ft)
+		BandCache.process()
 		await get_tree().process_frame
 		for ft: FellingTree in running.duplicate():
 			if ft.is_ready():
@@ -498,62 +537,83 @@ func _preload_near_cabin() -> void:
 	print("FOREST: %d trees near the cabin ready for the axe in %.1f s" % [n, (Time.get_ticks_msec() - t0) / 1000.0])
 
 
-## Every half second: prepares the next tree in the area (one at a time, the
-## nearest, preferring those in front), releases the far ones never hit.
+## Four times a second: tells the band cache what is wanted and kept (priorities above), then
+## releases the far FellingTree nodes never hit and, with the axe in hand, creates the nodes
+## of the nearest trees whose band is ready (instant: they share it).
 func _update_preparation(delta: float) -> void:
 	_prep_timer -= delta
-	if _prep_timer > 0.0 or scatter == null:
+	if _prep_timer > 0.0 or scatter == null or not loading_done:
 		return
-	_prep_timer = 0.5
+	_prep_timer = 0.25
 	var cam := get_viewport().get_camera_3d()
 	if cam == null:
 		return
 	var q := clampi(quality, 0, 2)
-	var radius: float = PREP_RADIUS[q]
 	var here := Vector2(cam.global_position.x, cam.global_position.z)
-	var fwd3 := -cam.global_transform.basis.z
-	var fwd := Vector2(fwd3.x, fwd3.z).normalized()
-	# release: far and never hit
+	var view_r: float = PREP_VIEW_R[q]
+	var near_r: float = PREP_NEAR_R[q]
+	var out_r: float = PREP_OUT_R[q]
+	BandCache.max_builds = 2 if prepare_enabled else 1
+	BandCache.begin_tick()
+	if _aim_idx >= 0 and Time.get_ticks_msec() - _aim_since >= AIM_REST_MS:
+		_want_band(_aim_idx, 0.0, 0.0)
+	var trees: Array = scatter.trees
+	for i in trees.size():
+		var t: Dictionary = trees[i]
+		var p: Vector2 = t["pos"]
+		var d := p.distance_to(here)
+		if d > out_r or not _fellable(t):
+			continue
+		var sc := (t["xf"] as Transform3D).basis.get_scale().x
+		BandCache.keep(t["file"], sc, d)
+		if d <= view_r and cam.is_position_in_frustum((t["xf"] as Transform3D).origin + Vector3.UP * 1.0):
+			_want_band(i, 1.0 + d * 0.001, d)
+		elif d <= near_r:
+			_want_band(i, 2.0 + d * 0.001, d)
+	# FellingTree nodes: release far and never hit
+	var radius: float = PREP_RADIUS[q]
 	for j: int in felling.keys():
 		var ft: FellingTree = felling[j]
 		if not is_instance_valid(ft):
 			felling.erase(j)
 			continue
-		var d := Vector2(ft.global_position.x, ft.global_position.z).distance_to(here)
-		if d > radius + PREP_RELEASE and ft.hits == 0 and ft.is_ready() and j != _last_aimed and not ft.has_meta("keep"):
+		var dj := Vector2(ft.global_position.x, ft.global_position.z).distance_to(here)
+		if dj > radius + PREP_RELEASE and ft.hits == 0 and ft.is_ready() and j != _last_aimed and not ft.has_meta("keep"):
 			if ft.revealed:
 				scatter.show_tree(j)
 			ft.queue_free()
 			felling.erase(j)
-	if not prepare_enabled or not loading_done:
-		return
-	# one at a time: if one is being prepared, wait
+	# the limit counts only the trees prepared around the player: the ones kept near the cabin
+	# and the ones already hit have their own reasons to exist
+	var around := 0
 	for j: int in felling:
-		if not (felling[j] as FellingTree).is_ready():
-			return
-	if felling.size() >= int(PREP_MAX[q]):
+		var fj: FellingTree = felling[j]
+		if fj.hits == 0 and not fj.has_meta("keep"):
+			around += 1
+	if not prepare_enabled or around >= int(PREP_MAX[q]):
 		return
-	var best := -1
-	var best_score := 1e9
-	var trees: Array = scatter.trees
+	# the nearest trees with a ready band (in front counts more), two per tick at most
+	var fwd3 := -cam.global_transform.basis.z
+	var fwd := Vector2(fwd3.x, fwd3.z).normalized()
+	var cand: Array = []
 	for i in trees.size():
 		if felling.has(i):
 			continue
 		var t: Dictionary = trees[i]
-		if t.get("young", false) or not t.has("xf"):
+		if not _fellable(t):
 			continue
 		var p: Vector2 = t["pos"]
 		var d := p.distance_to(here)
-		if d > radius:
+		if d > radius or not BandCache.is_ready(BandCache.key(t["file"], (t["xf"] as Transform3D).basis.get_scale().x)):
 			continue
-		# in front counts more: a tree behind "is worth" further away
 		var ahead := fwd.dot((p - here) / maxf(d, 0.01))
-		var score := d * (1.6 - 0.6 * ahead)
-		if score < best_score:
-			best_score = score
-			best = i
-	if best >= 0:
-		_ensure_tree(best)
+		cand.append([d * (1.6 - 0.6 * ahead), i])
+	cand.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	for k in mini(2, cand.size()):
+		if around >= int(PREP_MAX[q]):
+			break
+		_ensure_tree(cand[k][1])
+		around += 1
 
 
 ## A tree being felled near a point (to aim at the stump or the trunk

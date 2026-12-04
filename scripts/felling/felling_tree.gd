@@ -156,13 +156,41 @@ func _setup(tree: Dictionary, mesh: ArrayMesh, meta: Dictionary, terrain_node: N
 	add_child(_band)
 	# until the wood is ready nothing of this node is seen: the forest tree stays
 	visible = false
-	var key := band_key(str(tree.get("file", "")), _scale)
-	if _bands.has(key):
-		# band prepared at load time: meshes and grid shared, ready next frame
-		_use_band(_bands[key], c["bark"])
-		_grid_ready.call_deferred()
-	else:
-		WorkerThreadPool.add_task(_build_grid)
+	# the band comes from the cache (band_cache.gd), prepared by the forest in the background:
+	# ready now, or as soon as it is built (polled in _process)
+	_band_key = BandCache.key(str(tree.get("file", "")), _scale)
+	_bark_src = c["bark"]
+	BandCache.acquire(_band_key)
+	_using_cache = true
+	_try_band()
+
+
+const BandCache := preload("res://scripts/felling/band_cache.gd")
+var _band_key := ""
+var _bark_src: ShaderMaterial = null
+var _using_cache := false
+
+
+## Takes the cached band if it is ready (then the tree is ready for the axe).
+func _try_band() -> bool:
+	if state != "preparing" or not BandCache.is_ready(_band_key):
+		return false
+	var t0 := Time.get_ticks_usec()
+	_use_band(BandCache.band(_band_key), _bark_src)
+	main_us_max = maxi(main_us_max, Time.get_ticks_usec() - t0)
+	_grid_ready()
+	return true
+
+
+## The cache entry is no longer needed by this tree (hit: it has its own grid now; or freed).
+func _release_band() -> void:
+	if _using_cache:
+		_using_cache = false
+		BandCache.release(_band_key)
+
+
+func _exit_tree() -> void:
+	_release_band()
 
 
 ## The world's north (-Z) in the tree frame of the standing tree.
@@ -221,9 +249,6 @@ func _one_instance(mesh: Mesh, custom: Color, node_name: String) -> MultiMeshIns
 	return mmi
 
 
-## Chunks ready to be turned into meshes, a few per frame (no stutter).
-var _mesh_queue: Array = []
-const MESHES_PER_FRAME := 6
 
 
 # --- Trunk shape: the skeleton's round tube (tree_skeleton.gd) -------------------------------
@@ -382,12 +407,6 @@ func _make_wood_material(bark_src: ShaderMaterial) -> ShaderMaterial:
 
 # --- SDF grid (in a thread) -------------------------------------------------------
 
-func _build_grid() -> void:
-	_make_grid()
-	var meshes := _mesh_chunks(_sdf, _all_chunks())
-	_apply_meshes.call_deferred(meshes, true)
-
-
 ## Every chunk origin of the grid.
 func _all_chunks() -> Array[Vector3i]:
 	var all: Array[Vector3i] = []
@@ -454,46 +473,30 @@ func _make_grid() -> void:
 	_sdf = g
 
 
-# --- Bands shared by all the trees with the same model and scale ----------------------
-# Profile, grid size and band meshes depend only on the model file and the scale, not
-# on where the tree stands. At load time the forest prepares one band per (file, scale)
-# pair it uses (bake_start / bake_done / bake_store, in worker threads): every tree is
-# then ready for the axe at once, because activating it shares the prepared grid and
-# meshes. The first hit copies the grid (packed arrays copy on write) and replaces the
-# meshes it touches with the tree's own (meshes are never written in place), so trees
-# never affect each other. Memory: the grids (~1 MB each, band_memory_mb()).
+# --- Band worker (band_cache.gd) ------------------------------------------------------
+# Profile, grid size and band meshes depend only on the model file and the scale, not on
+# where the tree stands: band_cache.gd keeps one band per (file, scale) pair and uses a bare
+# FellingTree (never added to the scene) as the worker that builds it in a thread. Trees share
+# the grid and the meshes; the first hit copies the grid (packed arrays copy on write) and
+# replaces the meshes it touches with the tree's own (meshes are never written in place), so
+# trees never affect each other and the cache can drop an entry at any time.
 
 ## Tree scales are rounded to this step (forest_scatter.gd), so few pairs exist.
 const SCALE_STEP := 0.05
-static var _bands := {} ## band_key -> prepared band (see bake_store)
 
 
 static func band_key(file: String, scale: float) -> String:
-	return "%s|%.2f" % [file, scale]
-
-
-static func band_count() -> int:
-	return _bands.size()
-
-
-## Memory held by the prepared grids (MB).
-static func band_memory_mb() -> float:
-	var n := 0
-	for b: Dictionary in _bands.values():
-		n += (b["sdf"] as PackedFloat32Array).size() * 4
-	return n / 1048576.0
+	return BandCache.key(file, scale)
 
 
 var _bake_task := -1
-var _bake_key := ""
 var _bake_meshes := {}
 
 
-## Load time, main thread: starts preparing the band of (file, scale) in a worker
-## thread. This object is only a worker: it is never added to the scene.
+## Main thread: starts building the band of (file, scale) in a worker thread.
+## This object is only a worker: it is never added to the scene.
 func bake_start(file: String, mesh: ArrayMesh, scale: float) -> void:
 	_scale = scale
-	_bake_key = band_key(file, scale)
 	_model_cache(file, mesh)
 	_load_skeleton(file)
 	_measure_trunk()
@@ -509,18 +512,23 @@ func bake_done() -> bool:
 	return _bake_task >= 0 and WorkerThreadPool.is_task_completed(_bake_task)
 
 
-## Main thread, after bake_done(): turns the result into shared meshes and textures.
-func bake_store() -> void:
+func bake_wait() -> void:
+	if _bake_task >= 0:
+		WorkerThreadPool.wait_for_task_completion(_bake_task)
+
+
+## Main thread, after bake_done(): the band, with the chunk meshes still as raw arrays
+## ("raw": [[chunk, arrays], ...]) for the cache to turn into meshes a few per frame.
+func bake_result() -> Dictionary:
 	WorkerThreadPool.wait_for_task_completion(_bake_task)
-	var meshes := {}
+	var raw: Array = []
 	for c: Vector3i in _bake_meshes:
 		var res: Array = _bake_meshes[c]
 		if not res.is_empty():
-			meshes[c] = _array_mesh(res)
-	_bands[_bake_key] = {"radius_base": radius_base,
-		"radius_top": radius_top, "lean": lean, "center0": center0, "nx": _nx, "ny": _ny, "nz": _nz,
-		"origin": _origin, "meshes": meshes, "sdf": _sdf}
+			raw.append([c, res])
 	_bake_meshes = {}
+	return {"radius_base": radius_base, "radius_top": radius_top, "lean": lean, "center0": center0,
+		"nx": _nx, "ny": _ny, "nz": _nz, "origin": _origin, "sdf": _sdf, "raw": raw}
 
 
 ## Activation with a prepared band: measurements, material and the shared meshes.
@@ -552,7 +560,7 @@ func _grid_ready() -> void:
 		reveal()
 
 
-func _array_mesh(res: Array) -> ArrayMesh:
+static func array_mesh(res: Array) -> ArrayMesh:
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = res[0]
@@ -577,13 +585,8 @@ func _mesh_chunks(g: PackedFloat32Array, list: Array[Vector3i]) -> Dictionary:
 	return out
 
 
-func _apply_meshes(meshes: Dictionary, first: bool) -> void:
-	if first:
-		for c: Vector3i in meshes:
-			if not (meshes[c] as Array).is_empty():
-				_mesh_queue.append([c, meshes[c]])
-		_mesh_queue.append(["end"])
-		return
+func _apply_meshes(meshes: Dictionary) -> void:
+	var t0 := Time.get_ticks_usec()
 	for c: Vector3i in meshes:
 		var res: Array = meshes[c]
 		var mi: MeshInstance3D = _chunks.get(c)
@@ -591,41 +594,14 @@ func _apply_meshes(meshes: Dictionary, first: bool) -> void:
 			if mi != null:
 				mi.mesh = null
 			continue
-		var am := _array_mesh(res)
+		var am := array_mesh(res)
 		if mi == null:
 			mi = MeshInstance3D.new()
 			mi.material_override = _wood_mat
 			_band.add_child(mi)
 			_chunks[c] = mi
 		mi.mesh = am
-
-
-## Turns a few chunks of the queue into meshes; when the queue is done the tree is ready.
-func _drain_queue() -> void:
-	var t0 := Time.get_ticks_usec()
-	_drain_queue_inner()
 	main_us_max = maxi(main_us_max, Time.get_ticks_usec() - t0)
-
-
-func _drain_queue_inner() -> void:
-	var n := 0
-	while not _mesh_queue.is_empty() and n < MESHES_PER_FRAME:
-		var item: Array = _mesh_queue.pop_front()
-		if item.size() == 1:
-			_on_prepared()
-			return
-		_apply_meshes({item[0]: item[1]}, false)
-		n += 1
-
-
-func _on_prepared() -> void:
-	# trunk measurements arrived from the thread: the shader uses them too
-	for pname: String in ["lean", "center0", "radius_base", "radius_top"]:
-		_wood_mat.set_shader_parameter(pname, get(pname))
-	state = "standing"
-	prepared.emit()
-	if _want_reveal:
-		reveal()
 
 
 ## Shows the tree to be felled in place of the forest one (as soon as it is ready).
@@ -745,6 +721,8 @@ func chop(point: Vector3, swing: Vector3, tilt_deg: float, power: float) -> bool
 		reveal()
 	if hits == 0:
 		_t_first = Time.get_ticks_msec() / 1000.0
+		# from now on the tree has its own grid (copied on the first write): the cache may drop it
+		_release_band()
 	hits += 1
 	var inv := global_transform.affine_inverse()
 	var w := {"p": inv * point, "s": (inv.basis * swing).normalized(), "tilt": tilt_deg, "power": power}
@@ -790,7 +768,7 @@ func _job_done(g: PackedFloat32Array, meshes: Dictionary, an: Dictionary) -> voi
 		_busy = false
 		return
 	_sdf = g
-	_apply_meshes(meshes, false)
+	_apply_meshes(meshes)
 	held_frac = float(an["frac"])
 	hit_done.emit(an)
 	if state == "standing" or state == "creaking":
@@ -1178,7 +1156,7 @@ func _add_meshes(parent: Node3D, meshes: Dictionary, offset: Vector3) -> void:
 		if res.is_empty():
 			continue
 		var mi := MeshInstance3D.new()
-		mi.mesh = _array_mesh(res)
+		mi.mesh = array_mesh(res)
 		mi.position = offset
 		mi.material_override = _wood_mat
 		parent.add_child(mi)
@@ -1217,8 +1195,8 @@ func _ground(p: Vector3) -> float:
 
 
 func _process(delta: float) -> void:
-	if not _mesh_queue.is_empty():
-		_drain_queue()
+	if state == "preparing" and _using_cache:
+		_try_band()
 	if _stem == null:
 		return
 	if state == "falling":

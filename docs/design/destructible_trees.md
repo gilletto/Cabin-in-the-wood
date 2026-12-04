@@ -185,6 +185,26 @@ Done in the existing generateBranch wrapper (:53-92).
 - tree_bark_clip: the discard (clip_below/clip_above in real metres, as today) applies only to fragments with COLOR limb == 0 and kind == 0.
 - The bake (forest._prepare_all_bands) is still there in M1, now fed by the analytic fill.
 
+### M2 band cache (owner's rules, 2026-12-04; `scripts/felling/band_cache.gd`)
+The intact band depends only on (model, scale): one cache entry per pair, shared by every tree
+with that pair. Implemented before the lazy windows below, and kept by them.
+1. **What gets prepared, in priority order** (forest.gd `_update_preparation`, 4 times a second):
+   the tree aimed at (marker resting 0.15 s); trees in view within 15 / 20 / 25 m (Low / Medium /
+   High); trees around the player within 8 / 10 / 12 m, behind too; at start, the trees near the
+   cabin (within 18 m, during the loading screen).
+2. **Memory cap** by quality: 24 / 40 / 64 MB (grid + meshes).
+3. **What goes first**: entries whose trees are all beyond the release radius (22 / 30 / 35 m)
+   go after a 2 s grace (hysteresis with the prepare radii); over the cap, the entry of the
+   farthest trees goes first.
+4. **Never evicted**: entries in use by a FellingTree. A tree that was hit has its own grid
+   (copied on the first write) and releases its entry; hit and felled trees are never released.
+5. **Coming back**: a dropped entry is rebuilt in the background when its trees come back in range
+   (~0.1-0.5 s per grid).
+6. **Bounded work**: 1 build at a time (2 with the axe in hand), 4 chunk meshes per frame; at load
+   2-4 builds and 24 meshes per frame (loading screen).
+7. FellingTree nodes (axe in hand, nearest trees) are created only when their band is ready, so
+   creating one is instant.
+
 ### M2: lazy windows, no bake
 - Delete `forest._prepare_all_bands` (forest.gd:425-457), the static `_bands`, `bake_*` and `_use_band` (:478-577). The load gets −25-30 s and −91 MB.
 - `_update_preparation` still creates FellingTree nodes (PREP_RADIUS/PREP_MAX unchanged) but no grid.
