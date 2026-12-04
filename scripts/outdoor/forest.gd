@@ -129,6 +129,10 @@ func _process(delta: float) -> void:
 		var snd := scatter.stream_sound
 		snd.global_position = target if snd.global_position.distance_to(target) > 8.0 \
 			else snd.global_position.lerp(target, 0.5)
+		# inside the cabin the stream is quieter and muffled by the walls
+		var inside := _indoor_amount(cam.global_position)
+		snd.volume_db = lerpf(STREAM_DB, STREAM_DB - 14.0, inside)
+		snd.attenuation_filter_cutoff_hz = lerpf(5000.0, 700.0, inside)
 	# the boundary: a warning only on arrival (it re-arms when moving away)
 	if cam != null and loading_done:
 		var e := Scatter.edge_d(cam.global_position.x, cam.global_position.z)
@@ -144,6 +148,17 @@ func _process(delta: float) -> void:
 var _cam: Camera3D = null
 var _sound_timer := 0.0
 var _edge_armed := true
+const CabinBuilder := preload("res://scripts/level/cabin_builder.gd")
+const STREAM_DB := -2.0 ## the stream's volume outdoors (forest_scatter._add_stream_sound)
+
+
+## 1 well inside the cabin (always at the origin), 0 outdoors; it fades over the last
+## 0.6 m before the walls, so walking out of the door is gradual.
+func _indoor_amount(p: Vector3) -> float:
+	if p.y > CabinBuilder.H + 0.5:
+		return 0.0
+	var d := minf(minf(p.x - CabinBuilder.X0, CabinBuilder.X1 - p.x), minf(p.z - CabinBuilder.Z0, CabinBuilder.Z1 - p.z))
+	return clampf(d / 0.6, 0.0, 1.0)
 
 
 # --- Scene run on its own ------------------------------------------------------------------
