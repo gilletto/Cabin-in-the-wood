@@ -6,6 +6,10 @@
 // kind 0 = the main trunk tube, 1 = branch bark.
 #include "res://shaders/outdoor/wind.gdshaderinc"
 #include "res://shaders/outdoor/bark_map.gdshaderinc"
+#ifdef CLIP_BELOW
+#define PIECE_SLABS
+#include "res://shaders/outdoor/tree_piece.gdshaderinc"
+#endif
 
 uniform sampler2D bark_albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D bark_normal : hint_normal, filter_linear_mipmap, repeat_enable;
@@ -51,6 +55,17 @@ void vertex() {
 	if (limb_hidden(COLOR.r * 255.0)) {
 		VERTEX = vec3(0.0); // a broken branch: its triangles collapse to nothing
 	}
+#ifdef CLIP_BELOW
+	// a piece of a felled tree (tree_piece.gdshaderinc): branches of other pieces collapse; the
+	// tube far outside the piece's stretch too (two rings away at most 0.7 apart: whole triangles)
+	if (v_kind > 0.5) {
+		if (piece_branch_gone(piece_root(COLOR))) {
+			VERTEX = vec3(0.0);
+		}
+	} else if (UV2.x < piece_s.x - 0.8 || UV2.x > piece_s.y + 0.8) {
+		VERTEX = vec3(0.0);
+	}
+#endif
 }
 
 void fragment() {
@@ -59,6 +74,14 @@ void fragment() {
 	float h = v_local.y * v_scale;
 	if ((v_kind < 0.5 && h < clip_below) || h > clip_above) {
 		discard;
+	}
+	if (v_kind < 0.5) {
+		// the trunk tube: only the piece's stretch, and not where a window of wood replaces it
+		if (v_map.z < piece_s.x || v_map.z > piece_s.y || piece_tube_hidden(v_local)) {
+			discard;
+		}
+	} else if (piece_buried(v_local)) {
+		discard; // a twig's base buried in the trunk, inside a cut
 	}
 #endif
 	BarkMap bm = bark_map(v_map, v_scale);

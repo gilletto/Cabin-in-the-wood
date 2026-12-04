@@ -29,7 +29,7 @@ const MODE_NAMES := ["walk", "bench", "fireplace", "seated", "transition"]
 
 ## Command-line flags that belong to the cabin; all the other
 ## "--something" are workbench tests and start the workbench mode right away.
-const OWN_FLAGS := ["--fireplace", "--cabin", "--no-fireplace", "--looks", "--forest", "--no-forest", "--fell", "--axe", "--prepare", "--bark"]
+const OWN_FLAGS := ["--fireplace", "--cabin", "--no-fireplace", "--looks", "--forest", "--no-forest", "--fell", "--axe", "--prepare", "--bark", "--buck"]
 const OWN_PREFIXES := ["--lang=", "--seed=", "--autostart=", "--timeout=", "--stall=", "--shots=", "--time-scale=", "--look=", "--time-of-day=", "--quality=", "--species=", "--only-views="]
 
 const QUALITY_NAMES := ["Low", "Medium", "High"]
@@ -212,6 +212,8 @@ func _ready() -> void:
 		_prepare_test.call_deferred()
 	elif "--bark" in OS.get_cmdline_user_args():
 		_bark_test.call_deferred()
+	elif "--buck" in OS.get_cmdline_user_args():
+		_buck_test.call_deferred()
 	else:
 		hud.set_fade(1.0)
 		_start_after_loading()
@@ -1724,6 +1726,241 @@ func _fell_test() -> void:
 
 
 var TEST_TILT := 0.0
+
+
+# --- Test: godot --path . -- --buck --shots=<folder> [--species=beech] ---------------------------
+## Fells a tree near the cabin, then cuts the lying trunk across (bucking) at 2, 3 and 4 m from the
+## butt, from beside it, as the axe would (tree_piece.gd buck_aim + chop). Prints hits per cut,
+## timings, the pieces (size, mass, what they are good for) and how they rest on the ground.
+func _buck_test() -> void:
+	var want := "beech"
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--species="):
+			want = a.trim_prefix("--species=")
+	print("BUCK: start (species wanted: %s)" % want)
+	hud.set_fade(0.0)
+	player.mouse_sensitivity = 0.0
+	await _forest_ready()
+	var ft: Node3D = await _fell_quick(want)
+	if ft == null:
+		get_tree().quit()
+		return
+	var t_wait := 0.0
+	while ft.call("pieces").is_empty() and t_wait < 10.0:
+		await _wait(0.25)
+		t_wait += 0.25
+	var pieces: Array = ft.call("pieces")
+	if pieces.is_empty():
+		print("BUCK: no piece after the fall")
+		get_tree().quit()
+		return
+	var p0: Node3D = pieces[0]
+	var sk: RefCounted = ft.get("_skel")
+	var sc: float = ft.get("_scale")
+	var s_butt: float = p0.get("s_lo")
+	print("BUCK: tree %s, first piece %s" % [ft.get("species"), p0.call("info")])
+	await _buck_overview(ft, p0, "buck_00_lying")
+	var TreePieceS: GDScript = load("res://scripts/felling/tree_piece.gd")
+	var cut_no := 0
+	for along: float in [2.0, 3.0, 4.0]:
+		cut_no += 1
+		var s_cut := s_butt + along / sc
+		var piece: Node3D = null
+		for pc: Node3D in ft.call("pieces"):
+			var lo: float = -1e9 if pc.get("open_lo") else float(pc.get("s_lo"))
+			var hi: float = 1e9 if pc.get("open_hi") else float(pc.get("s_hi"))
+			if s_cut > lo and s_cut < hi:
+				piece = pc
+		if piece == null:
+			print("BUCK: cut %d at %.1f m: no piece there" % [cut_no, along])
+			continue
+		var space: Node3D = piece.get("space")
+		var fr: Array = sk.call("frame", s_cut)
+		var axis_w: Vector3 = space.global_transform * ((fr[0] as Vector3) * sc)
+		var tan_w: Vector3 = (space.global_transform.basis * (fr[1] as Vector3)).normalized()
+		var r: float = float(fr[4]) * sc
+		var side := tan_w.cross(Vector3.UP)
+		side.y = 0.0
+		side = side.normalized()
+		var stand := axis_w + side * (r + 0.75)
+		stand.y = _ground_y(stand.x, stand.z)
+		player.place(stand, 0.0)
+		player.look_toward(axis_w + Vector3.UP * r)
+		var eye := stand + Vector3.UP * 1.62
+		await _wait(0.5)
+		# aimed a little above the pith: once the V is deep, a ray at the top could pass over the
+		# last wood at the bottom of the cut
+		var top := axis_w + Vector3.UP * r * 0.2
+		var n_before: int = ft.call("pieces").size()
+		var hits := 0
+		var t0 := Time.get_ticks_msec()
+		var msg := ""
+		while hits < 50 and ft.call("pieces").size() == n_before:
+			var hp: Variant = piece.call("raycast", eye, (top - eye).normalized(), 3.5)
+			if hp == null:
+				msg = "ray missed"
+				break
+			var info: Dictionary = piece.call("buck_aim", hp, eye)
+			if not info.get("ok", false):
+				msg = str(info.get("msg", "?"))
+				await _until_idle(piece)
+				info = piece.call("buck_aim", hp, eye)
+				if not info.get("ok", false):
+					break
+			piece.call("chop", info, 0.85)
+			ft.call("add_litter", info["point"], -side, 0.85)
+			hits += 1
+			await _wait(0.12)
+			await _until_idle(piece)
+			if hits == 4:
+				player.look_toward(top)
+				await _wait(0.2)
+				await _shot("buck_%02d_cut_%d_notch" % [cut_no * 10, cut_no])
+		await _until_idle(piece)
+		var parted: bool = ft.call("pieces").size() > n_before
+		var held := -1.0
+		for w: RefCounted in piece.get("windows"):
+			if not w.band:
+				held = w.held_frac
+		print("BUCK: cut %d at %.1f m (diameter %.0f cm): %s after %d hits, %.1f s, %s" % [cut_no, along, r * 200.0,
+			"parted" if parted else "NOT parted (held %.0f%%)" % (held * 100.0), hits, (Time.get_ticks_msec() - t0) / 1000.0, msg])
+		await _wait(0.6)
+		player.look_toward(axis_w)
+		await _wait(0.2)
+		await _shot("buck_%02d_cut_%d_parted" % [cut_no * 10 + 1, cut_no])
+	await _wait(1.0)
+	print("BUCK: worker job max %.0f ms, split max %.0f ms, main thread max %.2f ms %s (us)" % [TreePieceS.get("job_ms_max"),
+		TreePieceS.get("split_ms_max"), float(TreePieceS.get("main_us_max")) / 1000.0, TreePieceS.get("main_us")])
+	var total_bytes := 0
+	for pc: Node3D in ft.call("pieces"):
+		var inf: Dictionary = pc.call("info")
+		total_bytes += int(pc.call("window_bytes"))
+		# how it rests: the trunk axis at its ends against the ground
+		var space: Node3D = pc.get("space")
+		var gaps: Array[String] = []
+		for sv: float in [float(inf["s_lo"]) if not pc.get("open_lo") else s_butt + 0.3 / sc, float(inf["s_hi"]) if not pc.get("open_hi") else s_butt + 6.0 / sc]:
+			var f2: Array = sk.call("frame", sv)
+			var wp: Vector3 = space.global_transform * ((f2[0] as Vector3) * sc)
+			gaps.append("%.0f" % ((wp.y - float(f2[4]) * sc - _ground_y(wp.x, wp.z)) * 100.0))
+		print("BUCK: %s  %.2f-%.2f m from the butt  length %.2f m  d %.0f-%.0f cm  %.0f kg  %s  carry %s  fire %s  limbs %s twigs %d  windows %d  under it %s cm" % [pc.name,
+			(float(inf["s_lo"]) - s_butt) * sc, (float(inf["s_hi"]) - s_butt) * sc, inf["length"], float(inf["d_min"]) * 100.0, float(inf["d_max"]) * 100.0,
+			inf["mass"], inf["label"], inf["carry"], inf["fire_ok"], inf["branches"], inf["twigs"], inf["windows"], ", ".join(gaps)])
+	print("BUCK: pieces %d, window grids %.2f MB" % [ft.call("pieces").size(), total_bytes / 1048576.0])
+	await _buck_overview(ft, p0, "buck_90_pieces")
+	# the cut ends, close
+	var k := 0
+	for pc: Node3D in ft.call("pieces"):
+		for w: RefCounted in pc.get("windows"):
+			if w.band or k >= 3:
+				continue
+			var space: Node3D = pc.get("space")
+			var c: Vector3 = space.global_transform * (w.xf as Transform3D).origin
+			var ax: Vector3 = (space.global_transform.basis * (w.xf as Transform3D).basis.y).normalized()
+			var side2 := ax.cross(Vector3.UP).normalized()
+			# from beyond the cut end (the side of the piece that is not there), a little aside
+			var from := c + ax * (0.75 if float(w.s_k) >= float(pc.get("s_hi")) - 0.01 else -0.75) + side2 * 0.35
+			from.y = _ground_y(from.x, from.z)
+			player.place(from, 0.0)
+			player.look_toward(c)
+			await _wait(0.4)
+			await _shot("buck_%02d_end_%d" % [91 + k, k])
+			k += 1
+	print("BUCK: end")
+	get_tree().quit()
+
+
+## A wide view of the felled tree from the side.
+func _buck_overview(ft: Node3D, p0: Node3D, shot_name: String) -> void:
+	var space: Node3D = p0.get("space")
+	var sk: RefCounted = ft.get("_skel")
+	var sc: float = ft.get("_scale")
+	var s_mid: float = float(p0.get("s_lo")) + 3.0 / sc
+	var fr: Array = sk.call("frame", s_mid)
+	var mid: Vector3 = space.global_transform * ((fr[0] as Vector3) * sc)
+	var tan_w: Vector3 = (space.global_transform.basis * (fr[1] as Vector3)).normalized()
+	var side := tan_w.cross(Vector3.UP).normalized()
+	var from := mid + side * 4.5 - tan_w * 1.0
+	from.y = _ground_y(from.x, from.z)
+	player.place(from, 0.0)
+	player.look_toward(mid)
+	await _wait(0.6)
+	await _shot(shot_name)
+
+
+## Fells the nearest adult tree of a species (12+ m from the cabin) as --fell does, without the
+## photos; returns it once it lies on the ground (or null).
+func _fell_quick(want: String) -> Node3D:
+	var sc: Variant = forest.get("scatter")
+	if sc == null:
+		print("FELL: no forest")
+		return null
+	var trees: Array = sc.get("trees")
+	var best := -1
+	var bd := 1e9
+	for i in trees.size():
+		var t: Dictionary = trees[i]
+		if t.get("young", false) or str(t["species"]) != want or not t.has("xf"):
+			continue
+		var d := (t["pos"] as Vector2).distance_to(Vector2(0.0, 3.0))
+		if d > 12.0 and d < bd:
+			bd = d
+			best = i
+	if best < 0:
+		print("FELL: no suitable tree")
+		return null
+	var ft: Node3D = forest.call("activate_tree", best)
+	while not ft.call("is_ready"):
+		await get_tree().process_frame
+	holding_axe = true
+	var base: Vector3 = ft.global_position
+	var toward := Vector3(-base.x, 0.0, 3.0 - base.z).normalized()
+	var side := toward.cross(Vector3.UP).normalized()
+	var r: float = ft.get("radius_top")
+	var stand := base + toward * (r + 0.85)
+	stand.y = _ground_y(stand.x, stand.z)
+	player.place(stand, 0.0)
+	player.look_toward(base + Vector3.UP * 0.9)
+	await _wait(0.3)
+	var eye := stand + Vector3.UP * 1.62
+	for round_i in 9:
+		for lat: float in [-0.55, -0.2, 0.2, 0.55]:
+			var level := round_i % 2 == 0
+			var h := 0.72 if level else 0.8 + 0.05 * (round_i / 2)
+			var tilt := 0.0 if level else 45.0
+			var aim := base + Vector3.UP * h + side * lat * r
+			var p: Variant = ft.call("raycast", eye, (aim - eye).normalized(), 3.0)
+			if p == null:
+				continue
+			var sw := (aim - eye)
+			sw.y = 0.0
+			var e2: Variant = ft.call("blade_entry", p, sw.normalized(), tilt)
+			ft.call("chop", e2 if e2 != null else p, sw.normalized(), tilt, 0.85)
+			await _wait(0.05)
+	await _until_idle(ft)
+	var stand2 := base - toward * (r + 0.85)
+	stand2.y = _ground_y(stand2.x, stand2.z)
+	player.place(stand2, 0.0)
+	var eye2 := stand2 + Vector3.UP * 1.62
+	var guard := 0
+	while ft.get("state") != "falling" and ft.get("state") != "fallen" and guard < 90:
+		for lat: float in [-0.6, -0.3, 0.0, 0.3, 0.6]:
+			var aim := base + Vector3.UP * 0.78 + side * lat * r
+			var p: Variant = ft.call("raycast", eye2, (aim - eye2).normalized(), 3.0)
+			if p == null:
+				continue
+			var sw := (aim - eye2)
+			sw.y = 0.0
+			var e2: Variant = ft.call("blade_entry", p, sw.normalized(), 0.0)
+			ft.call("chop", e2 if e2 != null else p, sw.normalized(), 0.0, 0.9)
+			guard += 1
+			await _wait(0.05)
+		await _until_idle(ft)
+	var w := 0.0
+	while not bool(ft.get("landed_settled")) and w < 20.0:
+		await _wait(0.25)
+		w += 0.25
+	print("FELL: %s down after %d back-cut hits, on the ground %s" % [ft.get("species"), guard, ft.get("landed_settled")])
+	return ft
 
 
 # --- Test: godot --path . -- --axe --shots=<folder> ---------------------------------

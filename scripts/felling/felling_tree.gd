@@ -26,6 +26,7 @@ const WOOD_SHADER := preload("res://shaders/felling/felling_wood.gdshader")
 const WOOD_SHADER_HIGH := preload("res://shaders/felling/felling_wood_high.gdshader")
 static var high_quality := false ## set by forest.gd from the quality (F4)
 const BARK_CLIP := preload("res://shaders/outdoor/tree_bark_clip.gdshader")
+const FOLIAGE_PIECE := preload("res://shaders/outdoor/foliage_piece.gdshader")
 
 const VOXEL := 0.012
 ## bottom of the band: below it stays the real foot of the model (with the roots of
@@ -214,8 +215,15 @@ func _north_in_tree() -> Vector3:
 static var _cache := {}
 
 
+## Drops the per-model caches (the forest is leaving: textures must go before the renderer does).
+static func clear_caches() -> void:
+	_cache.clear()
+
+
 ## For each tree file: the model with the trunk tube cut in the band
 ## (Y0..Y1, in real metres: valid for all scales), the foot alone, the original bark material.
+## Its bark and leaves use the piece variants (tree_piece.gdshaderinc): when the felled trunk is
+## cut, each piece draws this model keeping only its own part.
 static func _model_cache(file: String, mesh: ArrayMesh) -> Dictionary:
 	if _cache.has(file):
 		return _cache[file]
@@ -223,17 +231,23 @@ static func _model_cache(file: String, mesh: ArrayMesh) -> Dictionary:
 	var model := mesh.duplicate() as ArrayMesh
 	var foot: ArrayMesh = null
 	var bark: ShaderMaterial = null
+	var lut := _piece_lut(file)
 	for si in model.get_surface_count():
 		var mat := model.surface_get_material(si) as ShaderMaterial
+		if mat != null and mat.shader != null and mat.shader.resource_path.ends_with("foliage.gdshader"):
+			var leaves := ShaderMaterial.new()
+			leaves.shader = FOLIAGE_PIECE
+			_copy_params(mat, leaves)
+			leaves.set_shader_parameter("piece_lut", lut)
+			model.surface_set_material(si, leaves)
+			continue
 		if mat == null or mat.shader == null or not mat.shader.resource_path.ends_with("tree_bark.gdshader"):
 			continue
 		bark = mat
 		var clip := ShaderMaterial.new()
 		clip.shader = BARK_CLIP
-		for pinfo: Dictionary in RenderingServer.get_shader_parameter_list(mat.shader.get_rid()):
-			var v: Variant = mat.get_shader_parameter(pinfo["name"])
-			if v != null:
-				clip.set_shader_parameter(pinfo["name"], v)
+		_copy_params(mat, clip)
+		clip.set_shader_parameter("piece_lut", lut)
 		clip.set_shader_parameter("clip_below", Y1 - VOXEL * 1.5) # overlap the band (no gap where they meet)
 		model.surface_set_material(si, clip)
 		foot = ArrayMesh.new()
@@ -245,6 +259,51 @@ static func _model_cache(file: String, mesh: ArrayMesh) -> Dictionary:
 	var c := {"model": model, "foot": foot, "bark": bark}
 	_cache[file] = c
 	return c
+
+
+static func _copy_params(from: ShaderMaterial, to: ShaderMaterial) -> void:
+	for pinfo: Dictionary in RenderingServer.get_shader_parameter_list(from.shader.get_rid()):
+		var v: Variant = from.get_shader_parameter(pinfo["name"])
+		if v != null:
+			to.set_shader_parameter(pinfo["name"], v)
+
+
+## For the pieces of a felled tree (tree_piece.gdshaderinc): where on the main chain each branch
+## grows. Row 0: by owner limb id; rows 1+: by twig cluster id (256 per row). Values: s on the main
+## chain (model units) of the branch's root, following parents down to the trunk.
+static func _piece_lut(file: String) -> ImageTexture:
+	var sk: RefCounted = TreeSkeleton.for_model(file)
+	var chains: Array = sk.header.get("chains", []) if sk != null else []
+	var max_cl := 0
+	for ch: Dictionary in chains:
+		max_cl = maxi(max_cl, int(ch["cluster"]))
+	var rows := 2 + max_cl / 256
+	var data := PackedFloat32Array()
+	data.resize(256 * rows)
+	var by_id := {}
+	for ch: Dictionary in chains:
+		by_id[int(ch["id"])] = ch
+	for ch: Dictionary in chains:
+		var c: Dictionary = ch
+		var root := 0.0
+		for guard in 64:
+			var par := int(c["parent"])
+			if par < 0:
+				break
+			if par == 0:
+				root = float(c["parent_s"])
+				break
+			c = by_id.get(par, {})
+			if c.is_empty():
+				break
+		var lid := int(ch["limb"])
+		if lid > 0 and lid < 255:
+			data[lid] = root
+		var cl := int(ch["cluster"])
+		if cl > 0 and lid >= 255:
+			data[256 + cl] = root
+	var img := Image.create_from_data(256, rows, false, Image.FORMAT_RF, data.to_byte_array())
+	return ImageTexture.create_from_image(img)
 
 
 func _one_instance(mesh: Mesh, custom: Color, node_name: String) -> MultiMeshInstance3D:
@@ -337,63 +396,20 @@ func _trunk_sdf(p: Vector3) -> float:
 	return _skel.sdf(p / _scale, p.y / _scale) * _scale
 
 
-## Bark coordinates of Surface-Nets vertices (worker thread), as the tube's own vertices:
-## UV = (px, pz), UV2 = (s, r_nom) in model units, TANGENT around the trunk, COLOR.r = how much
-## the face looks outwards, COLOR.g = 1 on the original bark surface (decided here, on the exact
-## tube polygon: the shader's analytic radius differs by a few mm between two sides). On the original surface the
-## normal becomes the tube's analytic one: no flat facets, the same light as the tube.
+## Bark coordinates of Surface-Nets vertices (worker thread): sdf_window.gd bark_attrs (the band is
+## a window whose frame is the tree frame).
 func _bark_attrs(res: Array, g: PackedFloat32Array = PackedFloat32Array()) -> Array:
-	if res.is_empty() or _skel == null:
-		return res
-	var verts: PackedVector3Array = res[0]
-	var nor: PackedVector3Array = res[1]
-	var uv := PackedVector2Array()
-	var uv2 := PackedVector2Array()
-	var tan := PackedFloat32Array()
-	var col := PackedColorArray()
-	uv.resize(verts.size())
-	uv2.resize(verts.size())
-	tan.resize(verts.size() * 4)
-	col.resize(verts.size())
-	var inv := 1.0 / _scale
-	var outer_d := 0.004 * inv
-	for i in verts.size():
-		var pm := verts[i] * inv
-		var q: Vector3 = _skel.project(pm, pm.y)
-		var fr: Array = _skel.frame(q.x)
-		var th := atan2(q.z, q.y)
-		var er: Vector3 = (fr[2] as Vector3) * cos(th) + (fr[3] as Vector3) * sin(th)
-		var et: Vector3 = (fr[2] as Vector3) * -sin(th) + (fr[3] as Vector3) * cos(th)
-		uv[i] = Vector2(q.y, q.z)
-		uv2[i] = Vector2(q.x, fr[4])
-		tan[i * 4] = et.x
-		tan[i * 4 + 1] = et.y
-		tan[i * 4 + 2] = et.z
-		tan[i * 4 + 3] = -1.0
-		var radial := nor[i].dot(er)
-		var depth: float = _skel.poly_radius(q.x, th) - Vector2(q.y, q.z).length()
-		var on_surface := 0.0
-		if depth < outer_d and radial > 0.55:
-			nor[i] = _skel.surface_normal(q.x, th)
-			radial = 1.0
-			on_surface = 1.0
-		# how open the place is (1) or deep in a crack or a notch (0): the grid along the normal
-		var open := 1.0
-		if not g.is_empty() and on_surface < 0.5:
-			var occ := 0.0
-			for k in 3:
-				var dk := VOXEL * (k + 1) * 1.5
-				occ += maxf(dk - _sample_grid(g, verts[i] + nor[i] * dk), 0.0) / dk / float(k + 1)
-			open = clampf(1.0 - occ * 0.9, 0.0, 1.0)
-		var torn := 0.0
-		if not _torn_h.is_empty():
-			var cx := int(round((verts[i].x - _origin.x) / VOXEL))
-			var cz := int(round((verts[i].z - _origin.z) / VOXEL))
-			if cx >= 0 and cz >= 0 and cx < _nx and cz < _nz:
-				var th_y := _torn_h[cx + cz * _nx]
-				torn = 1.0 - smoothstep(0.04, 0.12, absf(verts[i].y - th_y))
-		col[i] = Color(clampf(radial, 0.0, 1.0), on_surface, open, torn)
-	return [verts, nor, res[2], uv, uv2, tan, col]
+	return _view(g).bark_attrs(res, g)
+
+
+const SdfWindow := preload("res://scripts/felling/sdf_window.gd")
+
+
+## The band grid g seen as an SDF window (sdf_window.gd), for its shared carving and meshing.
+func _view(g: PackedFloat32Array) -> RefCounted:
+	var w: RefCounted = SdfWindow.view(g, Vector3i(_nx, _ny, _nz), _origin, VOXEL, _skel, _scale)
+	w.torn = _torn_h
+	return w
 
 
 func _make_wood_material(bark_src: ShaderMaterial) -> ShaderMaterial:
@@ -608,11 +624,7 @@ static func array_mesh(res: Array) -> ArrayMesh:
 
 
 func _mesh_chunks(g: PackedFloat32Array, list: Array[Vector3i]) -> Dictionary:
-	var out := {}
-	for c in list:
-		var res := SN.build_chunk(g, _nx, _ny, _nz, c.x, c.y, c.z, CHUNK, VOXEL, _origin)
-		out[c] = _bark_attrs(res, g)
-	return out
+	return _view(g).mesh_chunks(g, list)
 
 
 func _apply_meshes(meshes: Dictionary) -> void:
@@ -851,77 +863,9 @@ func _apply_wedge(g: PackedFloat32Array, w: Dictionary) -> AABB:
 	var half_w := 0.065 # half of the blade edge
 	const EDGE_R := 0.15 # the blade's edge is curved: each bite is a scallop, ridges between bites
 	p0 += e * (float(hseed % 211) / 211.0 - 0.5) * 0.016
-	var cb := cos(BETA)
-	var sb := sin(BETA)
-	# the start point slightly outside the wood, so the blade really "enters"
-	var start := p0 - t * 0.01
-	var dmax := depth + 0.01
-	var mouth := dmax * tan(BETA) + 0.01
-	# box (in voxels) that contains the prism
-	var corners: Array[Vector3] = []
-	for a: float in [0.0, dmax]:
-		for b: float in [-half_w, half_w]:
-			for c: float in [0.0, mouth * side]:
-				corners.append(start + t * a + e * b + n * c)
-	var lo := corners[0]
-	var hi := corners[0]
-	for c in corners:
-		lo = lo.min(c)
-		hi = hi.max(c)
-	var i0 := ((lo - _origin) / VOXEL).floor() - Vector3.ONE
-	var i1 := ((hi - _origin) / VOXEL).ceil() + Vector3.ONE
-	var x0 := clampi(int(i0.x), 0, _nx - 1)
-	var y0 := clampi(int(i0.y), 0, _ny - 1)
-	var z0 := clampi(int(i0.z), 0, _nz - 1)
-	var x1 := clampi(int(i1.x), 0, _nx - 1)
-	var y1 := clampi(int(i1.y), 0, _ny - 1)
-	var z1 := clampi(int(i1.z), 0, _nz - 1)
-	if x1 <= x0 or y1 <= y0 or z1 <= z0:
-		return AABB()
-	var touched := false
-	for z in range(z0, z1 + 1):
-		for y in range(y0, y1 + 1):
-			var row := y * _nx + z * _nx * _ny
-			for x in range(x0, x1 + 1):
-				var q := _origin + Vector3(x, y, z) * VOXEL - start
-				var u := q.dot(t) # depth along the blade
-				var v := q.dot(n) * side # from the chip side
-				var we := absf(q.dot(e)) - half_w - 0.01
-				# the blade face is smooth but not flat (a slight wave); the cheek, where the chip
-				# split off along the fibres, is rough
-				var pw := q + Vector3(nseed, nseed * 0.37, nseed * 0.71)
-				var qe := q.dot(e)
-				var face := -v + qe * qe / (2.0 * EDGE_R) + (_vnoise3(pw * 70.0) - 0.5) * 0.0016
-				var cheek := v * cb + (u - dmax) * sb + (_vnoise3(Vector3(pw.x * 120.0, pw.y * 12.0, pw.z * 120.0)) - 0.5) * 0.007
-				var chip := maxf(maxf(face, u - dmax), maxf(cheek, we))
-				var k := row + x
-				var nd := maxf(g[k], -chip)
-				if nd != g[k]:
-					g[k] = nd
-					touched = true
-	if not touched:
-		return AABB()
-	return AABB(Vector3(x0, y0, z0), Vector3(x1 - x0, y1 - y0, z1 - z0))
-
-
-## Value noise in [0, 1] (thread-safe, no state): the roughness of the cut faces.
-static func _vnoise3(p: Vector3) -> float:
-	var i := p.floor()
-	var f := p - i
-	var u := f * f * (Vector3(3.0, 3.0, 3.0) - 2.0 * f)
-	var a := _h3(i)
-	var b := _h3(i + Vector3(1, 0, 0))
-	var c := _h3(i + Vector3(0, 1, 0))
-	var d := _h3(i + Vector3(1, 1, 0))
-	var e := _h3(i + Vector3(0, 0, 1))
-	var f2 := _h3(i + Vector3(1, 0, 1))
-	var g := _h3(i + Vector3(0, 1, 1))
-	var h := _h3(i + Vector3(1, 1, 1))
-	return lerpf(lerpf(lerpf(a, b, u.x), lerpf(c, d, u.x), u.y), lerpf(lerpf(e, f2, u.x), lerpf(g, h, u.x), u.y), u.z)
-
-
-static func _h3(i: Vector3) -> float:
-	return float(hash(Vector3i(int(i.x), int(i.y), int(i.z))) & 65535) / 65535.0
+	# the explicit blade frame (FELL mode: today's vectors); the chip flies off on the +n side
+	return _view(g).carve(g, {"p": p0, "t": t, "e": e, "n": n * side, "depth": depth, "beta": BETA,
+		"half_w": half_w, "edge_r": EDGE_R, "nseed": nseed})
 
 
 ## Trilinear sample of a grid like _sdf (thread-safe; outside: far = +1).
@@ -1504,48 +1448,10 @@ func _chip_color(cols: Array, rng: RandomNumberGenerator) -> Color:
 	return c.darkened(rng.randf_range(0.05, 0.3))
 
 
-## Keeps only the wood connected to the bottom (stump) or the top (trunk) of the grid,
-## following the neighbouring full voxels (6 directions). The rest is removed; returns
-## a few points of the removed pieces (for the chips).
+## Keeps only the wood connected to the bottom (stump) or the top (trunk) of the grid
+## (sdf_window.gd keep_connected); returns a few points of the removed pieces (for the chips).
 func _keep_connected(g: PackedFloat32Array, from_top: bool) -> PackedVector3Array:
-	var n := _nx * _ny * _nz
-	var layer := _nx * _ny
-	var seen := PackedByteArray()
-	seen.resize(n)
-	var q := PackedInt32Array()
-	q.resize(n)
-	var head := 0
-	var tail := 0
-	var ys := _ny - 1 if from_top else 0
-	for z in _nz:
-		for x in _nx:
-			var k := x + ys * _nx + z * layer
-			if g[k] < 0.0:
-				seen[k] = 1
-				q[tail] = k
-				tail += 1
-	while head < tail:
-		var k := q[head]
-		head += 1
-		var x := k % _nx
-		var y := (k / _nx) % _ny
-		var z := k / layer
-		for nb: int in [k - 1 if x > 0 else -1, k + 1 if x < _nx - 1 else -1,
-				k - _nx if y > 0 else -1, k + _nx if y < _ny - 1 else -1,
-				k - layer if z > 0 else -1, k + layer if z < _nz - 1 else -1]:
-			if nb >= 0 and seen[nb] == 0 and g[nb] < 0.0:
-				seen[nb] = 1
-				q[tail] = nb
-				tail += 1
-	var loose := PackedVector3Array()
-	var cnt := 0
-	for k in n:
-		if g[k] < 0.0 and seen[k] == 0:
-			g[k] = VOXEL * 0.5
-			cnt += 1
-			if cnt % 60 == 1 and loose.size() < 12:
-				loose.append(_origin + Vector3(k % _nx, (k / _nx) % _ny, k / layer) * VOXEL)
-	return loose
+	return _view(g).keep_connected(g, from_top)
 
 
 func _split_done(m_stem: Dictionary, m_stump: Dictionary, hinge3: Vector3, loose: PackedVector3Array, chips: Array = [], needles: Array = [], stem_grid := PackedFloat32Array()) -> void:
@@ -1980,6 +1886,7 @@ func _slide_off_stump() -> void:
 	var from_dir := (butt - c)
 	var to_dir := (target - c)
 	if from_dir.length() < 0.5 or to_dir.length() < 0.5:
+		_on_settled()
 		return
 	var q := Quaternion(from_dir.normalized(), to_dir.normalized())
 	var parent_inv := global_transform.affine_inverse()
@@ -1988,10 +1895,15 @@ func _slide_off_stump() -> void:
 		var r := Basis(Quaternion.IDENTITY.slerp(q, t))
 		var w := Transform3D(r, c - r * c) * stem_xf
 		_stem.transform = parent_inv * w, 0.0, 1.0, 0.5).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	tw.tween_callback(func() -> void: landed_settled = true)
+	tw.tween_callback(_on_settled)
 
 
 var landed_settled := false ## the trunk lies still on the ground (after sliding off the stump)
+
+
+func _on_settled() -> void:
+	landed_settled = true
+	_make_first_piece()
 
 
 ## The trunk on the ground: simple collision (capsule along the trunk).
@@ -2052,21 +1964,64 @@ func _trunk_body() -> StaticBody3D:
 	return body
 
 
-## The surface of the lying trunk along a ray (world), from the skeleton's tube: the point, or
-## null. Below the tear (the stump's side) there is no trunk.
+## The surface of the lying wood along a ray (world): the nearest point on any piece, or null.
 func lying_raycast(from: Vector3, dir: Vector3, max_dist: float) -> Variant:
-	if _stem == null or _skel == null:
-		return null
-	var to_stem := _stem.global_transform
-	var inv := to_stem.affine_inverse()
-	var o := inv * from
-	var d := (inv.basis * dir).normalized()
-	var t := 0.0
-	while t < max_dist:
-		var pt := o + d * t + _hinge3 # tree frame
-		var dist: float = _skel.sdf(pt / _scale, pt.y / _scale) * _scale
-		dist = maxf(dist, _hinge3.y - pt.y)
-		if dist < 0.003:
-			return to_stem * (pt - _hinge3)
-		t += maxf(dist * 0.9, 0.004)
-	return null
+	var best: Variant = null
+	for p in pieces():
+		var hit: Variant = p.call("raycast", from, dir, max_dist)
+		if hit != null and (best == null or from.distance_to(hit) < from.distance_to(best)):
+			best = hit
+	return best
+
+
+# --- The pieces (tree_piece.gd) -----------------------------------------------------------------
+# Once the trunk lies still it becomes the first TreePiece: the same model, band and fibres, now
+# owned by a body the axe can cut across (bucking). Every cut makes one more piece.
+
+const TreePieceScript := preload("res://scripts/felling/tree_piece.gd")
+
+
+## The trunk node (_stem, which fell) becomes piece 0: its children move into the piece's tree
+## space, its temporary collision goes.
+func _make_first_piece() -> void:
+	if _stem == null or _skel == null or _stem.has_meta("tree_piece"):
+		return
+	var piece: RigidBody3D = TreePieceScript.new()
+	var xf := _stem.global_transform
+	var old := _stem
+	old.name = "TrunkFalling"
+	piece.name = "Trunk"
+	add_child(piece)
+	piece.global_transform = xf
+	piece.call("init_piece", self, _hinge3, _skel.s_at_height(_hinge3.y / _scale), _skel.length, true, true)
+	var space: Node3D = piece.get("space")
+	for c in old.get_children():
+		if c.name == "TrunkBody":
+			continue
+		var n3 := c as Node3D
+		var lt := n3.transform
+		old.remove_child(c)
+		space.add_child(c)
+		n3.transform = Transform3D(lt.basis, lt.origin + _hinge3)
+	piece.call("adopt_model", _model)
+	# the band kept on the butt: a window of the piece (not cut again: the cut ends are the pieces')
+	if not _stem_grid.is_empty():
+		var w0: RefCounted = SdfWindow.view(_stem_grid, Vector3i(_nx, _ny, _nz), _origin, VOXEL, _skel, _scale)
+		w0.band = true
+		w0.sealed = true
+		w0.s_k = _skel.s_at_height((Y0 + Y1) * 0.5 / _scale)
+		w0.half_len = (Y1 - Y0) * 0.5
+		(piece.get("windows") as Array).append(w0)
+	piece.call("rebuild_body")
+	piece.call("_update_uniforms")
+	_stem = piece
+	old.queue_free()
+
+
+## The pieces of this felled tree.
+func pieces() -> Array:
+	var out: Array = []
+	for c in get_children():
+		if c.has_meta("tree_piece"):
+			out.append(c)
+	return out

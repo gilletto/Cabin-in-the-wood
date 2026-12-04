@@ -1,0 +1,731 @@
+extends RigidBody3D
+## A piece of a felled tree lying on the ground (docs/design/destructible_trees.md, sections 6-7).
+##
+## After the fall the whole trunk is one piece (felling_tree.gd _make_first_piece). The axe cuts it
+## across anywhere (bucking): each cut is a V, chopped from above with alternating faces, in an
+## SDF window of wood aligned with the trunk at that point (sdf_window.gd). When few fibres still
+## hold, the trunk parts: this piece keeps the stretch towards the butt, a new piece takes the rest,
+## and each keeps its half of the window as its cut end. Any piece can be cut again.
+##
+## What a piece draws:
+##  - the tree model (the same one-instance MultiMesh as the standing tree), keeping only its
+##    stretch of the trunk tube and the branches growing from it (tree_piece.gdshaderinc: instance
+##    uniforms set by _update_uniforms);
+##  - the meshes of its windows, in the tree frame (wood and bark, with the tube's bark coordinates).
+## Its collision: up to 8 cylinders along its stretch of the trunk (layer 1: you walk against it;
+## 64: the axe sees it). It is frozen: after a cut, a piece without branches settles on the ground
+## (both ends on the terrain), one with branches drops its cut end to the ground.
+##
+## Frames: the body's frame is the felled trunk's (the tree frame moved by the tear point `hinge`);
+## its child `space` is the tree frame itself (real metres), where the model and windows live.
+
+const SdfWindow := preload("res://scripts/felling/sdf_window.gd")
+const WoodRules := preload("res://scripts/felling/wood_rules.gd")
+const PIECE_LAYER := 64
+const MAX_WINDOWS := 3 ## cut ends plus the cut in progress (shader slots)
+const MAX_SHAPES := 8
+
+signal hit_done(held: float)
+## The trunk parted at this point (world): the pieces on both sides.
+signal split_done(world_point: Vector3, pieces: Array)
+signal chips_at(world_point: Vector3)
+
+var tree: Node3D = null ## the FellingTree this wood comes from
+var skel: RefCounted = null
+var scale_m := 1.0
+var species := "beech"
+var hinge := Vector3.ZERO ## tree frame: where the trunk tore off the stump (this body's origin)
+var s_lo := 0.0 ## the piece's stretch of the main chain (model units)
+var s_hi := 0.0
+var open_lo := false ## reaches the butt (the felling band, W0)
+var open_hi := false ## reaches the tip of the tree
+var windows: Array = [] ## SdfWindow: the band (butt), the cut ends, the cut in progress
+var model: MultiMeshInstance3D = null
+var space: Node3D = null
+var mass_kg := 0.0
+var length_m := 0.0
+var d_max := 0.0
+var d_min := 0.0
+var has_branches := false ## thick limbs still on it: they hold it up, it does not lie flat
+var twigs := 0 ## twig clusters still on it
+var hits := 0
+var settled := true
+
+var _busy := false
+var _queue: Array = []
+## the worker task running (its Callable holds the window: it must be waited for, or the window
+## outlives the script engine at exit and the game crashes on quit)
+var _task := -1
+var _aim_key := Vector4(1e9, 0, 0, 0)
+var _version := 0 ## changes with every change of the wood (aim cache)
+var _aim_cache := {}
+
+## for tests: the longest worker job and split (ms), the longest main-thread step (µs)
+static var job_ms_max := 0.0
+static var split_ms_max := 0.0
+static var main_us_max := 0
+static var main_us := {"aim": 0, "hit": 0, "split": 0} ## the same, by kind of step
+static var pieces_made := 0
+
+
+## Main thread. ft: the FellingTree; the stretch [s0, s1] of the main chain (model units).
+func init_piece(ft: Node3D, hinge3: Vector3, s0: float, s1: float, open0: bool, open1: bool) -> void:
+	tree = ft
+	skel = ft.get("_skel")
+	scale_m = float(ft.get("_scale"))
+	species = str(ft.get("species"))
+	hinge = hinge3
+	s_lo = s0
+	s_hi = s1
+	open_lo = open0
+	open_hi = open1
+	collision_layer = 1 | PIECE_LAYER
+	collision_mask = 1
+	freeze = true
+	freeze_mode = RigidBody3D.FREEZE_MODE_KINEMATIC
+	set_meta("tree_piece", self)
+	if space == null:
+		space = Node3D.new()
+		space.name = "Tree"
+		space.position = -hinge
+		add_child(space)
+	pieces_made += 1
+
+
+## A model for this piece: the felled tree's MultiMesh, with the same instance data.
+func make_model(src: MultiMeshInstance3D) -> void:
+	model = MultiMeshInstance3D.new()
+	model.name = "Model"
+	# shared (one instance, the same wind phase and crown shake); duplicating it would read its
+	# buffer back from the video card (a ~30 ms stall)
+	model.multimesh = src.multimesh
+	model.cast_shadow = src.cast_shadow
+	for p: String in ["hidden_limbs", "moss_north", "wind_amount"]:
+		var v: Variant = src.get_instance_shader_parameter(p)
+		if v != null:
+			model.set_instance_shader_parameter(p, v)
+	space.add_child(model)
+
+
+## Takes an existing model node (the first piece: the felled tree's own).
+func adopt_model(m: MultiMeshInstance3D) -> void:
+	model = m
+
+
+# --- Shape, mass, branches -------------------------------------------------------------------
+
+## The stretch where there is trunk to stand on: from the tear (or the cut) up to where it gets
+## thinner than 4 cm.
+func _solid_range() -> Vector2:
+	var a := s_lo
+	if open_lo:
+		a = maxf(a, skel.s_at_height(hinge.y / scale_m))
+	var b := s_hi
+	for i in skel.rs.size():
+		if skel.rs[i] > a and skel.rr[i] * scale_m < 0.04:
+			b = minf(b, skel.rs[i])
+			break
+	return Vector2(a, maxf(b, a + 0.01))
+
+
+## Collision cylinders along the stretch, mass and centre of mass, size, branches.
+func rebuild_body() -> void:
+	for c in get_children():
+		if c is CollisionShape3D:
+			remove_child(c)
+			c.free()
+	var rg := _solid_range()
+	var pts: Array[Vector3] = []
+	var rads: Array[float] = []
+	var ss: Array[float] = [rg.x]
+	for i in skel.rs.size():
+		if skel.rs[i] > rg.x and skel.rs[i] < rg.y:
+			ss.append(skel.rs[i])
+	ss.append(rg.y)
+	var rho: float = WoodRules.GREEN_DENSITY.get(species, 950.0)
+	var mass := 0.0
+	var com := Vector3.ZERO
+	d_max = 0.0
+	d_min = 1e9
+	for k in ss.size():
+		var fr: Array = skel.frame(ss[k])
+		var c: Vector3 = (fr[0] as Vector3) * scale_m
+		var r: float = float(fr[4]) * scale_m * 1.02
+		pts.append(c)
+		rads.append(r)
+		d_max = maxf(d_max, r * 2.0)
+		d_min = minf(d_min, r * 2.0)
+		if k > 0:
+			var seg := c.distance_to(pts[k - 1])
+			var rm := (r + rads[k - 1]) * 0.5
+			var m := PI * rm * rm * seg * rho
+			mass += m
+			com += (c + pts[k - 1]) * 0.5 * m
+	mass_kg = maxf(mass, 0.5)
+	com = com / maxf(mass, 1e-6) if mass > 0.0 else pts[0]
+	length_m = (rg.y - rg.x) * scale_m
+	# merge into at most MAX_SHAPES cylinders of similar length
+	var total := 0.0
+	for k in range(1, pts.size()):
+		total += pts[k].distance_to(pts[k - 1])
+	var seg_len := maxf(total / MAX_SHAPES, minf(2.5, total))
+	var a := 0
+	var made := 0
+	while a < pts.size() - 1 and made < MAX_SHAPES:
+		var b := a + 1
+		var acc := pts[a].distance_to(pts[b])
+		while b < pts.size() - 1 and acc + pts[b].distance_to(pts[b + 1]) <= seg_len + 0.01:
+			acc += pts[b].distance_to(pts[b + 1])
+			b += 1
+		if made == MAX_SHAPES - 1:
+			b = pts.size() - 1
+		var pa: Vector3 = pts[a] - hinge
+		var pb: Vector3 = pts[b] - hinge
+		var y := (pb - pa).normalized()
+		var x := y.cross(Vector3.FORWARD if absf(y.z) < 0.9 else Vector3.RIGHT).normalized()
+		var rr := 0.0
+		for k in range(a, b + 1):
+			rr = maxf(rr, rads[k])
+		var cs := CollisionShape3D.new()
+		var cyl := CylinderShape3D.new()
+		cyl.radius = maxf(rr, 0.03)
+		cyl.height = maxf(pa.distance_to(pb), 0.02)
+		cs.shape = cyl
+		cs.transform = Transform3D(Basis(x, y, x.cross(y)), (pa + pb) * 0.5)
+		add_child(cs)
+		made += 1
+		a = b
+	mass = mass_kg
+	center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
+	center_of_mass = com - hinge
+	var nb := _count_branches()
+	has_branches = nb.x > 0
+	twigs = nb.y
+
+
+## Branches still on this piece: (thick limbs, twig clusters) growing from its stretch of the
+## trunk (not broken in the fall, not chopped off in a cut's mouth).
+func _count_branches() -> Vector2i:
+	var hidden: PackedInt32Array = tree.get("_hidden")
+	var n := Vector2i.ZERO
+	for ch: Dictionary in skel.header.get("chains", []):
+		if int(ch["parent"]) != 0:
+			continue
+		var ps := float(ch["parent_s"])
+		if (not open_lo and ps < s_lo) or (not open_hi and ps >= s_hi):
+			continue
+		var lid := int(ch["limb"])
+		if lid > 0 and lid < 255 and hidden.has(lid):
+			continue
+		var chopped := false
+		for w in windows:
+			if not w.band and absf(ps - w.s_k) < _mouth_s(w):
+				chopped = true
+		if not chopped:
+			if lid > 0 and lid < 255:
+				n.x += 1
+			else:
+				n.y += 1
+	return n
+
+
+## Half the mouth of a window's V, in s (model units): twigs rooted there were chopped off.
+func _mouth_s(w: RefCounted) -> float:
+	return (1.9 * float(w.radius) * tan(float(w.phi)) * 0.85) / scale_m
+
+
+# --- What the piece draws ------------------------------------------------------------------------
+
+func _update_uniforms() -> void:
+	if model == null:
+		return
+	var inv := 1.0 / scale_m
+	model.set_instance_shader_parameter("piece_s", Vector4(-1e6 if open_lo else s_lo, 1e6 if open_hi else s_hi, 0.0, 0.0))
+	var ws := Vector4.ZERO
+	var wh := Vector4.ZERO
+	var slot := 0
+	for w in windows:
+		if w.band or slot >= MAX_WINDOWS:
+			continue
+		var xf: Transform3D = w.xf
+		var c := xf.origin * inv
+		var ax := xf.basis.y.normalized()
+		ws[slot] = w.s_k
+		wh[slot] = _mouth_s(w)
+		model.set_instance_shader_parameter("win_a%d" % slot, Vector4(c.x, c.y, c.z, (float(w.half_len) - 1.5 * float(w.voxel)) * inv))
+		model.set_instance_shader_parameter("win_b%d" % slot, Vector4(ax.x, ax.y, ax.z, float(w.radius) * 0.97 * inv))
+		slot += 1
+	for k in range(slot, MAX_WINDOWS):
+		model.set_instance_shader_parameter("win_a%d" % k, Vector4.ZERO)
+	model.set_instance_shader_parameter("win_s", ws)
+	model.set_instance_shader_parameter("win_h", wh)
+
+
+## The meshes of a window (arrays from the worker) into its node; empty arrays remove a chunk.
+func _apply_window_meshes(w: RefCounted, meshes: Dictionary) -> void:
+	if w.node == null:
+		var nd := Node3D.new()
+		nd.name = "Cut"
+		space.add_child(nd)
+		w.node = nd
+	var mat: Material = tree.get("_wood_mat")
+	var axis: Vector3 = (w.xf as Transform3D).basis.y.normalized()
+	var nodes: Dictionary = w.chunk_nodes
+	for c: Vector3i in meshes:
+		var res: Array = meshes[c]
+		var mi: MeshInstance3D = nodes.get(c)
+		if res.is_empty():
+			if mi != null:
+				mi.mesh = null
+			continue
+		if mi == null:
+			mi = MeshInstance3D.new()
+			mi.material_override = mat
+			(w.node as Node3D).add_child(mi)
+			mi.set_instance_shader_parameter("grain_axis", axis)
+			nodes[c] = mi
+		mi.mesh = SdfWindow.array_mesh(res)
+
+
+## Moves a window (with its meshes) from another piece into this one.
+func _adopt_window(w: RefCounted) -> void:
+	windows.append(w)
+	if w.node != null:
+		(w.node as Node3D).reparent(space, false)
+
+
+# --- Aiming ---------------------------------------------------------------------------------------
+
+## Signed distance of the piece's wood at a tree-frame point (metres; < 0 inside).
+func _sdf_tree(p: Vector3) -> float:
+	for w in windows:
+		var l: Vector3 = (w.xf as Transform3D).affine_inverse() * p
+		if w.contains_local(l, float(w.voxel)):
+			return w.sample(w.grid, l)
+	var q: Vector3 = skel.project(p / scale_m, p.y / scale_m)
+	var d: float = (Vector2(q.y, q.z).length() - skel.poly_radius(q.x, atan2(q.z, q.y))) * scale_m
+	if open_lo:
+		d = maxf(d, hinge.y - p.y)
+	else:
+		d = maxf(d, (s_lo - q.x) * scale_m)
+	if not open_hi:
+		d = maxf(d, (q.x - s_hi) * scale_m)
+	return d
+
+
+## Where a ray (world) meets the piece's wood, or null.
+func raycast(from: Vector3, dir: Vector3, max_dist: float) -> Variant:
+	var to_tree := space.global_transform
+	var inv := to_tree.affine_inverse()
+	var o := inv * from
+	var d := (inv.basis * dir).normalized()
+	var t := 0.0
+	while t < max_dist:
+		var p := o + d * t
+		var dist := _sdf_tree(p)
+		if dist < 0.003:
+			return to_tree * p
+		t += maxf(dist * 0.9, 0.004)
+	return null
+
+
+## The cut in progress (a window not sealed yet), or null.
+func _active_window() -> RefCounted:
+	for w in windows:
+		if not w.band and not w.sealed:
+			return w
+	return null
+
+
+## A cut aimed at a world point, seen from the eye: where the blade would enter and how, or why
+## not. {ok, msg, point (world), t (blade travel, world), e (edge, world), half_w, s, down (tree
+## frame), sigma}.
+func buck_aim(world_point: Vector3, eye: Vector3) -> Dictionary:
+	var key := Vector4(world_point.x, world_point.y, world_point.z, float(_version))
+	if _aim_cache.size() > 0 and Vector3(key.x, key.y, key.z).distance_to(Vector3(_aim_key.x, _aim_key.y, _aim_key.z)) < 0.006 \
+			and key.w == _aim_key.w:
+		return _aim_cache
+	var t0 := Time.get_ticks_usec()
+	var out := _buck_aim(world_point, eye)
+	_note_us("aim", t0)
+	_aim_key = key
+	_aim_cache = out
+	return out
+
+
+func _buck_aim(world_point: Vector3, eye: Vector3) -> Dictionary:
+	var out := {"ok": false, "msg": "", "point": world_point, "t": Vector3.DOWN, "e": Vector3.RIGHT,
+		"half_w": 0.065, "s": 0.0, "down": Vector3.DOWN, "sigma": 0.0}
+	if not settled:
+		return out
+	var to_tree := space.global_transform
+	var inv := to_tree.affine_inverse()
+	var pt := inv * world_point
+	var eye_t := inv * eye
+	var s: float = skel.project(pt / scale_m, pt.y / scale_m).x
+	out["s"] = s
+	var w := _active_window()
+	var win: RefCounted = null
+	if w != null:
+		if absf(s - float(w.s_k)) * scale_m > float(w.half_len) + WoodRules.KERF_SNAP:
+			out["msg"] = "Finish the cut you started"
+			return out
+		win = w
+	else:
+		var fr: Array = skel.frame(s)
+		var tt: Vector3 = fr[1]
+		var up_t := (inv.basis * Vector3.UP).normalized()
+		var down := (pt - eye_t).normalized() - up_t * 0.6
+		down = down - tt * down.dot(tt)
+		if down.length() < 0.05:
+			down = -up_t
+		down = down.normalized()
+		win = SdfWindow.new()
+		win.setup_buck(skel, scale_m, s, down, WoodRules.BUCK_FACE_DEG)
+		var why := _cut_refused(win)
+		if why != "":
+			out["msg"] = why
+			return out
+		out["down"] = down
+	# which face of the V the blade comes down on: the shallower one, unless the aim is clearly on
+	# one side of the cut (then that side)
+	var sigma := _pick_face(win, s)
+	var entry: Variant = _face_entry_tree(win, sigma)
+	if entry == null:
+		sigma = -sigma
+		entry = _face_entry_tree(win, sigma)
+	if entry == null:
+		return out
+	var b: Basis = (win.xf as Transform3D).basis
+	out["point"] = to_tree * (entry as Vector3)
+	out["t"] = (to_tree.basis * (b * win.face_t(sigma))).normalized()
+	out["e"] = (to_tree.basis * b.z).normalized()
+	out["half_w"] = _half_w(win)
+	out["sigma"] = sigma
+	out["ok"] = true
+	return out
+
+
+func _pick_face(win: RefCounted, s_aim: float) -> float:
+	var mouth := 1.9 * float(win.radius) * tan(float(win.phi))
+	var off := (s_aim - float(win.s_k)) * scale_m
+	if absf(off) > mouth * 0.6 and int(win.hits) > 0:
+		return 1.0 if off < 0.0 else -1.0
+	var dep: Vector2 = win.depth
+	return 1.0 if dep.x <= dep.y else -1.0
+
+
+## The blade's entry on a face, in the tree frame (an existing window: its grid; a new one: the
+## intact piece).
+func _face_entry_tree(win: RefCounted, sigma: float) -> Variant:
+	var xf: Transform3D = win.xf
+	if not win.grid.is_empty():
+		var l: Variant = win.face_entry(win.grid, sigma)
+		return null if l == null else xf * (l as Vector3)
+	var t: Vector3 = win.face_t(sigma)
+	var len0 := (1.9 * float(win.radius) + 0.06) / cos(float(win.phi))
+	var start: Vector3 = win.apex_local() - t * len0
+	var d := 0.0
+	while d < len0:
+		var p := xf * (start + t * d)
+		var dist := _sdf_tree(p)
+		if dist < 0.002:
+			return p
+		d += maxf(dist * 0.8, 0.004)
+	return null
+
+
+func _half_w(win: RefCounted) -> float:
+	return float(win.radius) * 1.1 + 0.03
+
+
+## Why a new cut cannot start here ("" = it can).
+func _cut_refused(win: RefCounted) -> String:
+	var r := float(win.radius)
+	if r * 2.0 < WoodRules.BUCK_MIN_D:
+		return "Too thin for the axe here"
+	var hl := float(win.half_len) / scale_m
+	var a := float(win.s_k) - hl
+	var b := float(win.s_k) + hl
+	var lo: float = s_lo if not open_lo else skel.s_at_height(hinge.y / scale_m)
+	var hi: float = s_hi if not open_hi else skel.length
+	if a < lo or b > hi:
+		return "Too close to the end"
+	for w in windows:
+		var whl := float(w.half_len) / scale_m
+		if a < float(w.s_k) + whl and b > float(w.s_k) - whl:
+			return "Too close to the end" if w.band or w.sealed else "Too close to another cut"
+	if windows.size() >= MAX_WINDOWS + 1:
+		return "Too close to the end"
+	# a thick branch growing there: it must come off first (limbing comes with the next milestone)
+	var hidden: PackedInt32Array = tree.get("_hidden")
+	for ch: Dictionary in skel.header.get("chains", []):
+		var lid := int(ch["limb"])
+		if int(ch["parent"]) != 0 or lid <= 0 or lid >= 255 or hidden.has(lid):
+			continue
+		var gap := absf(float(ch["parent_s"]) - float(win.s_k)) * scale_m
+		if gap < float(win.half_len) + float(ch["root_r"]) * scale_m + WoodRules.LIMB_GUARD:
+			return "Cut off the branch first (coming soon)"
+	return ""
+
+
+# --- The hit ------------------------------------------------------------------------------------
+
+## An axe hit with the aim from buck_aim() and a power 0..1. False if it cannot be made.
+func chop(aim: Dictionary, power: float) -> bool:
+	if not aim.get("ok", false) or not settled:
+		return false
+	hits += 1
+	_queue.append({"s": aim["s"], "down": aim["down"], "sigma": aim["sigma"], "power": power, "hit": hits})
+	if not _busy:
+		_next_job()
+	return true
+
+
+func _next_job() -> void:
+	if _queue.is_empty():
+		_busy = false
+		return
+	_busy = true
+	var job: Dictionary = _queue.pop_front()
+	var win := _active_window()
+	var is_new := false
+	if win == null:
+		win = SdfWindow.new()
+		win.setup_buck(skel, scale_m, float(job["s"]), job["down"], WoodRules.BUCK_FACE_DEG)
+		if _cut_refused(win) != "":
+			_next_job()
+			return
+		is_new = true
+	_task = WorkerThreadPool.add_task(_job.bind(win, job, is_new))
+
+
+static func _note_us(kind: String, t0: int) -> void:
+	var us := Time.get_ticks_usec() - t0
+	main_us_max = maxi(main_us_max, us)
+	main_us[kind] = maxi(int(main_us[kind]), us)
+
+
+func _finish_task() -> void:
+	if _task >= 0:
+		WorkerThreadPool.wait_for_task_completion(_task)
+		_task = -1
+
+
+func _exit_tree() -> void:
+	_finish_task()
+
+
+## Worker: the bite (and the V's core popping out), the meshes it touched, the fibres; when few
+## hold, the split in two.
+func _job(win: RefCounted, job: Dictionary, is_new: bool) -> void:
+	var t0 := Time.get_ticks_usec()
+	var g: PackedFloat32Array
+	if is_new:
+		win.fill()
+		g = win.grid
+	else:
+		g = (win.grid as PackedFloat32Array).duplicate()
+	var sigma := float(job["sigma"])
+	if sigma == 0.0 or not is_new:
+		sigma = _pick_face(win, float(job["s"]))
+	var entry: Variant = win.face_entry(g, sigma)
+	if entry == null:
+		sigma = -sigma
+		entry = win.face_entry(g, sigma)
+	var box := AABB()
+	var dep: Vector2 = win.depth
+	var seed_i := int(job["hit"]) * 7919 + int(float(win.s_k) * 1000.0)
+	if entry != null:
+		var e_l := entry as Vector3
+		var b: Basis = (win.xf as Transform3D).basis
+		var hseed := hash(Vector3i(roundi(e_l.x * 1000.0), roundi(e_l.y * 1000.0), seed_i))
+		var j1 := (float(hseed & 1023) / 1023.0 - 0.5) * 0.07 # ±2°: facets, not one plane
+		var j2 := (float((hseed >> 10) & 1023) / 1023.0 - 0.5) * 0.05
+		var tl: Vector3 = win.face_t(sigma)
+		var el := Vector3(0.0, 0.0, 1.0)
+		tl = tl.rotated(el, j1).normalized()
+		el = el.rotated(tl, j2).normalized()
+		var nl := tl.cross(el).normalized()
+		if nl.dot(win.face_n(sigma)) < 0.0:
+			nl = -nl
+		var power := float(job["power"])
+		var bite: float = {"beech": 1.0, "oak": 0.85, "birch": 1.12, "spruce": 1.2}.get(species, 1.0)
+		var sweet := 1.15 if power > 0.72 and power < 0.95 else 1.0
+		var j3 := float((hseed >> 20) & 1023) / 1023.0 - 0.5
+		var depth := lerpf(0.022, 0.07, pow(clampf(power, 0.0, 1.0), 0.8)) * bite * sweet * (1.0 + j3 * 0.24) * WoodRules.BUCK_BITE
+		var p_tree: Vector3 = win.xf * (e_l + el * (float(hseed % 211) / 211.0 - 0.5) * 0.016)
+		box = win.carve(g, {"p": p_tree, "t": b * tl, "e": b * el, "n": b * nl, "depth": depth,
+			"beta": 0.6 + (float(hseed % 509) / 509.0 - 0.5) * 0.3, "half_w": _half_w(win), "edge_r": 2.0,
+			"nseed": float(hseed % 997)})
+		var tip := e_l + tl * depth
+		var d_top := tip.x + float(win.radius)
+		if sigma > 0.0:
+			dep.x = maxf(dep.x, d_top)
+		else:
+			dep.y = maxf(dep.y, d_top)
+	win.depth = dep
+	var pop: AABB = win.pop_core(g, float(seed_i % 997))
+	if pop.size != Vector3.ZERO:
+		box = pop if box.size == Vector3.ZERO else box.merge(pop)
+	var held: float = win.analyze_axial(g)
+	if held <= WoodRules.SNAP_HELD:
+		var halves: Array = win.split_halves(g, seed_i)
+		var wa := _clone(win, halves[0], halves[2])
+		var wb := _clone(win, halves[1], halves[2])
+		wa.crop_y()
+		wb.crop_y()
+		var ma: Dictionary = wa.mesh_chunks(wa.grid, wa.all_chunks())
+		var mb: Dictionary = wb.mesh_chunks(wb.grid, wb.all_chunks())
+		wa.torn = PackedFloat32Array()
+		wb.torn = PackedFloat32Array()
+		var ms := (Time.get_ticks_usec() - t0) / 1000.0
+		_split_done.call_deferred(win, wa, wb, ma, mb, halves[3], is_new, ms)
+		return
+	var dirty: Array[Vector3i] = win.all_chunks() if is_new else win.chunks_in(box)
+	var meshes: Dictionary = win.mesh_chunks(g, dirty)
+	var ms2 := (Time.get_ticks_usec() - t0) / 1000.0
+	_job_done.call_deferred(win, g, meshes, is_new, held, ms2)
+
+
+## A sealed copy of a window's frame with another grid (a half after the split).
+func _clone(w: RefCounted, g: PackedFloat32Array, tor: PackedFloat32Array) -> RefCounted:
+	var c := SdfWindow.new()
+	for p: String in ["xf", "nx", "ny", "nz", "voxel", "origin", "skel", "scale", "s_k", "radius",
+			"half_len", "half_xz", "phi", "depth", "hits"]:
+		c.set(p, w.get(p))
+	c.grid = g
+	c.torn = tor
+	c.sealed = true
+	return c
+
+
+func _job_done(win: RefCounted, g: PackedFloat32Array, meshes: Dictionary, is_new: bool, held: float, ms: float) -> void:
+	_finish_task()
+	var t0 := Time.get_ticks_usec()
+	job_ms_max = maxf(job_ms_max, ms)
+	win.grid = g
+	win.held_frac = held
+	win.hits = int(win.hits) + 1
+	_version += 1
+	if is_new:
+		windows.append(win)
+	_apply_window_meshes(win, meshes)
+	if is_new:
+		# in the same frame as its meshes: the tube gives way to the window
+		_update_uniforms()
+	_note_us("hit", t0)
+	hit_done.emit(held)
+	_next_job()
+
+
+## Main thread: the trunk parted. This piece keeps the stretch towards the butt with half A of the
+## window; a new piece takes the rest with half B.
+func _split_done(win: RefCounted, wa: RefCounted, wb: RefCounted, ma: Dictionary, mb: Dictionary,
+		loose: PackedVector3Array, is_new: bool, ms: float) -> void:
+	_finish_task()
+	var t0 := Time.get_ticks_usec()
+	split_ms_max = maxf(split_ms_max, ms)
+	_version += 1
+	_queue.clear() # hits still waiting were aimed at wood that is no longer there
+	if not is_new:
+		windows.erase(win)
+	if win.node != null:
+		(win.node as Node3D).queue_free()
+	var kerf := float(win.s_k)
+	var other: RigidBody3D = (get_script() as GDScript).new()
+	other.name = "Piece%d" % pieces_made
+	tree.add_child(other)
+	other.global_transform = global_transform
+	other.call("init_piece", tree, hinge, kerf, s_hi, false, open_hi)
+	other.call("make_model", model)
+	for w in windows.duplicate():
+		if not w.band and float(w.s_k) > kerf:
+			windows.erase(w)
+			other.call("_adopt_window", w)
+	s_hi = kerf
+	open_hi = false
+	windows.append(wa)
+	_apply_window_meshes(wa, ma)
+	(other.get("windows") as Array).append(wb)
+	other.call("_apply_window_meshes", wb, mb)
+	_update_uniforms()
+	other.call("_update_uniforms")
+	rebuild_body()
+	other.call("rebuild_body")
+	_note_us("split", t0)
+	var cut_world := space.global_transform * (win.xf as Transform3D).origin
+	for lp in loose:
+		chips_at.emit(space.global_transform * lp)
+	split_done.emit(cut_world, [self, other])
+	_busy = false
+	# both settle where they now rest
+	settle()
+	other.call("settle")
+
+
+# --- Settling on the ground --------------------------------------------------------------------
+
+## A piece without branches lays both ends on the ground; one with branches (they hold it up)
+## drops its cut end to the ground, turning about its far end. A short tween; frozen throughout.
+func settle() -> void:
+	var rg := _solid_range()
+	var to_tree := space.global_transform
+	var fa: Array = skel.frame(rg.x)
+	var fb: Array = skel.frame(rg.y)
+	var a: Vector3 = to_tree * ((fa[0] as Vector3) * scale_m)
+	var b: Vector3 = to_tree * ((fb[0] as Vector3) * scale_m)
+	var ra := float(fa[4]) * scale_m
+	var rb := float(fb[4]) * scale_m
+	var ga := _ground(a) + ra * 0.95
+	var gb := _ground(b) + rb * 0.95
+	var a2 := Vector3(a.x, ga, a.z)
+	var b2 := Vector3(b.x, gb, b.z)
+	if has_branches:
+		# the branches hold the far end (the crown): only the end towards the cut comes down
+		if open_lo:
+			return # the butt piece with branches: it lies as it fell
+		b2 = b
+	if a.distance_to(a2) < 0.01 and b.distance_to(b2) < 0.01:
+		return
+	var q := Quaternion((b - a).normalized(), (b2 - a2).normalized())
+	var w0 := global_transform
+	var w1 := Transform3D(Basis(q), Vector3.ZERO) * Transform3D(Basis(), -a)
+	w1 = Transform3D(Basis(), a2) * w1 * w0
+	if not has_branches:
+		# the ground between the ends may rise: lift so no point along the trunk sinks
+		var lift := 0.0
+		var to_tree2 := w1 * Transform3D(Basis(), -hinge)
+		for k in range(1, 6):
+			var sk := lerpf(rg.x, rg.y, k / 6.0)
+			var fr: Array = skel.frame(sk)
+			var p: Vector3 = to_tree2 * ((fr[0] as Vector3) * scale_m)
+			lift = maxf(lift, _ground(p) + float(fr[4]) * scale_m * 0.9 - p.y)
+		w1.origin += Vector3.UP * lift
+	settled = false
+	var tw := create_tween()
+	tw.tween_method(func(t: float) -> void:
+		global_transform = w0.interpolate_with(w1, t), 0.0, 1.0, 0.35).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.tween_callback(func() -> void: settled = true)
+
+
+func _ground(p: Vector3) -> float:
+	return float(tree.call("_ground", p))
+
+
+# --- Information --------------------------------------------------------------------------------
+
+## For tests and the overlay: size, mass and what the piece is good for.
+func info() -> Dictionary:
+	var c: Dictionary = WoodRules.classify(length_m, d_max, mass_kg)
+	c.merge({"s_lo": s_lo, "s_hi": s_hi, "length": length_m, "d_max": d_max, "d_min": d_min,
+		"mass": mass_kg, "branches": has_branches, "twigs": twigs, "windows": windows.size()})
+	return c
+
+
+## Memory of the windows' grids (bytes).
+func window_bytes() -> int:
+	var n := 0
+	for w in windows:
+		n += int(w.bytes())
+	return n

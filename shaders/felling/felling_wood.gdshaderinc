@@ -55,6 +55,9 @@ uniform float normal_strength = 1.0;
 // when the trunk falls (as in tree_bark.gdshaderinc, moss_north); otherwise world north
 uniform vec3 north_tree = vec3(0.0, 0.0, -1.0);
 uniform float use_north_tree = 0.0;
+// the trunk's direction in the tree frame: Y for the standing band; a window cut on a felled trunk
+// (tree_piece.gd) sets the chain's tangent there (faces across it show the end grain)
+instance uniform vec3 grain_axis = vec3(0.0, 1.0, 0.0);
 
 varying vec3 v_tree;
 varying vec3 v_tn;
@@ -159,9 +162,9 @@ void fragment() {
 		float kp = mix(1.0, smoothstep(bark_thickness + inner_bark - fw, bark_thickness + inner_bark + fw, depth), in_bark);
 		vec3 bark_c = bark_cut_color * (0.75 + 0.5 * vnoise2(pxz * 400.0 + vec2(0.0, s_m * 80.0)));
 		vec3 phloem_c = inner_bark_color * (0.85 + 0.3 * vnoise2(pxz * 250.0 + vec2(0.0, s_m * 30.0)));
-		// end grain (faces across the trunk) or side grain (along it). The tree frame's Y is the
-		// trunk (here it is nearly straight); BINORMAL would not do: it comes from the vertex normal
-		float e = smoothstep(0.55, 0.9, abs(normalize(v_tn).y));
+		// end grain (faces across the trunk) or side grain (along it): grain_axis is the trunk
+		// (nearly straight here); BINORMAL would not do: it comes from the vertex normal
+		float e = smoothstep(0.55, 0.9, abs(dot(normalize(v_tn), grain_axis)));
 		float torn = v_torn;
 		// wood: rings around the pith, slightly wavy (noise from the position, not the angle: the
 		// angle jumps at ±180° and drew a line through the pith); torn wood breaks them up

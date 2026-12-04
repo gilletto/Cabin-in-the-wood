@@ -452,6 +452,7 @@ func _build_world(s: int) -> Array:
 ## is static, its worker threads are waited for and its memory freed.
 func _exit_tree() -> void:
 	BandCache.clear()
+	FellingTree.clear_caches()
 
 
 ## The band of tree i is wanted with this priority (band_cache.gd).

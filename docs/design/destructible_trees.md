@@ -1,9 +1,8 @@
 # Destructible trees: design
 
-Status (2026-12-04, branch `feature/destructible-trees`): M1 done; M2 partly done (band cache with
-the owner's rules, the fall on the branches, realistic stumps, the lying trunk as a solid the axe
-aims at, its butt grid kept). Still open in M2: lazy windows (slab meshing), the explicit blade
-frame, FelledTree/TreePiece classes (they come with M3, when a trunk splits into pieces).
+Status (2026-12-04, branch `feature/destructible-trees`): M1 done; M2 done except the lazy
+standing windows (the band cache does that job for now); M3 first version done (see "M3 as built"
+below). Next: M4 limbing.
 Goal (owner): felled trees can be cut freely into pieces; branches come off at the junction;
 wood is carried on the shoulder to a woodpile behind the cabin, split on a block, and used
 inside for carving or the fireplace (whose bag will start empty). Sizes are parameters in
@@ -561,6 +560,37 @@ Test: --buck [--species=X]: fell, settle, then scripted chop() with BUCK frames 
 
 --woodstress: 3 trees, 40 cuts. Memory within budget, awake ≤ cap, F3 on Low within +1 ms of an idle standing forest.
 Done when: The player can cut a felled trunk freely into several pieces with the axe, with the cozy feel (warnings, never hard blocks). The tests pass on all 4 species, and the laptop stays within the main-thread and memory budgets.
+
+### M3 as built (2026-12-04)
+What differs from the plan above, and why:
+- **Windows** (`sdf_window.gd`): one class for the standing band (a view, frame = tree frame) and the
+  bucking windows (local Y = T at the kerf, local X = the direction the V is cut from). Carving,
+  meshing with bark attributes, the connected-wood flood fill are shared: the band uses them too
+  (the explicit blade frame of M2; --fell unchanged, 36 hits on the test beech).
+- **The V**: the first hit fixes the kerf and the V's direction. Each hit bites along one face
+  (alternating automatically, the shallower first; aiming clearly at one side picks that side); the
+  wedge between the faces pops out down to where both faces have gone. The edge spans the log's
+  width (cozy). The trunk parts at SNAP_HELD 15 % of fibres; the rest tears with ring slabs. Each
+  half is cropped to its wood rows (~0.4 MB per cut on a 30 cm beech).
+- **Pieces draw the whole tree model** (shared one-instance MultiMesh) and keep their part in the
+  shader (`tree_piece.gdshaderinc`): the tube by s range and window slabs, branches and leaves by
+  the s where they grow on the main chain (a per-model lookup texture from the .skel), twigs in a
+  cut's mouth chopped off, buried twig bases inside a window discarded. No TubeBuilder and no parts
+  cache yet: they are the optimization if many pieces are near (each piece costs the tree's
+  vertices again, most collapsed).
+- **Physics**: pieces are frozen kinematic bodies. After a cut a piece without thick limbs lays both
+  ends on the terrain (a short tween, lifted where the ground rises between them); one with limbs
+  drops only its cut end, turning about its far end. No dynamic pieces yet (they come with carry).
+- **Guards** (hints, never blocks of the axe itself): thick limb near the kerf ("Cut off the branch
+  first", until M4), too thin (< 8 cm), too close to an end or another cut, one cut in progress per
+  piece (MAX_WINDOWS 3: two cut ends plus the cut in progress).
+- **Worker tasks must be waited for**: a task whose Callable holds a script object (a window) and is
+  never waited for outlives the script engine and crashed the game on quit.
+- Measured (`--buck`, all four species): 5-14 hits per cut (birch 18 cm: 5, beech 28 cm: 8, spruce
+  35 cm: 8-9, oak 38 cm: 14); lengths within 1 cm of the plan; worker job ≤ 0.4 s, split ≤ 0.53 s;
+  main thread ≤ 1.9 ms.
+- Not done yet: hot/cold window compression, tape-mark snapping, the "will be kindling" hint, the F3
+  overlay of the aimed piece, the TubeBuilder parity test, --woodstress.
 
 ## M4 Limbing at the junction, crown and twigs
 Generator:

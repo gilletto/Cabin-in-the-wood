@@ -78,6 +78,11 @@ var _creak_cool := 0.0
 var _leaf_mat: StandardMaterial3D
 var _dust: CPUParticles3D
 var _forest_hooked := false
+# a felled trunk lying on the ground (tree_piece.gd): cut across from above (bucking)
+var _target_piece: Node3D = null
+var _locked_piece: Node3D = null
+var _buck := {} ## tree_piece.gd buck_aim(): entry point, blade travel t, edge e
+var _locked_buck := {}
 const LEAF_COLORS := {"beech": Color(0.82, 0.45, 0.14), "oak": Color(0.62, 0.45, 0.17),
 	"birch": Color(0.94, 0.78, 0.24), "spruce": Color(0.22, 0.28, 0.13)}
 
@@ -148,12 +153,15 @@ func _aim() -> void:
 	var q := PhysicsRayQueryParameters3D.create(from, from + fwd * (REACH + 1.5), 1)
 	var hit := _cam.get_world_3d().direct_space_state.intersect_ray(q)
 	var ft: FellingTree = null
-	# a felled trunk lying on the ground (felling_tree.gd _trunk_body)
+	_target_piece = null
+	# a piece of a felled trunk (tree_piece.gd)
+	if not hit.is_empty() and (hit["collider"] as Object).has_meta("tree_piece"):
+		_aim_piece((hit["collider"] as Object).get_meta("tree_piece") as Node3D, from, fwd)
+		return
+	# the trunk still sliding off the stump (felling_tree.gd _trunk_body): nothing to aim at yet
 	if not hit.is_empty() and (hit["collider"] as Object).has_meta("felling_tree"):
-		var lt := (hit["collider"] as Object).get_meta("felling_tree") as FellingTree
-		if is_instance_valid(lt) and lt.state == "fallen":
-			_aim_lying(lt, from, fwd)
-			return
+		_marker.visible = false
+		return
 	if not hit.is_empty() and forest != null and forest.has_method("tree_from_hit"):
 		var idx: int = forest.call("tree_from_hit", hit["collider"], int(hit.get("shape", -1)))
 		if idx >= 0:
@@ -202,20 +210,62 @@ func _aim() -> void:
 	_place_marker(point, sw, tilt(), _target_ok)
 
 
-## Aiming at a trunk lying on the ground: the marker on its surface. Cutting it (bucking) is the
-## next milestone (docs/design/destructible_trees.md, M3): for now the axe says so.
-func _aim_lying(lt: FellingTree, from: Vector3, fwd: Vector3) -> void:
-	var p: Variant = lt.lying_raycast(from, fwd, REACH + 1.2)
+## Aiming at a felled trunk lying on the ground: a cut across it, chopped from above in a V
+## (tree_piece.gd). The marker lies along the edge where the blade will enter; the piece says
+## why not, if it cannot be cut there.
+func _aim_piece(piece: Node3D, from: Vector3, fwd: Vector3) -> void:
+	var p: Variant = piece.call("raycast", from, fwd, REACH + 1.2)
 	if p == null:
 		_marker.visible = false
 		return
-	var point: Vector3 = p
-	var sw := fwd
-	sw.y = 0.0
-	sw = sw.normalized() if sw.length() > 0.01 else Vector3.FORWARD
+	var info: Dictionary = piece.call("buck_aim", p, from)
+	_target_piece = piece
+	_buck = info
+	var point: Vector3 = info["point"]
 	_target_point = point
-	_target_msg = "Cutting a fallen trunk: coming soon"
-	_place_marker(point, sw, tilt(), false)
+	_target_axis = point
+	_target_msg = str(info.get("msg", ""))
+	if not info.get("ok", false):
+		_place_marker_buck(p, info, false)
+		return
+	if from.distance_to(point) > REACH + 0.3:
+		_target_msg = "Get closer"
+	else:
+		_target_ok = true
+	_place_marker_buck(point, info, _target_ok)
+
+
+## The marker for a cut across a lying trunk: along the edge, as wide as the cut.
+func _place_marker_buck(point: Vector3, info: Dictionary, ok: bool) -> void:
+	var e: Vector3 = info.get("e", Vector3.RIGHT)
+	var t: Vector3 = info.get("t", Vector3.DOWN)
+	var n := t.cross(e).normalized()
+	var b := Basis(e, n, e.cross(n).normalized()).scaled_local(Vector3(float(info.get("half_w", 0.065)) * 2.0 / 0.13, 1.0, 1.0))
+	_marker.global_transform = Transform3D(b, point - t * 0.004)
+	_marker.visible = true
+	_marker_mat.albedo_color = Color(1.0, 0.97, 0.88, 0.75) if ok else Color(1.0, 0.35, 0.25, 0.7)
+
+
+## Handle for a chop from above: from the hands (in front of the chest, a little to the side of
+## the hit) to the head on the point.
+func _buck_handle(point: Vector3, from_side: float) -> Vector3:
+	var right := _cam.global_transform.basis.x
+	right.y = 0.0
+	right = right.normalized()
+	var hands := _cam.global_position + right * 0.12 * from_side + Vector3.DOWN * 0.55
+	var h := point - hands
+	return h.normalized() if h.length() > 0.05 else -_cam.global_transform.basis.z
+
+
+## Pose of the axe for the current target (locked: the hit in progress) along the arc.
+func _target_pose(locked: bool, back: float, hover: float) -> Transform3D:
+	if locked:
+		if _locked_piece != null:
+			return _arc_pose_t(_locked_point, _locked_buck["t"], _buck_handle(_locked_point, _locked_side), back, hover)
+		return _arc_pose(_locked_point, _locked_swing, _locked_tilt, _locked_handle, back, hover)
+	if _target_piece != null:
+		return _arc_pose_t(_target_point, _buck.get("t", Vector3.DOWN), _buck_handle(_target_point, _side_shown), back, hover)
+	return _arc_pose(_target_point, _swing_for(_target_point, _target_axis, _side_shown), _tilt_shown, _handle_for(_target_point, _side_shown), back, hover)
 
 
 ## Handle: from the hands (beside the eyes, on the side of the hit) to the head on the point.
@@ -292,7 +342,9 @@ func _begin_charge() -> void:
 	power = 0.0
 	_locked_side = 1.0 if side >= 0.0 else -1.0
 	_locked_tilt = tilt()
-	_locked_tree = _target_tree if _target_ok else null
+	_locked_tree = _target_tree if _target_ok and _target_piece == null else null
+	_locked_piece = _target_piece if _target_ok else null
+	_locked_buck = _buck.duplicate()
 	_locked_point = _target_point
 	_locked_handle = _handle_for(_target_point, _locked_side)
 	_locked_swing = _swing_for(_target_point, _target_axis, _locked_side) if _target_ok else -_cam.global_transform.basis.z
@@ -321,12 +373,13 @@ func _process(delta: float) -> void:
 	var k := 1.0 - exp(-delta * 14.0)
 	_side_shown = lerpf(_side_shown, side, k)
 	_tilt_shown = lerpf(_tilt_shown, tilt_deg, k)
-	var aiming := _target_ok and _target_tree != null
+	var aiming := _target_ok and (_target_tree != null or _target_piece != null)
+	var locked_any := _locked_tree != null or _locked_piece != null
 	match state:
 		"idle":
 			if aiming:
 				_back = lerpf(_back, READY_BACK, k)
-				_set_world(_arc_pose(_target_point, _swing_for(_target_point, _target_axis, _side_shown), _tilt_shown, _handle_for(_target_point, _side_shown), _back, HOVER), k)
+				_set_world(_target_pose(false, _back, HOVER), k)
 			else:
 				_back = READY_BACK
 				var bob := sin(Time.get_ticks_msec() * 0.0021) * 0.004
@@ -334,16 +387,16 @@ func _process(delta: float) -> void:
 		"charging":
 			var goal := lerpf(READY_BACK, RAISED_BACK, power)
 			_back = lerpf(_back, goal, 1.0 - exp(-delta * 18.0))
-			if _locked_tree != null:
-				_set_world(_arc_pose(_locked_point, _locked_swing, _locked_tilt, _locked_handle, _back, HOVER), 1.0)
+			if locked_any:
+				_set_world(_target_pose(true, _back, HOVER), 1.0)
 			else:
 				_axe.transform = _axe.transform.interpolate_with(_hold_pose().rotated_local(Vector3.RIGHT, deg_to_rad(-60.0 * power)), k)
 		"strike":
 			_t += delta / STRIKE_TIME
 			var e := _ease_in(minf(_t, 1.0))
 			_back = lerpf(_from_back, 0.0, e)
-			if _locked_tree != null:
-				_set_world(_arc_pose(_locked_point, _locked_swing, _locked_tilt, _locked_handle, _back, HOVER * (1.0 - e)), 1.0)
+			if locked_any:
+				_set_world(_target_pose(true, _back, HOVER * (1.0 - e)), 1.0)
 			else:
 				_axe.transform = _axe.transform.interpolate_with(_hold_pose().rotated_local(Vector3.RIGHT, deg_to_rad(40.0)), e)
 			if _t >= 1.0:
@@ -354,7 +407,7 @@ func _process(delta: float) -> void:
 		"stuck":
 			_t += delta / STUCK_TIME
 			var shake_k := (1.0 - _t) * 1.5
-			_set_world(_arc_pose(_locked_point, _locked_swing, _locked_tilt, _locked_handle, sin(_t * 50.0) * shake_k), 1.0)
+			_set_world(_target_pose(true, sin(_t * 50.0) * shake_k, 0.0), 1.0)
 			if _t >= 1.0:
 				state = "return"
 				_t = 0.0
@@ -362,8 +415,8 @@ func _process(delta: float) -> void:
 		"return":
 			_t += delta / BACK_TIME
 			_back = lerpf(_from_back, READY_BACK, _ease_out(minf(_t, 1.0)))
-			if _locked_tree != null and aiming:
-				_set_world(_arc_pose(_target_point, _swing_for(_target_point, _target_axis, _side_shown), _tilt_shown, _handle_for(_target_point, _side_shown), _back, HOVER * _ease_out(minf(_t, 1.0))), k)
+			if locked_any and aiming:
+				_set_world(_target_pose(false, _back, HOVER * _ease_out(minf(_t, 1.0))), k)
 			else:
 				_axe.transform = _axe.transform.interpolate_with(_hold_pose(), _ease_out(minf(_t, 1.0)))
 			if _t >= 1.0:
@@ -404,7 +457,13 @@ func _arc_pose(point: Vector3, swing: Vector3, tilt_d: float, handle: Vector3, b
 	var s := Vector3(swing.x, 0.0, swing.z).normalized()
 	var a := deg_to_rad(tilt_d)
 	var t := (s * cos(a) - Vector3.UP * sin(a)).normalized() # blade travel
-	var y := Vector3(handle.x, 0.0, handle.z).normalized()
+	return _arc_pose_t(point, t, Vector3(handle.x, 0.0, handle.z), back, hover)
+
+
+## The same with any blade travel t and handle direction (a chop from above, a lying trunk).
+func _arc_pose_t(point: Vector3, t: Vector3, handle: Vector3, back: float, hover := 0.0) -> Transform3D:
+	t = t.normalized()
+	var y := handle.normalized()
 	var z := (t - y * t.dot(y)).normalized()
 	var x := y.cross(z).normalized()
 	var b := Basis(x, y, z)
@@ -431,6 +490,9 @@ func _set_world(world: Transform3D, k: float) -> void:
 # --- The hit lands ----------------------------------------------------------------------
 
 func _impact() -> void:
+	if _locked_piece != null:
+		_impact_piece()
+		return
 	var ft := _locked_tree
 	if ft == null or not is_instance_valid(ft):
 		_play("axe_swish", _cam.global_position + -_cam.global_transform.basis.z, -12.0)
@@ -452,6 +514,42 @@ func _impact() -> void:
 		ft.branch_broke.connect(_on_branch_broke.bind(ft))
 		ft.landed.connect(_on_landed.bind(ft))
 		ft.chips_at.connect(func(pt: Vector3) -> void: _burst_chips(pt, Vector3.DOWN, 0.6, ft.species))
+
+
+## A hit on a lying trunk: the cut across it (tree_piece.gd chop).
+func _impact_piece() -> void:
+	var piece := _locked_piece
+	if not is_instance_valid(piece):
+		return
+	var ok: bool = piece.call("chop", _locked_buck, power)
+	if not ok:
+		_play("axe_swish", _cam.global_position + -_cam.global_transform.basis.z, -12.0)
+		return
+	_hit = true
+	var light := power < 0.4
+	var sp := str(piece.get("species"))
+	var t: Vector3 = _locked_buck.get("t", Vector3.DOWN)
+	_play("axe_hit_light" if light else "axe_hit", _locked_point, -2.0 if not light else -6.0)
+	_burst_chips(_locked_point, t, power, sp)
+	var ft: Node3D = piece.get("tree")
+	if is_instance_valid(ft):
+		ft.call("add_litter", _locked_point, -_cam.global_transform.basis.z, power)
+	shake.emit(0.2 + power * 0.4)
+	if not piece.is_connected("split_done", _on_piece_split):
+		piece.connect("split_done", _on_piece_split.bind(sp))
+		piece.connect("chips_at", func(pt: Vector3) -> void: _burst_chips(pt, Vector3.DOWN, 0.6, sp))
+
+
+## The trunk parted under the axe: a dry crack and a thud, chips.
+func _on_piece_split(point: Vector3, pieces: Array, sp: String) -> void:
+	_play_snap(point, 2.0)
+	_play("tree_thud", point, -6.0, 10.0)
+	_burst_chips(point, Vector3.DOWN, 1.0, sp)
+	shake.emit(0.5)
+	for p: Node in pieces:
+		if is_instance_valid(p) and not p.is_connected("split_done", _on_piece_split):
+			p.connect("split_done", _on_piece_split.bind(sp))
+			p.connect("chips_at", func(pt: Vector3) -> void: _burst_chips(pt, Vector3.DOWN, 0.6, sp))
 
 
 func _on_hit_done(_info: Dictionary, _ft: FellingTree) -> void:
