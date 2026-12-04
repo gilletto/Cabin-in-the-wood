@@ -23,6 +23,8 @@ extends Node3D
 
 const SN := preload("res://scripts/wood/surface_nets.gd")
 const WOOD_SHADER := preload("res://shaders/felling/felling_wood.gdshader")
+const WOOD_SHADER_HIGH := preload("res://shaders/felling/felling_wood_high.gdshader")
+static var high_quality := false ## set by forest.gd from the quality (F4)
 const BARK_CLIP := preload("res://shaders/outdoor/tree_bark_clip.gdshader")
 
 const VOXEL := 0.012
@@ -37,12 +39,17 @@ const FALL_HELD := 0.13 ## below this fraction of whole fibres the tree goes dow
 const CREAK_HELD := 0.3 ## below this it creaks
 
 ## Fresh wood colours per species (sapwood, heartwood, latewood).
+## Darker and warmer than they look on paper: freshly cut wood in daylight is not white
+## (compared with a photo of a real felled stump, 2026-12-04).
 const WOOD_COLORS := {
-	"beech": [Color(0.9, 0.78, 0.64), Color(0.86, 0.7, 0.56), Color(0.72, 0.56, 0.42)],
-	"oak": [Color(0.86, 0.74, 0.54), Color(0.7, 0.53, 0.33), Color(0.56, 0.4, 0.24)],
-	"birch": [Color(0.94, 0.88, 0.74), Color(0.9, 0.83, 0.68), Color(0.8, 0.7, 0.54)],
-	"spruce": [Color(0.94, 0.86, 0.66), Color(0.9, 0.8, 0.6), Color(0.76, 0.6, 0.4)],
+	"beech": [Color(0.76, 0.6, 0.46), Color(0.72, 0.55, 0.41), Color(0.58, 0.42, 0.3)],
+	"oak": [Color(0.72, 0.58, 0.4), Color(0.6, 0.44, 0.27), Color(0.46, 0.32, 0.19)],
+	"birch": [Color(0.82, 0.72, 0.56), Color(0.78, 0.66, 0.5), Color(0.66, 0.54, 0.38)],
+	"spruce": [Color(0.8, 0.68, 0.5), Color(0.76, 0.62, 0.45), Color(0.62, 0.47, 0.3)],
 }
+## Inner bark (phloem) per species: a thin warm ring under the bark.
+const INNER_BARK := {"beech": Color(0.45, 0.36, 0.22), "oak": Color(0.42, 0.28, 0.16),
+	"birch": Color(0.5, 0.38, 0.24), "spruce": Color(0.48, 0.3, 0.18)}
 ## Hardness: how deep the blade goes for the same hit (1 = beech).
 const BITE := {"beech": 1.0, "oak": 0.85, "birch": 1.12, "spruce": 1.2}
 
@@ -227,13 +234,13 @@ static func _model_cache(file: String, mesh: ArrayMesh) -> Dictionary:
 			var v: Variant = mat.get_shader_parameter(pinfo["name"])
 			if v != null:
 				clip.set_shader_parameter(pinfo["name"], v)
-		clip.set_shader_parameter("clip_below", Y1 - 0.01)
+		clip.set_shader_parameter("clip_below", Y1 - VOXEL * 1.5) # overlap the band (no gap where they meet)
 		model.surface_set_material(si, clip)
 		foot = ArrayMesh.new()
 		foot.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr if si == 0 else model.surface_get_arrays(si))
 		var fm := clip.duplicate() as ShaderMaterial
 		fm.set_shader_parameter("clip_below", -100.0)
-		fm.set_shader_parameter("clip_above", Y0 + 0.01)
+		fm.set_shader_parameter("clip_above", Y0 + VOXEL * 1.5)
 		foot.surface_set_material(0, fm)
 	var c := {"model": model, "foot": foot, "bark": bark}
 	_cache[file] = c
@@ -335,7 +342,7 @@ func _trunk_sdf(p: Vector3) -> float:
 ## the face looks outwards, COLOR.g = 1 on the original bark surface (decided here, on the exact
 ## tube polygon: the shader's analytic radius differs by a few mm between two sides). On the original surface the
 ## normal becomes the tube's analytic one: no flat facets, the same light as the tube.
-func _bark_attrs(res: Array) -> Array:
+func _bark_attrs(res: Array, g: PackedFloat32Array = PackedFloat32Array()) -> Array:
 	if res.is_empty() or _skel == null:
 		return res
 	var verts: PackedVector3Array = res[0]
@@ -370,17 +377,33 @@ func _bark_attrs(res: Array) -> Array:
 			nor[i] = _skel.surface_normal(q.x, th)
 			radial = 1.0
 			on_surface = 1.0
-		col[i] = Color(clampf(radial, 0.0, 1.0), on_surface, 0.0, 1.0)
+		# how open the place is (1) or deep in a crack or a notch (0): the grid along the normal
+		var open := 1.0
+		if not g.is_empty() and on_surface < 0.5:
+			var occ := 0.0
+			for k in 3:
+				var dk := VOXEL * (k + 1) * 1.5
+				occ += maxf(dk - _sample_grid(g, verts[i] + nor[i] * dk), 0.0) / dk / float(k + 1)
+			open = clampf(1.0 - occ * 0.9, 0.0, 1.0)
+		var torn := 0.0
+		if not _torn_h.is_empty():
+			var cx := int(round((verts[i].x - _origin.x) / VOXEL))
+			var cz := int(round((verts[i].z - _origin.z) / VOXEL))
+			if cx >= 0 and cz >= 0 and cx < _nx and cz < _nz:
+				var th_y := _torn_h[cx + cz * _nx]
+				torn = 1.0 - smoothstep(0.04, 0.12, absf(verts[i].y - th_y))
+		col[i] = Color(clampf(radial, 0.0, 1.0), on_surface, open, torn)
 	return [verts, nor, res[2], uv, uv2, tan, col]
 
 
 func _make_wood_material(bark_src: ShaderMaterial) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
-	m.shader = WOOD_SHADER
+	m.shader = WOOD_SHADER_HIGH if high_quality else WOOD_SHADER
 	var cols: Array = WOOD_COLORS.get(species, WOOD_COLORS["beech"])
 	m.set_shader_parameter("sap_color", cols[0])
 	m.set_shader_parameter("heart_color", cols[1])
 	m.set_shader_parameter("late_color", cols[2])
+	m.set_shader_parameter("inner_bark_color", INNER_BARK.get(species, INNER_BARK["beech"]))
 	m.set_shader_parameter("lean", lean)
 	m.set_shader_parameter("center0", center0)
 	m.set_shader_parameter("radius_base", radius_base)
@@ -588,7 +611,7 @@ func _mesh_chunks(g: PackedFloat32Array, list: Array[Vector3i]) -> Dictionary:
 	var out := {}
 	for c in list:
 		var res := SN.build_chunk(g, _nx, _ny, _nz, c.x, c.y, c.z, CHUNK, VOXEL, _origin)
-		out[c] = _bark_attrs(res)
+		out[c] = _bark_attrs(res, g)
 	return out
 
 
@@ -807,16 +830,27 @@ func _apply_wedge(g: PackedFloat32Array, w: Dictionary) -> AABB:
 	var power := float(w["power"])
 	var e := Vector3.UP.cross(s).normalized()
 	var t := (s * cos(tilt) - Vector3.UP * sin(tilt)).normalized()
+	# no two strokes are the same: the blade lands a few degrees off each time, so overlapping
+	# bites leave facets and small steps (as on a real stump), not one perfect plane
+	var hseed := hash(Vector3i(roundi(p0.x * 1000.0), roundi(p0.y * 1000.0), roundi(p0.z * 1000.0)))
+	var j1 := (float(hseed & 1023) / 1023.0 - 0.5) * 0.14 # radians, ±4°
+	var j2 := (float((hseed >> 10) & 1023) / 1023.0 - 0.5) * 0.10
+	t = t.rotated(e, j1).normalized()
+	e = e.rotated(t, j2).normalized()
 	var n := t.cross(e).normalized() # blade normal
 	if n.y < 0.0:
 		n = -n
 	var side := 1.0 if float(w["tilt"]) < 15.0 else -1.0 # which side the chip flies off
+	var nseed := float(hseed % 997)
 	var bite: float = BITE.get(species, 1.0)
 	var sweet := 1.15 if power > 0.72 and power < 0.95 else 1.0
-	var depth := lerpf(0.022, 0.07, pow(clampf(power, 0.0, 1.0), 0.8)) * bite * sweet
+	var j3 := float((hseed >> 20) & 1023) / 1023.0 - 0.5
+	var depth := lerpf(0.022, 0.07, pow(clampf(power, 0.0, 1.0), 0.8)) * bite * sweet * (1.0 + j3 * 0.24)
 	w["depth"] = depth
-	const BETA := 0.6 # ~34°: chip cheek
+	var BETA := 0.6 + (float(hseed % 509) / 509.0 - 0.5) * 0.3 # ~26-43°: chip cheek
 	var half_w := 0.065 # half of the blade edge
+	const EDGE_R := 0.15 # the blade's edge is curved: each bite is a scallop, ridges between bites
+	p0 += e * (float(hseed % 211) / 211.0 - 0.5) * 0.016
 	var cb := cos(BETA)
 	var sb := sin(BETA)
 	# the start point slightly outside the wood, so the blade really "enters"
@@ -852,9 +886,14 @@ func _apply_wedge(g: PackedFloat32Array, w: Dictionary) -> AABB:
 				var q := _origin + Vector3(x, y, z) * VOXEL - start
 				var u := q.dot(t) # depth along the blade
 				var v := q.dot(n) * side # from the chip side
-				var we := absf(q.dot(e)) - half_w
-				# blade edge slightly rounded at the ends
-				var chip := maxf(maxf(-v, u - dmax), maxf(v * cb + (u - dmax) * sb, we))
+				var we := absf(q.dot(e)) - half_w - 0.01
+				# the blade face is smooth but not flat (a slight wave); the cheek, where the chip
+				# split off along the fibres, is rough
+				var pw := q + Vector3(nseed, nseed * 0.37, nseed * 0.71)
+				var qe := q.dot(e)
+				var face := -v + qe * qe / (2.0 * EDGE_R) + (_vnoise3(pw * 70.0) - 0.5) * 0.0016
+				var cheek := v * cb + (u - dmax) * sb + (_vnoise3(Vector3(pw.x * 120.0, pw.y * 12.0, pw.z * 120.0)) - 0.5) * 0.007
+				var chip := maxf(maxf(face, u - dmax), maxf(cheek, we))
 				var k := row + x
 				var nd := maxf(g[k], -chip)
 				if nd != g[k]:
@@ -863,6 +902,47 @@ func _apply_wedge(g: PackedFloat32Array, w: Dictionary) -> AABB:
 	if not touched:
 		return AABB()
 	return AABB(Vector3(x0, y0, z0), Vector3(x1 - x0, y1 - y0, z1 - z0))
+
+
+## Value noise in [0, 1] (thread-safe, no state): the roughness of the cut faces.
+static func _vnoise3(p: Vector3) -> float:
+	var i := p.floor()
+	var f := p - i
+	var u := f * f * (Vector3(3.0, 3.0, 3.0) - 2.0 * f)
+	var a := _h3(i)
+	var b := _h3(i + Vector3(1, 0, 0))
+	var c := _h3(i + Vector3(0, 1, 0))
+	var d := _h3(i + Vector3(1, 1, 0))
+	var e := _h3(i + Vector3(0, 0, 1))
+	var f2 := _h3(i + Vector3(1, 0, 1))
+	var g := _h3(i + Vector3(0, 1, 1))
+	var h := _h3(i + Vector3(1, 1, 1))
+	return lerpf(lerpf(lerpf(a, b, u.x), lerpf(c, d, u.x), u.y), lerpf(lerpf(e, f2, u.x), lerpf(g, h, u.x), u.y), u.z)
+
+
+static func _h3(i: Vector3) -> float:
+	return float(hash(Vector3i(int(i.x), int(i.y), int(i.z))) & 65535) / 65535.0
+
+
+## Trilinear sample of a grid like _sdf (thread-safe; outside: far = +1).
+func _sample_grid(g: PackedFloat32Array, p: Vector3) -> float:
+	var f := (p - _origin) / VOXEL
+	if f.x < 0.0 or f.y < 0.0 or f.z < 0.0 or f.x >= _nx - 1 or f.y >= _ny - 1 or f.z >= _nz - 1:
+		return 1.0
+	var ix := int(f.x)
+	var iy := int(f.y)
+	var iz := int(f.z)
+	var tx := f.x - ix
+	var ty := f.y - iy
+	var tz := f.z - iz
+	var sy := _nx
+	var sz := _nx * _ny
+	var i := ix + iy * sy + iz * sz
+	var c00 := lerpf(g[i], g[i + 1], tx)
+	var c10 := lerpf(g[i + sy], g[i + sy + 1], tx)
+	var c01 := lerpf(g[i + sz], g[i + sz + 1], tx)
+	var c11 := lerpf(g[i + sy + sz], g[i + sy + sz + 1], tx)
+	return lerpf(lerpf(c00, c10, ty), lerpf(c01, c11, ty), tz)
 
 
 ## The vertical fibres: how many still hold (no hole in the cutting band).
@@ -988,7 +1068,7 @@ func _start_fall(an: Dictionary) -> void:
 	# the split would replace _sdf under its feet (the split read past the end of the
 	# array and the tree stayed half-fallen). The split works on its own snapshot.
 	_queue.clear()
-	WorkerThreadPool.add_task(_split_job.bind(_sdf, split_y, pts, hinge3))
+	WorkerThreadPool.add_task(_split_job.bind(_sdf, split_y, pts, hinge3, dir))
 	fell.emit(report)
 
 
@@ -1029,36 +1109,106 @@ func _notch_report(face: Vector2, radius: float) -> Dictionary:
 ## In a thread: splits the grid into stump and trunk. For each vertical fibre:
 ## the wood above the cut goes to the trunk, the one below to the stump; in the hinge
 ## fibres the tear is at height split_y, jagged (splinters).
-func _split_job(g: PackedFloat32Array, split_y: float, held_pts: Array, hinge3: Vector3) -> void:
+func _split_job(g: PackedFloat32Array, split_y: float, _held_pts: Array, hinge3: Vector3, fall2: Vector2 = Vector2.RIGHT) -> void:
 	var stem := g.duplicate()
 	var stump := g.duplicate()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = tree_index * 7919 + hits
-	var ys := int((split_y - _origin.y) / VOXEL)
+	var y_from := int((CUT_MIN - 0.15 - _origin.y) / VOXEL)
+	var y_to := int((CUT_MAX + 0.15 - _origin.y) / VOXEL)
+	var ncol := _nx * _nz
+	var col_lo := PackedInt32Array()
+	var col_hi := PackedInt32Array()
+	col_lo.resize(ncol)
+	col_hi.resize(ncol)
+	var inside := PackedByteArray()
+	inside.resize(ncol)
+	var hinge2 := Vector2(hinge3.x, hinge3.z)
+	var notch_floors: Array[float] = []
+	var back_floors: Array[float] = []
+	var amin := 1e9
+	var amax := -1e9
+	# pass 1: for each vertical fibre, the cut gap (lo..hi) if any, and which side it is on
 	for z in _nz:
 		for x in _nx:
 			var lo := -1
 			var hi := -1
-			for y in range(int((CUT_MIN - 0.15 - _origin.y) / VOXEL), int((CUT_MAX + 0.15 - _origin.y) / VOXEL)):
-				if y < 0 or y >= _ny:
-					continue
+			var wood := false
+			for y in range(maxi(y_from, 0), mini(y_to, _ny)):
 				var p := _origin + Vector3(x, y, z) * VOXEL
-				if g[x + y * _nx + z * _nx * _ny] > 0.0 and _trunk_sdf(p) < -0.004:
+				if _trunk_sdf(p) < -0.004:
+					wood = true
+					if g[x + y * _nx + z * _nx * _ny] > 0.0:
+						if lo < 0:
+							lo = y
+						hi = y
+			var c := x + z * _nx
+			col_lo[c] = lo
+			col_hi[c] = hi
+			inside[c] = 1 if wood else 0
+			if not wood:
+				continue
+			var a := (Vector2(_origin.x + x * VOXEL, _origin.z + z * VOXEL) - hinge2).dot(fall2)
+			if lo >= 0:
+				# the floor of the cut on this fibre: notch side (where it falls) or back cut
+				if a > 0.0:
+					notch_floors.append(_origin.y + lo * VOXEL)
+				else:
+					back_floors.append(_origin.y + lo * VOXEL)
+			else:
+				amin = minf(amin, a)
+				amax = maxf(amax, a)
+	var y_notch := _median(notch_floors, split_y)
+	var y_back := _median(back_floors, split_y)
+	var step_a := amin + 0.4 * (amax - amin)
+	var pith := _prof_center(split_y)
+	# the torn fibres: their tear height, for the shading (_bark_attrs reads it while meshing)
+	_torn_h = PackedFloat32Array()
+	_torn_h.resize(ncol)
+	_torn_h.fill(-1e9)
+	for z in _nz:
+		for x in _nx:
+			var c := x + z * _nx
+			var lo := col_lo[c]
+			if lo >= 0 or inside[c] == 0:
+				# a fibre that was cut through (or outside the trunk): split along the cut gap
+				for y in _ny:
+					var k := x + y * _nx + z * _nx * _ny
+					var to_stem: bool
 					if lo < 0:
-						lo = y
-					hi = y
-			var tear := ys + _tear_offset(x, z, rng)
+						to_stem = y > int((split_y - _origin.y) / VOXEL)
+					else:
+						to_stem = y > col_hi[c] or (y > lo and (_origin.y + y * VOXEL) > split_y)
+					if to_stem:
+						stump[k] = maxf(stump[k], VOXEL * 0.5)
+					else:
+						stem[k] = maxf(stem[k], VOXEL * 0.5)
+				continue
+			# an intact fibre of the hinge: it tears. Two levels (the back cut, the notch floor)
+			# with a torn wall between them, and slabs along the growth rings sticking out
+			var px := _origin.x + x * VOXEL
+			var pz := _origin.z + z * VOXEL
+			var a := (Vector2(px, pz) - hinge2).dot(fall2)
+			var back_side := a < step_a
+			var h := y_back if back_side else y_notch
+			var d2 := Vector2(px, pz) - pith
+			var r := d2.length()
+			var tang := atan2(d2.y, d2.x) * r
+			var key := hash(Vector3i(floori(r / 0.012), floori(tang / 0.05), tree_index))
+			var rnd := float(key & 1023) / 1023.0
+			if rnd < 0.3 and _trunk_sdf(Vector3(px, split_y, pz)) < -0.024:
+				var length := 0.03 + 0.09 * float((key >> 10) & 1023) / 1023.0
+				var dd := absf(fposmod(tang / 0.05, 1.0) - 0.5) * 2.0
+				var taper := pow(maxf(0.0, 1.0 - dd), 1.5)
+				# the back side keeps its slabs on the stump (up), the notch side on the trunk (down)
+				h += length * taper * (1.0 if back_side else -1.0)
+			h += rng.randf_range(-0.004, 0.004)
+			_torn_h[c] = h
 			for y in _ny:
 				var k := x + y * _nx + z * _nx * _ny
-				var to_stem: bool
-				if lo < 0:
-					to_stem = y > tear
-				else:
-					to_stem = y > hi or (y > lo and y > tear)
-				if to_stem:
-					stump[k] = maxf(stump[k], VOXEL * 0.5)
-				else:
-					stem[k] = maxf(stem[k], VOXEL * 0.5)
+				var py := _origin.y + y * VOXEL
+				stump[k] = maxf(stump[k], clampf(py - h, -2.0 * VOXEL, 2.0 * VOXEL))
+				stem[k] = maxf(stem[k], clampf(h - py, -2.0 * VOXEL, 2.0 * VOXEL))
 	# only the connected wood: the stump from the bottom, the trunk from the top; splinters
 	# left without support become falling chips
 	var loose := _keep_connected(stump, false)
@@ -1070,22 +1220,288 @@ func _split_job(g: PackedFloat32Array, split_y: float, held_pts: Array, hinge3: 
 				all.append(Vector3i(cx, cy, cz))
 	var m_stem := _mesh_chunks(stem, all)
 	var m_stump := _mesh_chunks(stump, all)
-	_split_done.call_deferred(m_stem, m_stump, hinge3, loose)
+	var needles := _needle_spots(rng)
+	_torn_h = PackedFloat32Array()
+	var chips := _chip_spots(stump, rng)
+	_split_done.call_deferred(m_stem, m_stump, hinge3, loose, chips, needles)
 
 
-## Where an intact fibre of the hinge tears (voxels from the split height): torn wood is
-## jagged, with long splinters sticking out of the stump and out of the trunk. The splinters come
-## in small groups (blocks of 2x2 fibres share their length), plus a little jitter per fibre.
-func _tear_offset(x: int, z: int, rng: RandomNumberGenerator) -> int:
-	var h := hash(Vector3i(x / 2, z / 2, tree_index))
-	var r := float(h & 1023) / 1023.0
-	var len_v := 2 + (h >> 10) % 5 # 2..6 voxels (2.4-7 cm)
-	var off := 0
-	if r < 0.28:
-		off = len_v # a splinter that stays with the stump, sticking up
-	elif r < 0.56:
-		off = -len_v # a splinter that goes with the trunk, sticking down
-	return off + int(round(rng.randf_range(-1.4, 1.4)))
+var _torn_h := PackedFloat32Array() ## split job only: tear height per fibre (-1e9 = not torn)
+
+
+static func _median(v: Array[float], fallback: float) -> float:
+	if v.is_empty():
+		return fallback
+	var c := v.duplicate()
+	c.sort()
+	return c[c.size() / 2]
+
+
+# --- Chips left on the stump and around it ---------------------------------------------------
+# A real felled stump is covered in chips and shavings from the bites, more on the ground around
+# it. One MultiMesh per stump (one draw call, no shadows); how many by quality (forest.gd).
+
+static var debris_count := 25 ## chips on the stump top; about twice as many on the ground
+static var litter_cap := 120 ## chips left on the ground by the strokes, per tree
+static var needle_count := 30 ## thin torn fibres sticking out of the hinge (0 on Low)
+var _litter: MultiMeshInstance3D = null
+var _litter_next := 0
+
+
+## Each stroke leaves a few chips on the ground, thrown back toward the one chopping (the
+## flying ones are particles: these stay). When the cap is reached the oldest are reused.
+func add_litter(point: Vector3, swing: Vector3, power: float) -> void:
+	if litter_cap <= 0:
+		return
+	if _litter == null:
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_colors = true
+		var mat := StandardMaterial3D.new()
+		mat.vertex_color_use_as_albedo = true
+		mat.vertex_color_is_srgb = true
+		mat.roughness = 0.85
+		mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		var mesh := _chip_shape().duplicate() as ArrayMesh
+		mesh.surface_set_material(0, mat)
+		mm.mesh = mesh
+		mm.instance_count = litter_cap
+		mm.visible_instance_count = 0
+		_litter = MultiMeshInstance3D.new()
+		_litter.name = "Litter"
+		_litter.multimesh = mm
+		_litter.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_litter.visibility_range_end = 30.0
+		add_child(_litter)
+	var mm := _litter.multimesh
+	var cols: Array = WOOD_COLORS.get(species, WOOD_COLORS["beech"])
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(Vector3i(hits, tree_index, _litter_next))
+	var back := Vector3(-swing.x, 0.0, -swing.z).normalized()
+	var inv := global_transform.affine_inverse()
+	# the first bites go through the bark: more bark-coloured chips
+	var in_bark := _litter_next < 12
+	for i in 3 + int(power * 3.0):
+		var dir := back.rotated(Vector3.UP, rng.randf_range(-1.1, 1.1))
+		var wp := point + dir * rng.randf_range(0.4, 2.5)
+		wp.y = _ground(wp) + 0.004
+		var k := _litter_next % litter_cap
+		mm.set_instance_transform(k, _chip_xf(inv * wp, Vector3.UP, rng))
+		var c := _chip_color(cols, rng)
+		if in_bark and rng.randf() < 0.55:
+			c = Color(0.25, 0.2, 0.16).lerp(Color(0.38, 0.32, 0.26), rng.randf())
+		mm.set_instance_color(k, c)
+		_litter_next += 1
+	mm.visible_instance_count = mini(_litter_next, litter_cap)
+
+
+## Worker: spots on the stump's top surface, [position, normal] in the tree frame: from above,
+## straight down to the first wood of the grid.
+func _chip_spots(g: PackedFloat32Array, rng: RandomNumberGenerator) -> Array:
+	var out: Array = []
+	var r := radius_base * 0.95
+	var c := _prof_center(Y0 + 0.5)
+	var tries := debris_count * 3
+	for i in tries:
+		if out.size() >= debris_count:
+			break
+		var a := rng.randf() * TAU
+		var d := sqrt(rng.randf()) * r
+		var x := c.x + cos(a) * d
+		var z := c.y + sin(a) * d
+		var y := _origin.y + (_ny - 2) * VOXEL
+		var hit := false
+		while y > _origin.y + VOXEL:
+			if _sample_grid(g, Vector3(x, y, z)) < 0.0:
+				hit = true
+				break
+			y -= VOXEL * 0.5
+		if not hit:
+			continue
+		var p := Vector3(x, y + VOXEL * 0.5, z)
+		var h := VOXEL * 0.7
+		var nrm := Vector3(_sample_grid(g, p + Vector3(h, 0, 0)) - _sample_grid(g, p - Vector3(h, 0, 0)),
+			_sample_grid(g, p + Vector3(0, h, 0)) - _sample_grid(g, p - Vector3(0, h, 0)),
+			_sample_grid(g, p + Vector3(0, 0, h)) - _sample_grid(g, p - Vector3(0, 0, h)))
+		if nrm.length() < 1e-5 or nrm.normalized().y < 0.35:
+			continue # too steep: a chip would not stay there
+		out.append([p, nrm.normalized()])
+	return out
+
+
+## Worker (split): thin torn fibres on the hinge, [position, up, on the stump?] in the tree frame.
+## The 12 mm grid cannot hold fibres a few mm thick: these needles give that scale.
+func _needle_spots(rng: RandomNumberGenerator) -> Array:
+	var out: Array = []
+	if needle_count <= 0 or _torn_h.is_empty():
+		return out
+	var cols: Array[int] = []
+	for c in _torn_h.size():
+		if _torn_h[c] > -1e8:
+			cols.append(c)
+	if cols.is_empty():
+		return out
+	for i in needle_count:
+		var c: int = cols[rng.randi() % cols.size()]
+		var x := c % _nx
+		var z := c / _nx
+		var p := Vector3(_origin.x + (x + rng.randf_range(-0.5, 0.5)) * VOXEL, _torn_h[c], _origin.z + (z + rng.randf_range(-0.5, 0.5)) * VOXEL)
+		var up := Vector3(rng.randf_range(-0.35, 0.35), 1.0, rng.randf_range(-0.35, 0.35)).normalized()
+		out.append([p, up, rng.randf() < 0.5])
+	return out
+
+
+## The needles: two MultiMeshes, on the stump (pointing up) and on the trunk's butt (down).
+func _add_needles(spots: Array, hinge3: Vector3) -> void:
+	if spots.is_empty():
+		return
+	var cols: Array = WOOD_COLORS.get(species, WOOD_COLORS["beech"])
+	var tint: Color = (cols[0] as Color).lightened(0.08)
+	for on_stump: bool in [true, false]:
+		var list: Array = spots.filter(func(sp: Array) -> bool: return sp[2] == on_stump)
+		if list.is_empty():
+			continue
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = tint
+		mat.roughness = 0.9
+		var mesh := _needle_shape().duplicate() as ArrayMesh
+		mesh.surface_set_material(0, mat)
+		mm.mesh = mesh
+		mm.instance_count = list.size()
+		var rng := RandomNumberGenerator.new()
+		rng.seed = tree_index * 13 + (1 if on_stump else 2)
+		for k in list.size():
+			var p: Vector3 = list[k][0]
+			var up: Vector3 = list[k][1] if on_stump else -(list[k][1] as Vector3)
+			var ref := Vector3.FORWARD if absf(up.dot(Vector3.FORWARD)) < 0.9 else Vector3.RIGHT
+			var x := up.cross(ref).normalized()
+			var len := rng.randf_range(0.6, 1.6)
+			# 40 % of the length buried in the wood
+			var origin := p - up * 0.04 * len * 0.4 - (Vector3.ZERO if on_stump else hinge3)
+			mm.set_instance_transform(k, Transform3D(Basis(x, up, x.cross(up)).scaled_local(Vector3(1.0, len, 1.0)), origin))
+		var mmi := MultiMeshInstance3D.new()
+		mmi.name = "Fibres"
+		mmi.multimesh = mm
+		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mmi.visibility_range_end = 15.0
+		(_stump if on_stump else _stem).add_child(mmi)
+
+
+## A torn fibre: a thin tapered spike, 4 cm (scaled per instance).
+static var _needle_mesh: ArrayMesh = null
+
+
+static func _needle_shape() -> ArrayMesh:
+	if _needle_mesh != null:
+		return _needle_mesh
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var base: Array[Vector3] = [Vector3(0.0015, 0.0, 0.0), Vector3(-0.001, 0.0, 0.0012), Vector3(-0.001, 0.0, -0.0013)]
+	var tip := Vector3(0.0002, 0.04, 0.0)
+	for i in 3:
+		st.add_vertex(base[i])
+		st.add_vertex(tip)
+		st.add_vertex(base[(i + 1) % 3])
+	st.generate_normals()
+	_needle_mesh = st.commit()
+	return _needle_mesh
+
+
+## The shape of a chip: a flat irregular flake, longer along the grain, a little bent
+## (built once, shared by every stump).
+static var _chip_mesh: ArrayMesh = null
+
+
+static func _chip_shape() -> ArrayMesh:
+	if _chip_mesh != null:
+		return _chip_mesh
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var n := 7
+	var outline: Array[Vector3] = []
+	for i in n:
+		var a := TAU * i / n
+		var rr := 1.0 + 0.25 * sin(a * 3.0 + 1.0)
+		var x := cos(a) * 0.018 * rr
+		var z := sin(a) * 0.009 * rr
+		outline.append(Vector3(x, 0.004 * x * x / 0.0003, z)) # bent along its length
+	var top := Vector3(0.0, 0.0025, 0.0)
+	var bottom := Vector3(0.0, -0.0005, 0.0)
+	for i in n:
+		var a := outline[i]
+		var b := outline[(i + 1) % n]
+		st.set_normal(Vector3.UP)
+		st.add_vertex(top)
+		st.add_vertex(b)
+		st.add_vertex(a)
+		st.set_normal(Vector3.DOWN)
+		st.add_vertex(bottom)
+		st.add_vertex(a)
+		st.add_vertex(b)
+	st.generate_normals()
+	_chip_mesh = st.commit()
+	return _chip_mesh
+
+
+## Main thread: the chips as one MultiMesh under the stump, on its top and on the ground.
+func _add_debris(spots: Array) -> void:
+	var ground_n := debris_count * 2
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	var mat := StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo = true
+	mat.vertex_color_is_srgb = true
+	mat.roughness = 0.85
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var mesh := _chip_shape().duplicate() as ArrayMesh
+	mesh.surface_set_material(0, mat)
+	mm.mesh = mesh
+	mm.instance_count = spots.size() + ground_n
+	var cols: Array = WOOD_COLORS.get(species, WOOD_COLORS["beech"])
+	var rng := RandomNumberGenerator.new()
+	rng.seed = tree_index * 31 + 7
+	var inv := global_transform.affine_inverse()
+	var k := 0
+	for sp: Array in spots:
+		mm.set_instance_transform(k, _chip_xf(sp[0], sp[1], rng, 0.6))
+		mm.set_instance_color(k, _chip_color(cols, rng))
+		k += 1
+	for i in ground_n:
+		# around the base, out to ~1.2 m
+		var a := rng.randf() * TAU
+		var d := radius_base + 0.05 + pow(rng.randf(), 1.6) * 1.1
+		var lp := Vector3(cos(a) * d, 0.0, sin(a) * d)
+		var wp := global_transform * lp
+		wp.y = _ground(wp) + 0.004
+		mm.set_instance_transform(k, _chip_xf(inv * wp, Vector3.UP, rng))
+		mm.set_instance_color(k, _chip_color(cols, rng).darkened(rng.randf_range(0.0, 0.2)))
+		k += 1
+	var mmi := MultiMeshInstance3D.new()
+	mmi.name = "Chips"
+	mmi.multimesh = mm
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if high_quality else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mmi.visibility_range_end = 30.0
+	_stump.add_child(mmi)
+
+
+func _chip_xf(p: Vector3, nrm: Vector3, rng: RandomNumberGenerator, size := 1.0) -> Transform3D:
+	var up := nrm.normalized()
+	var ref := Vector3.FORWARD if absf(up.dot(Vector3.FORWARD)) < 0.9 else Vector3.RIGHT
+	var x := up.cross(ref).normalized().rotated(up, rng.randf() * TAU)
+	var b := Basis(x, up, x.cross(up)).rotated(x, rng.randf_range(-0.26, 0.26))
+	var sc := rng.randf_range(0.6, 1.8) * size
+	return Transform3D(b.scaled_local(Vector3(sc, 1.0, sc * rng.randf_range(0.6, 1.3))), p + up * 0.002)
+
+
+## Fresh wood, a few with bark (the first bites go through it).
+func _chip_color(cols: Array, rng: RandomNumberGenerator) -> Color:
+	if rng.randf() < 0.15:
+		return Color(0.25, 0.2, 0.16).lerp(Color(0.38, 0.32, 0.26), rng.randf())
+	var c: Color = (cols[0] as Color).lerp(cols[2], rng.randf() * 0.6)
+	return c.darkened(rng.randf_range(0.05, 0.3))
 
 
 ## Keeps only the wood connected to the bottom (stump) or the top (trunk) of the grid,
@@ -1132,7 +1548,7 @@ func _keep_connected(g: PackedFloat32Array, from_top: bool) -> PackedVector3Arra
 	return loose
 
 
-func _split_done(m_stem: Dictionary, m_stump: Dictionary, hinge3: Vector3, loose: PackedVector3Array) -> void:
+func _split_done(m_stem: Dictionary, m_stump: Dictionary, hinge3: Vector3, loose: PackedVector3Array, chips: Array = [], needles: Array = []) -> void:
 	for lp in loose:
 		chips_at.emit(global_transform * lp)
 	for c: Vector3i in _chunks:
@@ -1143,6 +1559,7 @@ func _split_done(m_stem: Dictionary, m_stump: Dictionary, hinge3: Vector3, loose
 	_stump.name = "Stump"
 	add_child(_stump)
 	_add_meshes(_stump, m_stump, Vector3.ZERO)
+	_add_debris(chips)
 	# the trunk rotates around the hinge
 	_stem = Node3D.new()
 	_stem.name = "Trunk"
@@ -1152,6 +1569,7 @@ func _split_done(m_stem: Dictionary, m_stump: Dictionary, hinge3: Vector3, loose
 	remove_child(_model)
 	_stem.add_child(_model)
 	_model.position = -hinge3
+	_add_needles(needles, hinge3)
 	# collision of the stump
 	var body := StaticBody3D.new()
 	body.collision_layer = 1
@@ -1474,9 +1892,8 @@ func _process(delta: float) -> void:
 		_roll = lerpf(_roll, _roll_goal, 1.0 - exp(-delta * 5.0))
 		_stem.basis = Basis(_fall_axis, _theta) * Basis(Vector3.UP, _roll)
 	elif state == "fallen":
-		_roll = lerpf(_roll, _roll_goal, 1.0 - exp(-delta * 5.0))
-		_stem.basis = Basis(_fall_axis, _theta) * Basis(Vector3.UP, _roll)
-		if absf(_roll - _roll_goal) < 0.001 and _shake <= 0.0:
+		# the trunk's pose now belongs to the slide off the stump (_slide_off_stump)
+		if _shake <= 0.0 and landed_settled:
 			set_process(false)
 	# the crown quivers after the crash and settles (shake_offset in the tree shaders)
 	if _shake > 0.0:
@@ -1548,8 +1965,35 @@ func _spawn_branches(at: Vector3, n: int, strength: float) -> void:
 		rb.angular_velocity = Vector3(randf_range(-8, 8), randf_range(-8, 8), randf_range(-8, 8))
 
 
+## The hinge has let go: the butt slides off the stump and drops to the ground (the trunk turns
+## around where its crown touches the ground). Half a second, then the collision.
+func _slide_off_stump() -> void:
+	var stem_xf := _stem.global_transform
+	var butt := stem_xf * Vector3.ZERO
+	var c := impact_point
+	var slide := Vector3(_fall_dir.x, 0.0, _fall_dir.z).normalized() * (radius_base * 2.2 + 0.2)
+	var target := butt + slide
+	target.y = _ground(target) + radius_base * 0.8
+	var from_dir := (butt - c)
+	var to_dir := (target - c)
+	if from_dir.length() < 0.5 or to_dir.length() < 0.5:
+		return
+	var q := Quaternion(from_dir.normalized(), to_dir.normalized())
+	var parent_inv := global_transform.affine_inverse()
+	var tw := create_tween()
+	tw.tween_method(func(t: float) -> void:
+		var r := Basis(Quaternion.IDENTITY.slerp(q, t))
+		var w := Transform3D(r, c - r * c) * stem_xf
+		_stem.transform = parent_inv * w, 0.0, 1.0, 0.5).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.tween_callback(func() -> void: landed_settled = true)
+
+
+var landed_settled := false ## the trunk lies still on the ground (after sliding off the stump)
+
+
 ## The trunk on the ground: simple collision (capsule along the trunk).
 func _settle() -> void:
+	_slide_off_stump()
 	var body := StaticBody3D.new()
 	body.collision_layer = 1
 	body.collision_mask = 0

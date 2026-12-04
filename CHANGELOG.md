@@ -11,7 +11,10 @@ Short list per version. The readable story is in `docs/devlog/`.
 - The falling tree breaks the branches it lands on, depending on its weight and their thickness.
 - The fall sounds start when the trunk moves; the crash lines up with the impact.
 - Bigger trees hit harder: louder impact, more cracks, more leaves, the crown quivers.
-- Torn wood at the hinge is jagged, with splinters; cut faces have a fibrous look.
+- Stumps look like real ones: axe bites as facets, two levels with a torn step between them,
+  slabs along the rings, warmer wood, rings on the end grain, chips on and around the stump.
+- Each stroke leaves chips on the ground; thin torn fibres on the hinge (Medium/High).
+- The butt of the felled trunk slides off the stump.
 
 ## v0.1.0 — 2026-12-03
 - Carving bench: free-form carving, saw, sanding, guide shapes.

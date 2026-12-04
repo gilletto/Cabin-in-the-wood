@@ -279,6 +279,10 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func set_quality(q: int) -> void:
 	quality = q
+	FellingTree.debris_count = DEBRIS[clampi(q, 0, 2)]
+	FellingTree.high_quality = q >= 2
+	FellingTree.litter_cap = [40, 120, 300][clampi(q, 0, 2)]
+	FellingTree.needle_count = [0, 30, 80][clampi(q, 0, 2)]
 	if loading_done: # while loading there is no cap (_prepare_bands_near_cabin sets it at the end)
 		BandCache.cap_mb = CACHE_MB[clampi(q, 0, 2)]
 	if scatter != null:
@@ -317,6 +321,7 @@ const PREP_VIEW_R := [15.0, 20.0, 25.0] ## trees in view within this radius get 
 const PREP_NEAR_R := [8.0, 10.0, 12.0] ## around the player, behind too
 const PREP_OUT_R := [22.0, 30.0, 35.0] ## beyond this the band is no longer kept
 const CACHE_MB := [24.0, 40.0, 64.0] ## memory cap of the band cache
+const DEBRIS := [12, 25, 45] ## chips left on a stump top (about twice as many around it)
 const AIM_REST_MS := 150 ## the axe marker resting on a tree this long: it goes first
 const PREP_RADIUS := [8.0, 12.0, 16.0] ## FellingTree nodes (axe in hand)
 const PREP_MAX := [6, 10, 16]
@@ -466,6 +471,10 @@ func _fellable(t: Dictionary) -> bool:
 ## prepared while playing, around the player). Several at once: the loading screen is up.
 func _prepare_bands_near_cabin() -> void:
 	BandCache.worker_script = FellingTree
+	FellingTree.debris_count = DEBRIS[clampi(quality, 0, 2)]
+	FellingTree.high_quality = quality >= 2
+	FellingTree.litter_cap = [40, 120, 300][clampi(quality, 0, 2)]
+	FellingTree.needle_count = [0, 30, 80][clampi(quality, 0, 2)]
 	# no cap while loading (an entry dropped before the others are ready would never end);
 	# the cap applies from the first frame of play
 	BandCache.cap_mb = 1e9

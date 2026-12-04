@@ -1605,6 +1605,7 @@ func _fell_test() -> void:
 			if e2 != null:
 				p = e2
 			ft.call("chop", p, sw.normalized(), tilt_now, 0.85)
+			ft.call("add_litter", p, sw.normalized(), 0.85)
 			n_hits += 1
 			await _wait(0.12)
 	await _until_idle(ft)
@@ -1633,6 +1634,7 @@ func _fell_test() -> void:
 			if e2 != null:
 				p = e2
 			ft.call("chop", p, sw.normalized(), tilt_now, 0.9)
+			ft.call("add_litter", p, sw.normalized(), 0.9)
 			guard += 1
 			n_hits += 1
 			await _wait(0.12)
@@ -1680,10 +1682,14 @@ func _fell_test() -> void:
 	await _wait(0.6)
 	await _shot("fell_06_stump")
 	# the torn wood, close: the stump top from above and the butt end of the fallen trunk
-	var top_from := base + toward * 0.55
+	# from the side opposite the fall (the fallen trunk often lies across the stump)
+	var fdir: Vector3 = ft.get("_fall_dir")
+	fdir.y = 0.0
+	fdir = fdir.normalized() if fdir.length() > 0.01 else toward
+	var top_from := base - fdir * 0.6
 	top_from.y = _ground_y(top_from.x, top_from.z)
 	player.place(top_from, 0.0)
-	player.look_toward(base + Vector3.UP * 0.75)
+	player.look_toward(base + Vector3.UP * 0.7)
 	await _wait(0.6)
 	await _shot("fell_07_stump_top")
 	var stem2: Node3D = ft.get_node_or_null("Trunk")

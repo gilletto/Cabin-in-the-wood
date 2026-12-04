@@ -420,6 +420,7 @@ func _impact() -> void:
 	var light := power < 0.4
 	_play("axe_hit_light" if light else "axe_hit", _locked_point, -2.0 if not light else -6.0)
 	_burst_chips(_locked_point, _locked_swing, power, ft.species)
+	ft.add_litter(_locked_point, _locked_swing, power)
 	shake.emit(0.25 + power * 0.5)
 	if not ft.hit_done.is_connected(_on_hit_done):
 		ft.hit_done.connect(_on_hit_done.bind(ft))
