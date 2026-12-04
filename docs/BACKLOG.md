@@ -61,6 +61,14 @@ When one is picked up, move it out of here (to the commit message / README).
 - Chainsaws: decided against (axe and hand saws only).
 
 ### World
+- **More tree models and species from EZ-Tree.** Today: beech, oak, birch (3 adults + 2 young each) and
+  spruce (3 adults). New species (e.g. pine, larch, maple, ash) or more variants per species come from
+  `tools/eztree/generate_trees.mjs` (a `SPECIES` entry: EZ-Tree options, bark textures, leaf texture,
+  autumn palette, wood colours, density and bite in felling_tree.gd / log_factory.gd). Each new model
+  adds: a GLB (~0.3-1 MB) and a `.skel` (~40-120 KB) in git, one impostor in the atlas (load time and
+  VRAM), one bark material and one MultiMesh group per 16 m chunk it appears in (draw calls), and more
+  (model, scale) pairs in the felling band cache (each ~1.5 MB when prepared; the cache cap by quality
+  bounds the total). Check with the --forest perf views on Low before adding many.
 - **Seasons**: palettes, terrain mix and snow as parameters of the same forest.
 - **Saving**: felled trees, chosen seed, carried/placed objects, fireplace state.
 
