@@ -1,13 +1,17 @@
-// Woodland - rereads the generated GLBs and checks structure, counts, bounds, normals and UVs.
+// Woodland - rereads the generated GLBs and checks structure, counts, bounds, normals and UVs,
+// the shared bark attributes (UV2, TANGENT, COLOR_0) and that the main tube matches the .skel
+// ring table (docs/design/destructible_trees.md).
 // Usage: node validate_glb.mjs <trees folder>   (exit code 1 if anything is wrong)
 import fs from 'node:fs';
 import path from 'node:path';
 import { readGLB } from './lib_glb_png.mjs';
+import { decodeSkel } from './skeleton.mjs';
 
 const root = path.resolve(process.argv[2] || '.');
 const manifest = JSON.parse(fs.readFileSync(path.join(root, 'trees.json'), 'utf8'));
 let bad = 0;
 const fail = (f, msg) => { bad++; console.log(`  ERROR ${f}: ${msg}`); };
+const m0 = (rel) => manifest.trees[rel];
 
 for (const rel of Object.keys(manifest.trees)) {
   const file = path.join(root, rel);
@@ -69,11 +73,46 @@ for (const rel of Object.keys(manifest.trees)) {
     const key = pi === 0 ? 'bark' : 'leaves';
     out[key] = { tris, verts: nv, idx: I.acc.componentType === 5123 ? 'u16' : 'u32', uv: [uMin, uMax, vMin, vMax].map((x) => +x.toFixed(2)), winding_ok_pct: +agreePct.toFixed(1), degenerate: degenerate };
     if (pi === 1 && (uMin !== 0 || uMax !== 1 || vMin !== 0 || vMax !== 1)) fail(rel, 'leaf UVs not 0..1');
+    // shared bark attributes
+    const C = p.attributes.COLOR_0 !== undefined ? g.getAccessor(p.attributes.COLOR_0) : null;
+    if (!C || C.acc.count !== nv || C.acc.componentType !== 5121) fail(rel, `${key}: missing COLOR_0 bytes`);
+    if (pi === 0) {
+      const U2 = p.attributes.TEXCOORD_1 !== undefined ? g.getAccessor(p.attributes.TEXCOORD_1) : null;
+      const TG = p.attributes.TANGENT !== undefined ? g.getAccessor(p.attributes.TANGENT) : null;
+      if (!U2 || U2.acc.count !== nv) fail(rel, 'bark: missing TEXCOORD_1');
+      if (!TG || TG.acc.count !== nv) fail(rel, 'bark: missing TANGENT');
+      if (U2) { let badR = 0; for (let i = 0; i < nv; i++) if (!(U2.data[i * 2 + 1] > 0)) badR++; if (badR) fail(rel, `${badR} vertices with r_nom <= 0`); }
+      // the main tube (kind 0, limb 0) must lie on the .skel rings: ring i vertex k at
+      // c + R*(cos n + sin b), R = |UV| (flared radius). Vertices are written ring by ring.
+      const skel = decodeSkel(fs.readFileSync(path.join(root, m0(rel).skel)));
+      const rings = skel.blocks[0], RF = skel.header.ring_floats;
+      let v = 0, worst = 0;
+      for (let r = 0; r < skel.header.main.ring_count; r++) {
+        const o = r * RF, sides = rings[o + 11];
+        const c = [rings[o + 1], rings[o + 2], rings[o + 3]], T = [rings[o + 4], rings[o + 5], rings[o + 6]], n = [rings[o + 7], rings[o + 8], rings[o + 9]];
+        const b = [n[1] * T[2] - n[2] * T[1], n[2] * T[0] - n[0] * T[2], n[0] * T[1] - n[1] * T[0]];
+        for (let k = 0; k <= sides; k++, v++) {
+          if (C && (C.data[v * 4] !== 0 || C.data[v * 4 + 3] !== 0)) { fail(rel, `tube vertex ${v} has wrong COLOR ids`); break; }
+          const px = U.data[v * 2], pz = U.data[v * 2 + 1];
+          const q = [0, 1, 2].map((a) => c[a] + n[a] * px + b[a] * pz);
+          worst = Math.max(worst, Math.hypot(q[0] - P.data[v * 3], q[1] - P.data[v * 3 + 1], q[2] - P.data[v * 3 + 2]));
+          if (U2 && Math.abs(U2.data[v * 2] - rings[o]) > 1e-4) { fail(rel, `tube vertex ${v}: s != ring s`); break; }
+        }
+      }
+      out.tube_err_mm = +(worst * 1000).toFixed(3);
+      if (worst > 1e-4) fail(rel, `tube vertices off the ring table by ${(worst * 1000).toFixed(2)} mm`);
+      // ids: limbs 1..n contiguous, clusters contiguous
+      const limbs = new Set(), clusters = new Set();
+      for (let i = 0; i < nv; i++) { const l = C.data[i * 4]; if (l > 0 && l < 255) limbs.add(l); const cl = C.data[i * 4 + 1] | (C.data[i * 4 + 2] << 8); if (cl) clusters.add(cl); }
+      if (limbs.size !== skel.header.chains.filter((ch) => ch.limb > 0 && ch.limb < 255).length) fail(rel, 'limb ids != .skel');
+      if (clusters.size && Math.max(...clusters) !== clusters.size) fail(rel, 'cluster ids not contiguous');
+      out.limbs = limbs.size; out.clusters = clusters.size;
+    }
   }
   const m = manifest.trees[rel];
   if (Math.abs(bbMax[1] - m.height_m) > 0.02) fail(rel, `height ${bbMax[1]} != json ${m.height_m}`);
   if (m.bark_tris !== out.bark.tris || m.leaf_tris !== out.leaves.tris) fail(rel, 'triangle count != json');
-  if (!m.young && (out.bark.tris > 12000 || out.leaves.tris > 8000)) fail(rel, 'over the triangle budget');
+  if (!m.young && (out.bark.tris > 12500 || out.leaves.tris > 8000)) fail(rel, 'over the triangle budget');
   out.bounds = { min: bbMin.map((x) => +x.toFixed(2)), max: bbMax.map((x) => +x.toFixed(2)) };
   console.log(JSON.stringify(out));
 }

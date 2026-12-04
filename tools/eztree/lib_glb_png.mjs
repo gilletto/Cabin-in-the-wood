@@ -6,7 +6,8 @@ import zlib from 'node:zlib';
 /**
  * @param {object} p
  * @param {string} p.name node/mesh name
- * @param {{name:string, positions:Float32Array, normals:Float32Array, uvs:Float32Array, indices:Uint32Array, material:object}[]} p.primitives
+ * @param {{name:string, positions:Float32Array, normals:Float32Array, uvs:Float32Array, indices:Uint32Array, material:object,
+ *   uvs2?:Float32Array, tangents?:Float32Array, colors?:Uint8Array}[]} p.primitives
  * @param {object} [p.extras]
  * @returns {Buffer}
  */
@@ -29,10 +30,11 @@ export function writeGLB({ name, primitives, extras }) {
     const count = typed.length / comps;
     const acc = {
       bufferView: bv,
-      componentType: typed instanceof Float32Array ? 5126 : typed instanceof Uint32Array ? 5125 : 5123,
+      componentType: typed instanceof Float32Array ? 5126 : typed instanceof Uint32Array ? 5125 : typed instanceof Uint8Array ? 5121 : 5123,
       count,
       type,
     };
+    if (typed instanceof Uint8Array) acc.normalized = true;
     if (withMinMax) {
       const min = new Array(comps).fill(Infinity), max = new Array(comps).fill(-Infinity);
       for (let i = 0; i < count; i++)
@@ -57,9 +59,14 @@ export function writeGLB({ name, primitives, extras }) {
     const aNor = addAccessor(p.normals, 'VEC3', 3, 34962, false);
     const aUv = addAccessor(p.uvs, 'VEC2', 2, 34962, false);
     const aIdx = addAccessor(idx, 'SCALAR', 1, 34963, false);
+    const attributes = { POSITION: aPos, NORMAL: aNor, TEXCOORD_0: aUv };
+    // optional: second UV set, tangents (VEC4, w = handedness), vertex colours (RGBA bytes)
+    if (p.uvs2) attributes.TEXCOORD_1 = addAccessor(p.uvs2, 'VEC2', 2, 34962, false);
+    if (p.tangents) attributes.TANGENT = addAccessor(p.tangents, 'VEC4', 4, 34962, false);
+    if (p.colors) attributes.COLOR_0 = addAccessor(p.colors, 'VEC4', 4, 34962, false);
     materials.push(p.material);
     prims.push({
-      attributes: { POSITION: aPos, NORMAL: aNor, TEXCOORD_0: aUv },
+      attributes,
       indices: aIdx,
       material: materials.length - 1,
       mode: 4,
@@ -113,7 +120,7 @@ export function readGLB(buf) {
     const n = a.count * comps[a.type];
     const start = (v.byteOffset || 0) + (a.byteOffset || 0);
     const slice = bin.buffer.slice(bin.byteOffset + start, bin.byteOffset + start + v.byteLength);
-    const T = a.componentType === 5126 ? Float32Array : a.componentType === 5125 ? Uint32Array : Uint16Array;
+    const T = a.componentType === 5126 ? Float32Array : a.componentType === 5125 ? Uint32Array : a.componentType === 5121 ? Uint8Array : Uint16Array;
     return { acc: a, data: new T(slice, 0, n) };
   };
   return { json, bin, getAccessor };

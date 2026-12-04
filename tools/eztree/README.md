@@ -26,6 +26,7 @@ The output is deterministic: same seed and same options = same files, byte for b
 ## Files
 
 - `generate_trees.mjs` — species parameters (`SPECIES` object), generation, touch-ups, export.
+- `skeleton.mjs` — skeleton capture, the round main-chain tube, shared bark attributes, `.skel` writer.
 - `lib_glb_png.mjs` — minimal GLB and PNG writer/reader, without dependencies.
 - `validate_glb.mjs` — validation.
 - `.gdignore` — makes Godot ignore this folder (node_modules contains images).
@@ -35,11 +36,26 @@ The output is deterministic: same seed and same options = same files, byte for b
 EZ-Tree is imported as it is; the script gives it a fake `document` (the package textures are
 never loaded) and replaces two methods of the `Tree` prototype:
 
-1. `generateBranch`: recomputes the bark UVs (U around the branch with whole repetitions,
-   V along the branch in proportion to the metres, ~1 m per repetition; branches that continue the same
-   axis inherit V) — the original alternates V=0/1 at every section.
+1. `generateBranch`: only remembers the Branch class (for the whorls).
 2. `generateChildBranches` (spruce only): branches in tiers/whorls.
+3. `skeleton.mjs` records, for every branch, the sections EZ-Tree builds its rings from
+   (origin, orientation, radius), its parent and whether it continues its parent's axis.
+   Shapes do not change: EZ-Tree draws random numbers per section, never per segment.
 
-After generation: flare and buttresses at the base of the trunk, extension of the trunk
-underground (0.5–0.6 m), corrected normals for the leaf cards, smaller cards at the top
-of the spruce, slight lean (oak 2.5°, birch 4°), V flipped for the glTF convention.
+After generation (`skeleton.mjs` `buildTree`, see docs/design/destructible_trees.md):
+- the **main chain** (trunk and its continuations to the tip) is rebuilt as a round tube:
+  Catmull-Rom centre line, rotation-minimizing frames, rings every 10 cm up to 1.2 m, then
+  25 cm up to 4 m, then 70 cm; 32 sides where the axe works (below 1.7 m), 16 above, 8 when
+  thin; root flare by (s, θ); two rings underground (0.5–0.6 m) for sloping terrain;
+- **every bark vertex** (tube and EZ-Tree branches) gets the shared bark coordinates:
+  UV = (px, pz) around the pith, UV2 = (s, r_nom) along the branch (model units), TANGENT
+  around the branch, COLOR_0 = (limb id, cluster id lo, cluster id hi, kind 0 tube / 1 branch
+  / 2 leaf); the leaves get COLOR_0 too;
+- a `<name>.skel` sidecar is written next to each GLB: the tube rings, the sections of every
+  chain, chains (limbs = chains at least 5 cm thick at the base) and twig clusters. Godot reads it
+  with `scripts/felling/tree_skeleton.gd`;
+- corrected normals for the leaf cards, smaller cards at the top of the spruce, slight lean
+  (oak 2.5°, birch 4°), applied to the skeleton as well.
+
+`validate_glb.mjs` also checks the attributes, that the tube vertices lie on the `.skel` rings
+(error in mm) and that the limb and cluster ids are complete.
