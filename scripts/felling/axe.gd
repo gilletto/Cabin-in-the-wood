@@ -148,6 +148,12 @@ func _aim() -> void:
 	var q := PhysicsRayQueryParameters3D.create(from, from + fwd * (REACH + 1.5), 1)
 	var hit := _cam.get_world_3d().direct_space_state.intersect_ray(q)
 	var ft: FellingTree = null
+	# a felled trunk lying on the ground (felling_tree.gd _trunk_body)
+	if not hit.is_empty() and (hit["collider"] as Object).has_meta("felling_tree"):
+		var lt := (hit["collider"] as Object).get_meta("felling_tree") as FellingTree
+		if is_instance_valid(lt) and lt.state == "fallen":
+			_aim_lying(lt, from, fwd)
+			return
 	if not hit.is_empty() and forest != null and forest.has_method("tree_from_hit"):
 		var idx: int = forest.call("tree_from_hit", hit["collider"], int(hit.get("shape", -1)))
 		if idx >= 0:
@@ -194,6 +200,22 @@ func _aim() -> void:
 	else:
 		_target_ok = true
 	_place_marker(point, sw, tilt(), _target_ok)
+
+
+## Aiming at a trunk lying on the ground: the marker on its surface. Cutting it (bucking) is the
+## next milestone (docs/design/destructible_trees.md, M3): for now the axe says so.
+func _aim_lying(lt: FellingTree, from: Vector3, fwd: Vector3) -> void:
+	var p: Variant = lt.lying_raycast(from, fwd, REACH + 1.2)
+	if p == null:
+		_marker.visible = false
+		return
+	var point: Vector3 = p
+	var sw := fwd
+	sw.y = 0.0
+	sw = sw.normalized() if sw.length() > 0.01 else Vector3.FORWARD
+	_target_point = point
+	_target_msg = "Cutting a fallen trunk: coming soon"
+	_place_marker(point, sw, tilt(), false)
 
 
 ## Handle: from the hands (beside the eyes, on the side of the hit) to the head on the point.

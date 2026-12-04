@@ -1223,7 +1223,7 @@ func _split_job(g: PackedFloat32Array, split_y: float, _held_pts: Array, hinge3:
 	var needles := _needle_spots(rng)
 	_torn_h = PackedFloat32Array()
 	var chips := _chip_spots(stump, rng)
-	_split_done.call_deferred(m_stem, m_stump, hinge3, loose, chips, needles)
+	_split_done.call_deferred(m_stem, m_stump, hinge3, loose, chips, needles, stem)
 
 
 var _torn_h := PackedFloat32Array() ## split job only: tear height per fibre (-1e9 = not torn)
@@ -1548,7 +1548,7 @@ func _keep_connected(g: PackedFloat32Array, from_top: bool) -> PackedVector3Arra
 	return loose
 
 
-func _split_done(m_stem: Dictionary, m_stump: Dictionary, hinge3: Vector3, loose: PackedVector3Array, chips: Array = [], needles: Array = []) -> void:
+func _split_done(m_stem: Dictionary, m_stump: Dictionary, hinge3: Vector3, loose: PackedVector3Array, chips: Array = [], needles: Array = [], stem_grid := PackedFloat32Array()) -> void:
 	for lp in loose:
 		chips_at.emit(global_transform * lp)
 	for c: Vector3i in _chunks:
@@ -1564,6 +1564,8 @@ func _split_done(m_stem: Dictionary, m_stump: Dictionary, hinge3: Vector3, loose
 	_stem = Node3D.new()
 	_stem.name = "Trunk"
 	_stem.position = hinge3
+	_hinge3 = hinge3
+	_stem_grid = stem_grid
 	add_child(_stem)
 	_add_meshes(_stem, m_stem, -hinge3)
 	remove_child(_model)
@@ -1579,7 +1581,8 @@ func _split_done(m_stem: Dictionary, m_stump: Dictionary, hinge3: Vector3, loose
 	cyl.radius = radius_base
 	cyl.height = maxf(hinge3.y, 0.3)
 	cs.shape = cyl
-	cs.position = Vector3(0.0, cyl.height * 0.5, 0.0)
+	var pith := _prof_center(cyl.height * 0.5)
+	cs.position = Vector3(pith.x, cyl.height * 0.5, pith.y)
 	body.add_child(cs)
 	_stump.add_child(body)
 	# dynamics: centre of mass at ~38% of the height above the hinge
@@ -1994,14 +1997,76 @@ var landed_settled := false ## the trunk lies still on the ground (after sliding
 ## The trunk on the ground: simple collision (capsule along the trunk).
 func _settle() -> void:
 	_slide_off_stump()
+	_stem.add_child(_trunk_body())
+
+
+# --- The trunk on the ground ------------------------------------------------------------------
+# After the fall the trunk is a solid you walk against and the axe aims at: its collision follows
+# the skeleton (cylinders along the real trunk), and lying_raycast() finds its surface. Its grid
+# near the butt (_stem_grid, the wood of the felling band above the tear) is kept for the cuts.
+
+const PIECE_LAYER := 64 ## felled wood: seen by the axe
+var _hinge3 := Vector3.ZERO ## where the trunk was torn, tree frame (the stem's origin)
+var _stem_grid := PackedFloat32Array()
+
+
+## Collision of the lying trunk: up to 8 cylinders along the main chain, from the tear up to
+## where it gets thinner than 4 cm. Child of the stem (stem frame: tree frame minus the hinge).
+func _trunk_body() -> StaticBody3D:
 	var body := StaticBody3D.new()
-	body.collision_layer = 1
+	body.name = "TrunkBody"
+	body.collision_layer = 1 | PIECE_LAYER
 	body.collision_mask = 0
-	var cs := CollisionShape3D.new()
-	var cap := CapsuleShape3D.new()
-	cap.radius = radius_top
-	cap.height = maxf(tree_height * 0.8, 1.0)
-	cs.shape = cap
-	cs.position = Vector3(0.0, cap.height * 0.5, 0.0)
-	body.add_child(cs)
-	_stem.add_child(body)
+	body.set_meta("felling_tree", self)
+	var pts: Array[Vector3] = []
+	var rads: Array[float] = []
+	if _skel != null:
+		var seg := 0.0
+		for i in _skel.rs.size():
+			var c: Vector3 = (_skel.rc[i] as Vector3) * _scale
+			var r: float = _skel.rr[i] * _scale
+			if c.y < _hinge3.y + 0.02:
+				continue
+			if r < 0.04:
+				break
+			if pts.is_empty() or c.distance_to(pts.back()) >= 2.5 or (pts.size() >= 1 and seg > 2.5):
+				pts.append(c)
+				rads.append(r)
+				seg = 0.0
+	if pts.size() < 2:
+		pts = [Vector3(0.0, _hinge3.y, 0.0), Vector3(0.0, tree_height * 0.8, 0.0)]
+		rads = [radius_top, radius_top]
+	pts[0] = Vector3(pts[0].x, maxf(pts[0].y, _hinge3.y), pts[0].z)
+	for k in mini(pts.size() - 1, 8):
+		var a: Vector3 = pts[k] - _hinge3
+		var b: Vector3 = pts[k + 1] - _hinge3
+		var y := (b - a).normalized()
+		var x := y.cross(Vector3.FORWARD if absf(y.z) < 0.9 else Vector3.RIGHT).normalized()
+		var cs := CollisionShape3D.new()
+		var cyl := CylinderShape3D.new()
+		cyl.radius = maxf((rads[k] + rads[k + 1]) * 0.5, 0.04)
+		cyl.height = a.distance_to(b)
+		cs.shape = cyl
+		cs.transform = Transform3D(Basis(x, y, x.cross(y)), (a + b) * 0.5)
+		body.add_child(cs)
+	return body
+
+
+## The surface of the lying trunk along a ray (world), from the skeleton's tube: the point, or
+## null. Below the tear (the stump's side) there is no trunk.
+func lying_raycast(from: Vector3, dir: Vector3, max_dist: float) -> Variant:
+	if _stem == null or _skel == null:
+		return null
+	var to_stem := _stem.global_transform
+	var inv := to_stem.affine_inverse()
+	var o := inv * from
+	var d := (inv.basis * dir).normalized()
+	var t := 0.0
+	while t < max_dist:
+		var pt := o + d * t + _hinge3 # tree frame
+		var dist: float = _skel.sdf(pt / _scale, pt.y / _scale) * _scale
+		dist = maxf(dist, _hinge3.y - pt.y)
+		if dist < 0.003:
+			return to_stem * (pt - _hinge3)
+		t += maxf(dist * 0.9, 0.004)
+	return null

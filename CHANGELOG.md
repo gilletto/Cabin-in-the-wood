@@ -15,6 +15,7 @@ Short list per version. The readable story is in `docs/devlog/`.
   slabs along the rings, warmer wood, rings on the end grain, chips on and around the stump.
 - Each stroke leaves chips on the ground; thin torn fibres on the hinge (Medium/High).
 - The butt of the felled trunk slides off the stump.
+- The felled trunk is solid along its real shape; the axe can aim at it (cutting it comes next).
 
 ## v0.1.0 — 2026-12-03
 - Carving bench: free-form carving, saw, sanding, guide shapes.

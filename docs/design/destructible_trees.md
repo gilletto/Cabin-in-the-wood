@@ -1,6 +1,9 @@
 # Destructible trees: design
 
-Status: agreed direction 2026-12-04 (branch `feature/destructible-trees`). Milestone M1 in progress.
+Status (2026-12-04, branch `feature/destructible-trees`): M1 done; M2 partly done (band cache with
+the owner's rules, the fall on the branches, realistic stumps, the lying trunk as a solid the axe
+aims at, its butt grid kept). Still open in M2: lazy windows (slab meshing), the explicit blade
+frame, FelledTree/TreePiece classes (they come with M3, when a trunk splits into pieces).
 Goal (owner): felled trees can be cut freely into pieces; branches come off at the junction;
 wood is carried on the shoulder to a woodpile behind the cabin, split on a block, and used
 inside for carving or the fireplace (whose bag will start empty). Sizes are parameters in

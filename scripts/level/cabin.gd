@@ -1681,6 +1681,24 @@ func _fell_test() -> void:
 	player.look_toward(base + Vector3.UP * 0.4)
 	await _wait(0.6)
 	await _shot("fell_06_stump")
+	# the lying trunk as a target: physics ray vs the skeleton surface, 2-6 m from the butt
+	await _wait(1.0)
+	var lstem: Node3D = ft.get_node_or_null("Trunk")
+	if lstem != null:
+		var hinge3: Vector3 = ft.get("_hinge3")
+		var worst := 0.0
+		var hits_ok := 0
+		for along: float in [2.0, 3.0, 4.0, 5.0, 6.0]:
+			var on_axis := lstem.global_transform * (Vector3(0.0, along, 0.0))
+			var from := on_axis + side * 1.5 + Vector3.UP * 0.6
+			var dir := (on_axis - from).normalized()
+			var q := PhysicsRayQueryParameters3D.create(from, from + dir * 3.0, 64)
+			var hit := get_world_3d().direct_space_state.intersect_ray(q)
+			var p2: Variant = ft.call("lying_raycast", from, dir, 3.0)
+			if not hit.is_empty() and p2 != null:
+				hits_ok += 1
+				worst = maxf(worst, (hit["position"] as Vector3).distance_to(p2))
+		print("FELL: lying trunk aimed %d/5, physics vs surface at most %.1f cm (hinge %s)" % [hits_ok, worst * 100.0, hinge3])
 	# the torn wood, close: the stump top from above and the butt end of the fallen trunk
 	# from the side opposite the fall (the fallen trunk often lies across the stump)
 	var fdir: Vector3 = ft.get("_fall_dir")
