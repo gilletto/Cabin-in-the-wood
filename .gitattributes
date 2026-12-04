@@ -1,0 +1,22 @@
+# Line endings: LF everywhere in the repository and on disk (Godot writes LF).
+# Without this, Windows' core.autocrlf marked hundreds of untouched .import files as modified.
+* text=auto eol=lf
+
+# Binary files: never converted, never diffed as text
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.exr binary
+*.hdr binary
+*.glb binary
+*.wav binary
+*.ogg binary
+*.mp3 binary
+*.res binary
+*.scn binary
+*.dll binary
+*.so binary
+*.dylib binary
+*.ttf binary
+*.otf binary
