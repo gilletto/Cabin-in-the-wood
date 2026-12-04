@@ -418,31 +418,39 @@ func _make_grid() -> void:
 					k0 += 1
 		_sdf = g
 		return
-	# per row: the tube frame at that height; per voxel: s from the row's frame (the trunk is
-	# nearly straight here), then the distance from the ring polygons at (s, θ)
+	# per row: the tube frame at that height and the tube's radius by angle (ANG samples of the
+	# exact ring polygons); per voxel: the angle around the row's pith and a table lookup.
+	# The trunk is nearly straight here: the row's s holds for the whole row (as the old
+	# horizontal profile did); the table is ~0.1 mm from the exact chords.
+	const ANG := 128
 	var inv := 1.0 / _scale
 	var rows: Array = []
 	for y in _ny:
 		var sy: float = _skel.s_at_height((_origin.y + y * VOXEL) * inv)
-		rows.append([sy, _skel.frame(sy)])
+		var tab := PackedFloat32Array()
+		tab.resize(ANG + 1)
+		for a in ANG + 1:
+			tab[a] = _skel.poly_radius(sy, TAU * a / ANG - PI) * _scale
+		rows.append([_skel.frame(sy), tab])
+	var k_ang := ANG / TAU
 	for z in _nz:
 		var pz := _origin.z + z * VOXEL
 		for y in _ny:
 			var row: Array = rows[y]
-			var sy: float = row[0]
-			var fr: Array = row[1]
-			var c: Vector3 = fr[0]
-			var t: Vector3 = fr[1]
+			var fr: Array = row[0]
+			var tab: PackedFloat32Array = row[1]
+			var c: Vector3 = (fr[0] as Vector3) * _scale
 			var n: Vector3 = fr[2]
 			var b: Vector3 = fr[3]
 			var py := _origin.y + y * VOXEL
 			var k := (z * _ny + y) * _nx
 			for x in _nx:
-				var d := Vector3(_origin.x + x * VOXEL, py, pz) * inv - c
+				var d := Vector3(_origin.x + x * VOXEL, py, pz) - c
 				var qx := d.dot(n)
 				var qz := d.dot(b)
-				var sv := sy + d.dot(t)
-				g[k + x] = (sqrt(qx * qx + qz * qz) - _skel.poly_radius(sv, atan2(qz, qx))) * _scale
+				var fa := (atan2(qz, qx) + PI) * k_ang
+				var ia := mini(int(fa), ANG - 1)
+				g[k + x] = sqrt(qx * qx + qz * qz) - lerpf(tab[ia], tab[ia + 1], fa - ia)
 	_sdf = g
 
 
