@@ -74,7 +74,8 @@ When one is picked up, move it out of here (to the commit message / README).
 
 ## Polish
 Suggested order: 1) felling band cache, 2) evening canopy and High haze, 3) volume panel, then
-the rest.
+the rest. Set aside on 2026-12-08 by the owner: these three are the next short jobs, after M4
+(limbing) of the destructible trees.
 
 - **Felling band cache on disk (shorter loading).** Loading a world takes ~50-60 s in Low,
   25-30 s of it for the felling bands. The bands depend only on model file and scale, never on
@@ -100,6 +101,44 @@ the rest.
 - **Forest test views for seed worlds.** Compute the views from the layout instead of fixed
   positions: from the path 6 m before the ford looking at the stones, from a bank along the
   stream, and a straight top-down view (a real map of the generated world).
+
+## Graphics and speed (staying on Godot)
+Decided on 2026-12-04: Unreal was considered and rejected. A port means rewriting everything, and
+binary assets would break the text-based AI-assisted workflow. Improve these areas in Godot instead.
+Rule for all of them: before/after screenshots from the same fixed views (the test views), Low
+must stay cheap on the laptop, and every change is a parameter of the F4 presets.
+
+- **Lighting.**
+  - Cabin interior: the firelight should bounce on the logs, floor and bench. The cabin is static,
+    so try LightmapGI (baked) for the base light, with the fire's dynamic light on top. This needs
+    the script-built cabin baked into a scene file (see "The last second of freeze" in Polish).
+    Compare it with VoxelGI and SDFGI in High.
+  - Outdoors: sun and sky consistent with look_presets.gd / outdoor_light.gd, shadow cascades
+    tuned for the distance where you work with the axe, softer shadows in High.
+  - The evening canopy item in Known issues is part of this work.
+- **Fog.** Start from "High quality looks murky" in Known issues. Then add volumetric fog in the
+  cabin that catches the firelight and a little smoke near the fireplace, and morning ground mist
+  over the stream and the clearing (FogVolume, kept low). In Low: plain distance fog only.
+- **Post-processing.** One consistent look per time of day in look_presets.gd: tonemapper (try
+  AgX), exposure, colour grading (a LUT or the Environment's colour correction), soft bloom only
+  for embers, flames and the low sun, and a light vignette. Optional: shallow depth of field at the
+  bench, SSR on the stream in High.
+- **Textures.** Better PBR sets (CC0: Poly Haven, ambientCG) for the most visible surfaces: the
+  workpiece on the bench (long grain and end grain), cabin logs, floor, the hearth stones and the
+  terrain. Keep a consistent texel density. Use detail or triplanar textures for big surfaces, and
+  choose texture size per preset (1k in Low, 2k in High). The bark streaks in Known issues are
+  fixed in the model, not with a texture.
+- **Speed: C++ for the heavy loops (GDExtension).** It works with the standard Godot build (no
+  .NET): a small native module (godot-cpp, built with SCons + MSVC). GDScript keeps the game logic
+  and calls a few native functions for the number crunching.
+  1. Measure first (Godot profiler, timings in the logs) and port only what really costs.
+  2. Likely candidates: the felling bands at load (25-30 s of the ~50-60 s, see the cache item in
+     Polish), surface_nets.gd and the SDF edits of wood_piece.gd (carving speed and resolution on
+     the bench), the CPU part of combustion.gd, chip_system.gd, forest layout and scatter at world
+     generation.
+  3. Before porting, try the cheaper fixes: the disk cache, PackedArrays instead of Arrays, work in
+     threads; compute shaders where the data already lives on the GPU.
+  4. Keep the GDScript version as a fallback and reference: same results, checked by a test.
 
 ## Known issues (with the planned fix)
 - **Bark: streaks on trunk sides and a change of scale at 2.4-3 m.** Two causes, seen on
