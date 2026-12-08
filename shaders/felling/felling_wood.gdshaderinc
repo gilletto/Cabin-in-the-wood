@@ -60,6 +60,9 @@ uniform float use_north_tree = 0.0;
 // grain). A material uniform, not an instance one: every band chunk in the forest would take a slot
 // of the global instance buffer, which the forest already nearly fills.
 uniform vec3 grain_axis = vec3(0.0, 1.0, 0.0);
+// 1: the grain direction comes with each vertex (CUSTOM0.xyz, mesh frame): the cut ends of limbs
+// (tree_parts.gd), where one mesh holds the faces of several branches going different ways
+uniform float grain_custom = 0.0;
 
 varying vec3 v_tree;
 varying vec3 v_tn;
@@ -69,6 +72,7 @@ varying float v_radial;
 varying float v_surface;
 varying float v_open;
 varying float v_torn;
+varying vec3 v_grain;
 
 float hash12(vec2 p) {
 	vec3 p3 = fract(vec3(p.xyx) * 0.1031);
@@ -101,6 +105,7 @@ void vertex() {
 	v_tree = (wood_to_tree * vec4(VERTEX, 1.0)).xyz;
 	v_tn = normalize((wood_to_tree * vec4(NORMAL, 0.0)).xyz);
 	v_wn = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+	v_grain = grain_custom > 0.5 ? normalize((wood_to_tree * vec4(CUSTOM0.xyz, 0.0)).xyz + vec3(0.0, 1e-6, 0.0)) : grain_axis;
 	if (use_attrs > 0.5) {
 		v_map = vec4(UV, UV2);
 		v_radial = COLOR.r;
@@ -166,7 +171,7 @@ void fragment() {
 		vec3 phloem_c = inner_bark_color * (0.85 + 0.3 * vnoise2(pxz * 250.0 + vec2(0.0, s_m * 30.0)));
 		// end grain (faces across the trunk) or side grain (along it): grain_axis is the trunk
 		// (nearly straight here); BINORMAL would not do: it comes from the vertex normal
-		float e = smoothstep(0.55, 0.9, abs(dot(normalize(v_tn), grain_axis)));
+		float e = smoothstep(0.55, 0.9, abs(dot(normalize(v_tn), normalize(v_grain))));
 		float torn = v_torn;
 		// wood: rings around the pith, slightly wavy (noise from the position, not the angle: the
 		// angle jumps at ±180° and drew a line through the pith); torn wood breaks them up
@@ -217,7 +222,7 @@ void fragment() {
 		// tangent runs around the trunk: streaks along the trunk bend the normal sideways (x). On the
 		// end grain the fibres are seen end-on: plain noise from the position there (keyed on the
 		// angle it drew spirals around the pith and a seam where the angle jumps at ±180°)
-		float e_n = smoothstep(0.55, 0.9, abs(dot(normalize(v_tn), grain_axis)));
+		float e_n = smoothstep(0.55, 0.9, abs(dot(normalize(v_tn), normalize(v_grain))));
 		float f1 = mix(vnoise2(vec2(th * r * 420.0, s_m * 14.0)), vnoise2(pxz * 150.0 + vec2(s_m * 22.0, 0.0)), e_n);
 		float f2 = vnoise2(pxz * 150.0 + vec2(17.3, s_m * 22.0));
 		// fine grain (2.4 mm): faded where a pixel covers several cells (it would shimmer)

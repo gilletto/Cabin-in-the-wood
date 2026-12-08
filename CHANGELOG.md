@@ -19,6 +19,11 @@ Short list per version. The readable story is in `docs/devlog/`.
 - Cut the felled trunk into logs anywhere with the axe: free strokes from above, you make the V.
 - Fixed: swirling lines on the end grain (chopping block, stump tops).
 - The wood groans while the tree falls, until the crash; no creak under the last strokes.
+- Limbing: cut the branches off the felled trunk near where they grow; a notch opens, the branch
+  falls, a stub with its rings stays.
+- Branches on the ground can be cut again: side branches off, cuts across, twigs struck off.
+- Twigs struck off fall to the ground; pick them up with E: 10 make a bundle of brushwood.
+- The trunk settles on what still holds it up, and lies down once bare.
 
 ## v0.1.0 — 2026-12-03
 - Carving bench: free-form carving, saw, sanding, guide shapes.

@@ -19,7 +19,7 @@ const STALL_S := 120.0 ## seconds without a frame; --stall=<s> changes it
 ## Flags that mean "this is a test run".
 const TEST_FLAGS := ["--forest", "--fell", "--axe", "--prepare", "--cabin", "--fireplace", "--looks",
 	"--views", "--marks", "--saw", "--knife", "--sandpaper", "--reference", "--analysis", "--spoon",
-	"--autotest", "--perf"]
+	"--autotest", "--perf", "--bark", "--buck", "--limb"]
 const TEST_PREFIXES := ["--shots=", "--timeout=", "--stall=", "--scenario=", "--stack=", "--out=", "--audio=", "--only="]
 
 var _limit_s := 0.0

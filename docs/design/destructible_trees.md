@@ -1,8 +1,8 @@
 # Destructible trees: design
 
-Status (2026-12-04, branch `feature/destructible-trees`): M1 done; M2 done except the lazy
+Status (2026-12-08, branch `feature/destructible-trees`): M1 done; M2 done except the lazy
 standing windows (the band cache does that job for now); M3 first version done (see "M3 as built"
-below). Next: M4 limbing.
+below); M4 first version done (see "M4 as built", with twig bundles from M5). Next: M5 carry.
 Goal (owner): felled trees can be cut freely into pieces; branches come off at the junction;
 wood is carried on the shoulder to a woodpile behind the cabin, split on a block, and used
 inside for carving or the fireplace (whose bag will start empty). Sizes are parameters in
@@ -632,6 +632,50 @@ Test: --limb on beech, oak and spruce: fell, then scripted cuts at every thick l
 - draw calls for one fully limbed beech ≤ 60;
 - --bark shots: forest and felled limbs look the same, with no pop when a tree activates.
 Done when: Branches come off by cutting near the junction. Twigs and leaves stay on the pieces that carry them or become twig items. The felled tree can be fully broken down into trunk pieces, limb pieces and twigs within the budgets.
+
+### M4 as built (2026-12-08)
+What differs from the plan above, and why:
+- **No generator change, no SDF windows on limbs.** The thick limbs are not rounded in the GLB
+  (`--round-limbs` not done): when a limb starts being cut it leaves the shared model (its bits and
+  its sub-limbs' in `hidden_limbs`) and is drawn by its own mesh (`tree_parts.gd`): round bark tubes
+  rebuilt from the skeleton's sections (same UV/UV2/TANGENT/COLOR as the model, so the bark looks
+  the same), plus the model's own twig clusters and leaves cut out of its surfaces by COLOR (the
+  "parts cache", indexed in a worker when the trunk first lies still). Cut faces are wood caps
+  (felling_wood with the grain per vertex: CUSTOM0, `grain_custom`).
+- **Snap cuts with a visible notch** for every limb, whatever its size: each stroke is worth
+  `stroke_worth(power)` (a good one: 1); `strokes_needed = d / LIMB_HIT_D` per species bite
+  (beech 8-10 cm: 3, oak 16-18 cm: 4-5, birch 5 cm: 2). The notch is drawn as a gap with a core
+  of wood still holding, thinner each stroke, on the side away from the strokes. Free aim: the
+  stroke goes where the axe points on the limb's base (within `LIMB_ZONE` of where it leaves the
+  trunk, else "Cut it off closer to the trunk"); the first stroke fixes the cut.
+- **Aiming**: the trunk piece has a `LimbBases` static body (layer 64, capsules over the limbs'
+  bases) so the axe's ray (now mask 1|64) finds them; `raycast` traces trunk and limb bases.
+- **The limb that comes off** is a `LimbPiece` (`limb_piece.gd`): stretches of thick chains,
+  clusters and leaves, one MultiMesh of 2-3 surfaces. On it the axe strikes twigs off (sweep), cuts
+  side branches off near their base and cuts across anywhere (both sides >= LIMB_PIECE_MIN): the
+  far part with all on it becomes a new LimbPiece (`far_side`). Pieces thinner than TWIG_D are
+  picked up as twigs. Collision: up to 10 capsules, layer 64 (and 1 from BLOCK_D, 12 cm).
+- **Twigs (sweep)**: a stroke within LIMB_SWEEP of twig clusters strikes them off, before any cut
+  there (trunk: `hidden_cl0/1` bits, ids < 192). Each becomes a twig item on the ground
+  (`twig_item.gd`, one MultiMesh, an E area). The stub's twigs fall off with the limb.
+- **Bundles (from M5, owner 2026-12-08)**: E picks twigs up (counter, toast "Twigs 3/10"); at
+  WoodRules.BUNDLE_N = 10 a bundle of brushwood appears in front of the player
+  (`brush_bundle.gd`). Carrying it is M5.
+- **Coming to rest** (`TreeParts.rest_pose`): drop until the lowest point touches, tip the way
+  the weight pulls until a second point touches, then roll about those two until a third does.
+  The trunk piece uses it with its axis plus the limbs and twigs still on it (decimated to 120
+  points); points already buried deeper than 15 cm (branches dug in by the fall) are ignored,
+  the trunk's never. It re-settles after each limb off and each sweep (the next frames, one
+  settle per frame). The old "both ends on the ground, then lift" lifted curved oak trunks 1.4 m.
+- **Sounds**: limb off = dry crack, then a soft thud and leaves; twigs = rustle and a leaf burst.
+- Measured (`--limb`, beech / oak / spruce): beech 9 of 10 limbs off (one 2.4 m up, out of
+  reach), oak 6-8 of 8, spruce 77 of 77 twig clusters in 16 sweeps; the trunk ends on the ground.
+  Main thread: limb off ≤ 4.6 ms (mesh build ≤ 2.7 ms), settle ≤ 5 ms in a frame of its own,
+  stroke on a branch ≤ 6 ms.
+- Not done yet: the build in a worker (strokes on big branches cost 2-6 ms on the main thread),
+  the brush heap past MAX_TWIGS (every twig item is 2 draw calls), leaf withering, the --limb
+  asserts on cluster ownership and draw calls, limbs on the underside the player cannot reach
+  hold the trunk up until it is cut across.
 
 ## M5 (Outline) Carry on the shoulder, twig bundles
 - carry.gd under player.eyes.

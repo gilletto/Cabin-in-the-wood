@@ -16,11 +16,17 @@ extends RigidBody3D
 ## 64: the axe sees it). It is frozen: after a cut, a piece without branches settles on the ground
 ## (both ends on the terrain), one with branches drops its cut end to the ground.
 ##
+## Limbing (M4): a thick limb is cut off near where it leaves the trunk (a few strokes open a notch,
+## then it parts: limb_piece.gd; a stub stays); twigs growing on the trunk are struck off whole
+## (twig_item.gd). A cut across the trunk next to a limb waits until the limb is off.
+##
 ## Frames: the body's frame is the felled trunk's (the tree frame moved by the tear point `hinge`);
 ## its child `space` is the tree frame itself (real metres), where the model and windows live.
 
 const SdfWindow := preload("res://scripts/felling/sdf_window.gd")
 const WoodRules := preload("res://scripts/felling/wood_rules.gd")
+const TreeParts := preload("res://scripts/felling/tree_parts.gd")
+const LimbPieceScript := preload("res://scripts/felling/limb_piece.gd")
 const PIECE_LAYER := 64
 const MAX_WINDOWS := 3 ## cut ends plus the cut in progress (shader slots)
 const MAX_SHAPES := 8
@@ -31,6 +37,10 @@ signal hit_done(held: float)
 ## The trunk parted at this point (world): the pieces on both sides.
 signal split_done(world_point: Vector3, pieces: Array)
 signal chips_at(world_point: Vector3)
+## A thick limb came off the trunk here (world): its radius (m) and the new piece (limb_piece.gd).
+signal limb_off(world_point: Vector3, radius: float, piece: Node)
+## Twigs struck off the trunk near this point (world).
+signal twigs_off(world_point: Vector3, count: int)
 
 var tree: Node3D = null ## the FellingTree this wood comes from
 var skel: RefCounted = null
@@ -52,6 +62,8 @@ var has_branches := false ## thick limbs still on it: they hold it up, it does n
 var twigs := 0 ## twig clusters still on it
 var hits := 0
 var settled := true
+var _limb_segs: Array = [] ## the bases of the thick limbs still on this stretch (TreeParts.segments, tree frame)
+var _limb_body: StaticBody3D = null ## their collision: only the axe sees it
 
 var _busy := false
 var _queue: Array = []
@@ -70,7 +82,7 @@ var _aim_cache := {}
 static var job_ms_max := 0.0
 static var split_ms_max := 0.0
 static var main_us_max := 0
-static var main_us := {"aim": 0, "hit": 0, "split": 0} ## the same, by kind of step
+static var main_us := {"aim": 0, "hit": 0, "split": 0, "limb_off": 0, "settle": 0} ## the same, by kind of step
 static var pieces_made := 0
 
 
@@ -207,13 +219,73 @@ func rebuild_body() -> void:
 	var nb := _count_branches()
 	has_branches = nb.x > 0
 	twigs = nb.y
+	_rebuild_limb_bases()
+
+
+## The thick limbs growing on this stretch that are still on the trunk (or being cut off): chain
+## indices.
+func _live_limbs() -> PackedInt32Array:
+	var out := PackedInt32Array()
+	var all_ch: Array = skel.header.get("chains", [])
+	for ci in all_ch.size():
+		var ch: Dictionary = all_ch[ci]
+		var lid := int(ch["limb"])
+		if int(ch["parent"]) != 0 or lid <= 0 or lid >= 255 or tree.call("limb_gone", lid):
+			continue
+		var ps := float(ch["parent_s"])
+		if (not open_lo and ps < s_lo) or (not open_hi and ps >= s_hi):
+			continue
+		out.append(ci)
+	return out
+
+
+## How far out from the trunk a limb is cut off (model units, along the limb from s_emerge).
+func _limb_zone(ch: Dictionary) -> float:
+	var rp: float = skel.r_nom(float(ch["parent_s"])) * scale_m
+	return maxf(WoodRules.LIMB_ZONE_MIN, WoodRules.LIMB_ZONE_K * rp) / scale_m
+
+
+## The limbs' bases (where the axe cuts them off): segments for aiming, capsules for the ray.
+func _rebuild_limb_bases() -> void:
+	_limb_segs.clear()
+	var all_ch: Array = skel.header.get("chains", [])
+	var stretches := {}
+	for ci in _live_limbs():
+		var ch: Dictionary = all_ch[ci]
+		var end := minf(float(ch["length"]), float(ch["s_emerge"]) + _limb_zone(ch) + 0.3 / scale_m)
+		stretches[ci] = Vector2(0.0, end)
+	_limb_segs = TreeParts.segments(skel, scale_m, stretches)
+	if _limb_body == null:
+		_limb_body = StaticBody3D.new()
+		_limb_body.name = "LimbBases"
+		_limb_body.collision_layer = PIECE_LAYER
+		_limb_body.collision_mask = 0
+		_limb_body.set_meta("tree_piece", self)
+		space.add_child(_limb_body)
+	for c in _limb_body.get_children():
+		_limb_body.remove_child(c)
+		c.free()
+	for ci: int in stretches:
+		var ch: Dictionary = all_ch[ci]
+		var a: Vector3 = (TreeParts.section_at(skel, ch, float(ch["s_emerge"]))[0] as Vector3) * scale_m
+		var b: Vector3 = (TreeParts.section_at(skel, ch, (stretches[ci] as Vector2).y)[0] as Vector3) * scale_m
+		var r := float(ch["root_r"]) * scale_m * 1.1
+		var y := (b - a).normalized() if a.distance_to(b) > 1e-3 else Vector3.UP
+		var x := y.cross(Vector3.FORWARD if absf(y.z) < 0.9 else Vector3.RIGHT).normalized()
+		var cs := CollisionShape3D.new()
+		var cap := CapsuleShape3D.new()
+		cap.radius = r
+		cap.height = a.distance_to(b) + 2.0 * r
+		cs.shape = cap
+		cs.transform = Transform3D(Basis(x, y, x.cross(y)), (a + b) * 0.5)
+		_limb_body.add_child(cs)
 
 
 ## Branches still on this piece: (thick limbs, twig clusters) growing from its stretch of the
 ## trunk (not broken in the fall, not chopped off in a cut's mouth).
 func _count_branches() -> Vector2i:
-	var hidden: PackedInt32Array = tree.get("_hidden")
 	var n := Vector2i.ZERO
+	var swept: Dictionary = tree.get("swept_twigs")
 	for ch: Dictionary in skel.header.get("chains", []):
 		if int(ch["parent"]) != 0:
 			continue
@@ -221,7 +293,9 @@ func _count_branches() -> Vector2i:
 		if (not open_lo and ps < s_lo) or (not open_hi and ps >= s_hi):
 			continue
 		var lid := int(ch["limb"])
-		if lid > 0 and lid < 255 and hidden.has(lid):
+		if lid > 0 and lid < 255 and tree.call("limb_gone", lid):
+			continue
+		if lid >= 255 and swept.has(int(ch["cluster"])):
 			continue
 		var chopped := false
 		for w in windows:
@@ -265,6 +339,19 @@ func _update_uniforms() -> void:
 		model.set_instance_shader_parameter("win_a%d" % k, Vector4.ZERO)
 	model.set_instance_shader_parameter("win_s", ws)
 	model.set_instance_shader_parameter("win_h", wh)
+	# limbs and twigs that left the model (cut off, being cut off, struck off)
+	model.set_instance_shader_parameter("hidden_limbs", tree.call("hidden_limb_bits"))
+	var cb: Array = tree.call("swept_bits")
+	model.set_instance_shader_parameter("hidden_cl0", cb[0])
+	model.set_instance_shader_parameter("hidden_cl1", cb[1])
+	# a stub of a limb in a cut's mouth went with the chips
+	for c in space.get_children():
+		if c.has_meta("stub_s"):
+			var gone := false
+			for w in windows:
+				if not w.band and absf(float(c.get_meta("stub_s")) - _cut_s(w)) < _mouth_s(w):
+					gone = true
+			(c as Node3D).visible = not gone
 
 
 ## The meshes of a window (arrays from the worker) into its node; empty arrays remove a chunk.
@@ -321,20 +408,37 @@ func _sdf_tree(p: Vector3) -> float:
 	return d
 
 
-## Where a ray (world) meets the piece's wood, or null.
+## Where a ray (world) meets the piece's wood (the trunk, or the base of a limb on it), or null.
 func raycast(from: Vector3, dir: Vector3, max_dist: float) -> Variant:
 	var to_tree := space.global_transform
 	var inv := to_tree.affine_inverse()
 	var o := inv * from
 	var d := (inv.basis * dir).normalized()
 	var t := 0.0
+	var best: Variant = null
 	while t < max_dist:
 		var p := o + d * t
 		var dist := _sdf_tree(p)
 		if dist < 0.003:
-			return to_tree * p
+			best = p
+			break
 		t += maxf(dist * 0.9, 0.004)
-	return null
+	var lp: Variant = TreeParts.trace(_limb_segs, o, d, max_dist) if not _limb_segs.is_empty() else null
+	if lp != null and (best == null or o.distance_to(lp) < o.distance_to(best)):
+		best = lp
+	return to_tree * (best as Vector3) if best != null else null
+
+
+## The limb a tree-frame point on the wood belongs to (its surface is nearer than the trunk's):
+## {ci, s} or {}.
+func _limb_hit(pt: Vector3) -> Dictionary:
+	if _limb_segs.is_empty():
+		return {}
+	var r: Array = TreeParts.seg_sdf(_limb_segs, pt)
+	if int(r[1]) < 0 or float(r[0]) > 0.012 or float(r[0]) > _sdf_tree(pt):
+		return {}
+	var sg: Array = _limb_segs[int(r[1])]
+	return {"ci": int(sg[4]), "s": lerpf(float(sg[5]), float(sg[6]), float(r[2]))}
 
 
 ## Where a window's cut is on the main chain: where the wood parted once sealed, its centre before.
@@ -377,6 +481,9 @@ func _buck_aim(world_point: Vector3, eye: Vector3, tilt_deg: float) -> Dictionar
 	var inv := to_tree.affine_inverse()
 	var pt := inv * world_point
 	var eye_t := inv * eye
+	var lh := _limb_hit(pt)
+	if not lh.is_empty():
+		return _limb_aim(out, lh, pt, eye_t, to_tree)
 	var s: float = skel.project(pt / scale_m, pt.y / scale_m).x
 	var fr: Array = skel.frame(s)
 	var tt: Vector3 = fr[1]
@@ -394,7 +501,19 @@ func _buck_aim(world_point: Vector3, eye: Vector3, tilt_deg: float) -> Dictionar
 	if absf(along) > 0.05:
 		sgn = 1.0 if along > 0.0 else -1.0
 	if _limb_at(s):
-		out["msg"] = "Cut off the branch first (coming soon)"
+		out["msg"] = "Cut off the branch first"
+		return out
+	var tw := _twigs_near(s)
+	if not tw.is_empty() and _pending_win == null and _active_window() == null:
+		# twigs growing here: the stroke strikes them off (before any cut across)
+		var e0 := down.cross(tt).normalized()
+		out["point"] = world_point
+		out["t"] = (to_tree.basis * down).normalized()
+		out["e"] = (to_tree.basis * e0).normalized()
+		out["n"] = (to_tree.basis * down.cross(e0).normalized()).normalized()
+		out["tree"] = {"mode": "sweep", "clusters": tw, "gen": _splits}
+		out["msg"] = "Strike off the twigs"
+		out["ok"] = true
 		return out
 	var w := _pending_win if _pending_win != null else _active_window()
 	var probe_hl := 0.0
@@ -474,25 +593,23 @@ func _cut_refused(win: RefCounted) -> String:
 			return "Too close to the end" if w.band or w.sealed else "Too close to another cut"
 	if windows.size() >= MAX_WINDOWS + 1:
 		return "Too close to the end"
-	# a thick branch in the cut's mouth would vanish with it: it must come off first (limbing, M4)
-	var hidden: PackedInt32Array = tree.get("_hidden")
+	# a thick branch in the cut's mouth would vanish with it: it must come off first (limbing)
 	for ch: Dictionary in skel.header.get("chains", []):
 		var lid := int(ch["limb"])
-		if int(ch["parent"]) != 0 or lid <= 0 or lid >= 255 or hidden.has(lid):
+		if int(ch["parent"]) != 0 or lid <= 0 or lid >= 255 or tree.call("limb_gone", lid):
 			continue
 		var gap := absf(float(ch["parent_s"]) - float(win.s_k)) * scale_m
 		if gap < float(win.radius) + float(ch["root_r"]) * scale_m + WoodRules.LIMB_GUARD:
-			return "Cut off the branch first (coming soon)"
+			return "Cut off the branch first"
 	return ""
 
 
 ## True if a stroke at s (model units) would land on the base of a thick branch still on the trunk
-## (it must come off first: limbing comes with the next milestone).
+## (it must come off first).
 func _limb_at(s: float) -> bool:
-	var hidden: PackedInt32Array = tree.get("_hidden")
 	for ch: Dictionary in skel.header.get("chains", []):
 		var lid := int(ch["limb"])
-		if int(ch["parent"]) != 0 or lid <= 0 or lid >= 255 or hidden.has(lid):
+		if int(ch["parent"]) != 0 or lid <= 0 or lid >= 255 or tree.call("limb_gone", lid):
 			continue
 		var gap := absf(float(ch["parent_s"]) - s) * scale_m
 		if gap < float(ch["root_r"]) * scale_m + HALF_W + WoodRules.LIMB_GUARD:
@@ -508,6 +625,12 @@ func chop(aim: Dictionary, power: float) -> bool:
 		return false
 	if int((aim["tree"] as Dictionary).get("gen", -1)) != _splits:
 		return false # aimed before the trunk parted
+	var mode := str((aim["tree"] as Dictionary).get("mode", "buck"))
+	if mode == "limb":
+		return _limb_chop(aim["tree"], power)
+	if mode == "sweep":
+		_sweep(aim["tree"]["clusters"], aim["point"])
+		return true
 	hits += 1
 	var job: Dictionary = (aim["tree"] as Dictionary).duplicate()
 	job["power"] = power
@@ -682,6 +805,10 @@ func _split_done(win: RefCounted, wa: RefCounted, wb: RefCounted, ma: Dictionary
 		if not w.band and float(w.s_k) > kerf:
 			windows.erase(w)
 			other.call("_adopt_window", w)
+	# limb stubs and limbs being cut off go with the stretch they grow on
+	for c in space.get_children():
+		if c.has_meta("on_s") and float(c.get_meta("on_s")) > kerf:
+			(c as Node3D).reparent(other.get("space"), false)
 	s_hi = kerf
 	open_hi = false
 	windows.append(wa)
@@ -703,44 +830,294 @@ func _split_done(win: RefCounted, wa: RefCounted, wb: RefCounted, ma: Dictionary
 	other.call("settle")
 
 
+# --- Limbing ----------------------------------------------------------------------------------
+
+## A stroke aimed at the base of a thick limb: across it, near where it leaves the trunk.
+func _limb_aim(out: Dictionary, lh: Dictionary, pt: Vector3, eye_t: Vector3, to_tree: Transform3D) -> Dictionary:
+	var ci := int(lh["ci"])
+	var ch: Dictionary = skel.header["chains"][ci]
+	var lid := int(ch["limb"])
+	var s := float(lh["s"])
+	var se := float(ch["s_emerge"])
+	var zone := _limb_zone(ch)
+	var lc: Dictionary = (tree.get("limb_cuts") as Dictionary).get(lid, {})
+	var s_cut := 0.0
+	if not lc.is_empty():
+		s_cut = float(lc["s"])
+	elif s > se + zone:
+		out["msg"] = "Cut it off closer to the trunk"
+		return out
+	else:
+		s_cut = clampf(s, se + 0.02 / scale_m, se + zone)
+	var tt := TreeParts.tangent_at(skel, ch, s_cut)
+	var inv_basis := to_tree.basis.inverse()
+	var up_t := (inv_basis * Vector3.UP).normalized()
+	var down := (pt - eye_t).normalized() - up_t * 0.6
+	down = down - tt * down.dot(tt)
+	if down.length() < 0.05:
+		down = -up_t - tt * (-up_t).dot(tt)
+	down = down.normalized()
+	var e := down.cross(tt).normalized()
+	var n := down.cross(e).normalized()
+	var sec: Array = TreeParts.section_at(skel, ch, s_cut)
+	var r := float(sec[2]) * scale_m
+	var point: Vector3 = (sec[0] as Vector3) * scale_m - down * r
+	out["point"] = to_tree * point
+	out["t"] = (to_tree.basis * down).normalized()
+	out["e"] = (to_tree.basis * e).normalized()
+	out["n"] = (to_tree.basis * n).normalized()
+	out["half_w"] = clampf(r * 1.6, 0.03, HALF_W)
+	out["tree"] = {"mode": "limb", "ci": ci, "lid": lid, "s": s_cut, "h": -down, "gen": _splits}
+	out["msg"] = "Cut off the branch"
+	out["ok"] = true
+	return out
+
+
+## Twig clusters growing on the trunk within a stroke's reach of s, still there.
+func _twigs_near(s: float) -> PackedInt32Array:
+	var out := PackedInt32Array()
+	var reach := WoodRules.LIMB_SWEEP / scale_m
+	var swept: Dictionary = tree.get("swept_twigs")
+	for cl: Dictionary in skel.header.get("clusters", []):
+		var cid := int(cl["id"])
+		if int(cl["on_chain"]) != 0 or swept.has(cid) or cid >= 192:
+			continue
+		var ps := float(cl["attach_s"])
+		if absf(ps - s) > reach or (not open_lo and ps < s_lo) or (not open_hi and ps >= s_hi):
+			continue
+		var chopped := false
+		for w in windows:
+			if not w.band and absf(ps - _cut_s(w)) < _mouth_s(w):
+				chopped = true
+		if not chopped:
+			out.append(cid)
+	return out
+
+
+## Everything growing on thick chain ci (ci included), except what broke off in the fall:
+## [thick chains -> full stretch, twig clusters, thick chains (their own leaves), limb ids].
+func _subtree(ci: int) -> Array:
+	var all_ch: Array = skel.header["chains"]
+	var hidden: PackedInt32Array = tree.get("_hidden")
+	var inset := {ci: true}
+	for cj in range(ci + 1, all_ch.size()):
+		var c: Dictionary = all_ch[cj]
+		if inset.has(int(c["parent"])):
+			var lid := int(c["limb"])
+			if lid > 0 and lid < 255 and hidden.has(lid):
+				continue
+			inset[cj] = true
+	var thick := {}
+	var lids := PackedInt32Array()
+	var leaf_ch := PackedInt32Array()
+	for cj: int in inset:
+		var c: Dictionary = all_ch[cj]
+		var lid := int(c["limb"])
+		if lid > 0 and lid < 255:
+			thick[cj] = Vector2(0.0, float(c["length"]))
+			lids.append(lid)
+			leaf_ch.append(cj)
+	var cls := PackedInt32Array()
+	for cl: Dictionary in skel.header.get("clusters", []):
+		if thick.has(int(cl["on_chain"])):
+			cls.append(int(cl["id"]))
+	return [thick, cls, leaf_ch, lids]
+
+
+## A stroke on a limb's base: the notch gets deeper; enough strokes and the limb comes off.
+func _limb_chop(job: Dictionary, power: float) -> bool:
+	var t0 := Time.get_ticks_usec()
+	var lid := int(job["lid"])
+	var ci := int(job["ci"])
+	var cuts: Dictionary = tree.get("limb_cuts")
+	var lc: Dictionary = cuts.get(lid, {})
+	if lc.is_empty():
+		var ch: Dictionary = skel.header["chains"][ci]
+		var s := float(job["s"])
+		var r := float(TreeParts.section_at(skel, ch, s)[2]) * scale_m
+		lc = {"ci": ci, "s": s, "prog": 0.0, "need": LimbPieceScript.strokes_needed(r * 2.0, species), "p": 0.0,
+			"h": job["h"], "sub": _subtree(ci), "node": null, "parent_s": float(ch["parent_s"])}
+		cuts[lid] = lc
+		# from now on the limb (and all on it) is drawn by its own mesh, notch and all
+		var mh: PackedInt32Array = tree.get("model_hidden")
+		for l2 in (lc["sub"] as Array)[3]:
+			if not mh.has(l2):
+				mh.append(l2)
+		tree.set("model_hidden", mh)
+	hits += 1
+	lc["prog"] = float(lc["prog"]) + LimbPieceScript.stroke_worth(power)
+	lc["p"] = clampf(float(lc["prog"]) / float(lc["need"]), 0.0, 1.0)
+	_version += 1
+	if float(lc["p"]) >= 1.0:
+		var t2 := Time.get_ticks_usec()
+		_detach_limb(lid)
+		_note_us("limb_off", t2)
+	else:
+		_limb_visual(lc)
+		if float(lc["prog"]) <= LimbPieceScript.stroke_worth(power) + 1e-4:
+			tree.call("refresh_pieces") # the first stroke: the model lets go of the limb
+		hit_done.emit(float(lc["p"]))
+	_note_us("hit", t0)
+	return true
+
+
+## The limb being cut off, with its notch, drawn by its own mesh (in this piece's tree space).
+func _limb_visual(lc: Dictionary) -> void:
+	var sub: Array = lc["sub"]
+	var parts: RefCounted = tree.call("parts")
+	var lids := PackedInt32Array()
+	for cj in (sub[2] as PackedInt32Array):
+		lids.append(int((skel.header["chains"][cj] as Dictionary)["limb"]))
+	var arr: Dictionary = parts.build(skel, scale_m, sub[0], sub[1], lids,
+		[{"ci": lc["ci"], "s": lc["s"], "p": lc["p"], "h": lc["h"]}])
+	var mesh: ArrayMesh = parts.make_mesh(arr, tree.call("limb_wood_material"))
+	var node: MultiMeshInstance3D = lc["node"]
+	if node == null or not is_instance_valid(node):
+		node = tree.call("make_part_visual", mesh)
+		node.name = "Limb"
+		node.set_meta("on_s", float(lc["parent_s"]))
+		space.add_child(node)
+		lc["node"] = node
+	else:
+		node.multimesh.mesh = mesh
+
+
+## The limb parted: the stub stays on the trunk, the limb (with all on it) becomes a LimbPiece and
+## falls; twigs that grew between the trunk and the cut fall off on their own.
+func _detach_limb(lid: int) -> void:
+	var cuts: Dictionary = tree.get("limb_cuts")
+	var lc: Dictionary = cuts[lid]
+	cuts.erase(lid)
+	(tree.get("limbed") as Dictionary)[lid] = true
+	var ci := int(lc["ci"])
+	var s := float(lc["s"])
+	var ch: Dictionary = skel.header["chains"][ci]
+	var sec: Array = TreeParts.section_at(skel, ch, s)
+	var g := TreeParts.notch_gap(float(sec[2]), 1.0)
+	var sub: Array = lc["sub"]
+	var far_ch: Dictionary = (sub[0] as Dictionary).duplicate()
+	far_ch[ci] = Vector2(minf(s + g, float(ch["length"])), float(ch["length"]))
+	var far_cl := PackedInt32Array()
+	var by_id := {}
+	for cl: Dictionary in skel.header.get("clusters", []):
+		by_id[int(cl["id"])] = cl
+	for cid in (sub[1] as PackedInt32Array):
+		var cl: Dictionary = by_id[cid]
+		if int(cl["on_chain"]) == ci and float(cl["attach_s"]) < s:
+			tree.call("spawn_twig", cid, space.global_transform)
+		else:
+			far_cl.append(cid)
+	var lp: RigidBody3D = LimbPieceScript.new()
+	lp.name = "Limb%d" % lid
+	tree.add_child(lp)
+	lp.global_transform = space.global_transform
+	lp.call("init_limb", tree, far_ch, far_cl, sub[2])
+	# the stub: the limb's root up to the near face of the cut
+	var parts: RefCounted = tree.call("parts")
+	var arr: Dictionary = parts.build(skel, scale_m, {ci: Vector2(0.0, maxf(s - g, 0.001))}, PackedInt32Array(),
+		PackedInt32Array())
+	var mesh: ArrayMesh = parts.make_mesh(arr, tree.call("limb_wood_material"))
+	var node: MultiMeshInstance3D = lc["node"]
+	if node == null or not is_instance_valid(node):
+		node = tree.call("make_part_visual", mesh)
+		node.set_meta("on_s", float(lc["parent_s"]))
+		space.add_child(node)
+	else:
+		node.multimesh.mesh = mesh
+	node.name = "Stub"
+	node.set_meta("stub_s", float(lc["parent_s"]))
+	_version += 1
+	rebuild_body()
+	tree.call("refresh_pieces")
+	var world_cut := space.global_transform * ((sec[0] as Vector3) * scale_m)
+	limb_off.emit(world_cut, float(sec[2]) * scale_m, lp)
+	_settle_later(lp)
+
+
+## The trunk and the limb that came off it come to rest, one per frame (each looks at the ground
+## under many points).
+func _settle_later(lp: Node) -> void:
+	await get_tree().process_frame
+	var t1 := Time.get_ticks_usec()
+	settle()
+	_note_us("settle", t1)
+	await get_tree().process_frame
+	if lp != null and is_instance_valid(lp):
+		t1 = Time.get_ticks_usec()
+		lp.call("settle")
+		_note_us("settle", t1)
+
+
+## A stroke where twigs grow on the trunk: they fall off (twig items).
+func _sweep(cids: PackedInt32Array, world_point: Vector3) -> void:
+	var swept: Dictionary = tree.get("swept_twigs")
+	var n := 0
+	for cid in cids:
+		if swept.has(cid):
+			continue
+		swept[cid] = true
+		tree.call("spawn_twig", cid, space.global_transform)
+		n += 1
+	_version += 1
+	tree.call("refresh_pieces")
+	var nb := _count_branches()
+	twigs = nb.y
+	twigs_off.emit(world_point, n)
+	if n > 0:
+		_settle_later(null) # the twigs it rested on may be gone
+
+
+## Points (tree frame, m) and radii of the limbs still on this stretch and of all growing on them:
+## where the piece may rest on its branches.
+func _support_points() -> Array:
+	var pts: Array = []
+	var rads: Array = []
+	var thick := {}
+	for ci in _live_limbs():
+		var sub: Array = _subtree(ci)
+		thick.merge(sub[0] as Dictionary)
+	# the twigs growing on the trunk (a spruce's branches) hold it up too, until struck off
+	var swept: Dictionary = tree.get("swept_twigs")
+	var all_ch: Array = skel.header.get("chains", [])
+	for cl: Dictionary in skel.header.get("clusters", []):
+		if int(cl["on_chain"]) != 0 or swept.has(int(cl["id"])):
+			continue
+		var ps := float(cl["attach_s"])
+		if (not open_lo and ps < s_lo) or (not open_hi and ps >= s_hi):
+			continue
+		var ci := int(cl["chain"])
+		thick[ci] = Vector2(0.0, float((all_ch[ci] as Dictionary)["length"]))
+	for sg: Array in TreeParts.segments(skel, scale_m, thick):
+		pts.append(sg[1])
+		rads.append(sg[3])
+	return [pts, rads]
+
+
 # --- Settling on the ground --------------------------------------------------------------------
 
-## A piece without branches lays both ends on the ground; one with branches (they hold it up)
-## drops its cut end to the ground, turning about its far end. A short tween; frozen throughout.
+## Comes to rest on the ground as a rigid whole: the trunk along its stretch and what still grows
+## on it (limbs, twigs). It drops until its lowest point touches, then tips the way its weight pulls
+## until a second point touches (TreeParts.rest_pose). A short tween; frozen throughout.
 func settle() -> void:
+	var pts: Array = []
+	var rads: Array = []
 	var rg := _solid_range()
-	var to_tree := space.global_transform
-	var fa: Array = skel.frame(rg.x)
-	var fb: Array = skel.frame(rg.y)
-	var a: Vector3 = to_tree * ((fa[0] as Vector3) * scale_m)
-	var b: Vector3 = to_tree * ((fb[0] as Vector3) * scale_m)
-	var ra := float(fa[4]) * scale_m
-	var rb := float(fb[4]) * scale_m
-	var ga := _ground(a) + ra * 0.95
-	var gb := _ground(b) + rb * 0.95
-	var a2 := Vector3(a.x, ga, a.z)
-	var b2 := Vector3(b.x, gb, b.z)
-	if has_branches:
-		# the branches hold the far end (the crown): only the end towards the cut comes down
-		if open_lo:
-			return # the butt piece with branches: it lies as it fell
-		b2 = b
-	if a.distance_to(a2) < 0.01 and b.distance_to(b2) < 0.01:
-		return
-	var q := Quaternion((b - a).normalized(), (b2 - a2).normalized())
+	var n := clampi(int((rg.y - rg.x) * scale_m / 0.5), 2, 40)
+	for k in n + 1:
+		var fr: Array = skel.frame(lerpf(rg.x, rg.y, k / float(n)))
+		pts.append((fr[0] as Vector3) * scale_m - hinge)
+		rads.append(float(fr[4]) * scale_m * 0.95)
+	var n_trunk := pts.size()
+	var sp: Array = _support_points()
+	var ns := (sp[0] as Array).size()
+	var step := maxi(1, ceili(ns / 120.0)) # each point looks at the ground a dozen times
+	for i in range(0, ns, step):
+		pts.append(((sp[0] as Array)[i] as Vector3) - hinge)
+		rads.append((sp[1] as Array)[i])
 	var w0 := global_transform
-	var w1 := Transform3D(Basis(q), Vector3.ZERO) * Transform3D(Basis(), -a)
-	w1 = Transform3D(Basis(), a2) * w1 * w0
-	if not has_branches:
-		# the ground between the ends may rise: lift so no point along the trunk sinks
-		var lift := 0.0
-		var to_tree2 := w1 * Transform3D(Basis(), -hinge)
-		for k in range(1, 6):
-			var sk := lerpf(rg.x, rg.y, k / 6.0)
-			var fr: Array = skel.frame(sk)
-			var p: Vector3 = to_tree2 * ((fr[0] as Vector3) * scale_m)
-			lift = maxf(lift, _ground(p) + float(fr[4]) * scale_m * 0.9 - p.y)
-		w1.origin += Vector3.UP * lift
+	var w1 := TreeParts.rest_pose(w0, pts, rads, _ground, n_trunk)
+	if w0.origin.distance_to(w1.origin) < 0.01 and w0.basis.is_equal_approx(w1.basis):
+		return
 	settled = false
 	var tw := create_tween()
 	tw.tween_method(func(t: float) -> void:

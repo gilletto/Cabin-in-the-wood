@@ -32,6 +32,23 @@ float piece_root(vec4 col) {
 	return texelFetch(piece_lut, at, 0).r;
 }
 
+// Twig clusters struck off the trunk with the axe (limbing, tree_piece.gd): bit c set = cluster c
+// is gone (it lies on the ground as a twig item). Ids 1..191, 24 per component.
+instance uniform vec4 hidden_cl0 = vec4(0.0);
+instance uniform vec4 hidden_cl1 = vec4(0.0);
+
+bool piece_cluster_gone(vec4 col) {
+	int cid = int(col.g * 255.0 + 0.5) + 256 * int(col.b * 255.0 + 0.5);
+	if (cid <= 0 || cid >= 192) {
+		return false;
+	}
+	int comp = cid / 24;
+	vec4 m = comp < 4 ? hidden_cl0 : hidden_cl1;
+	int k = comp % 4;
+	float v = k == 0 ? m.x : (k == 1 ? m.y : (k == 2 ? m.z : m.w));
+	return mod(floor(v / exp2(float(cid - comp * 24))), 2.0) >= 1.0;
+}
+
 // the branch does not belong to this piece, or was chopped off in a cut's mouth
 bool piece_branch_gone(float root) {
 	if (root < piece_s.x || root >= piece_s.y) {

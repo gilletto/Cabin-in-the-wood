@@ -150,7 +150,8 @@ func _aim() -> void:
 	_target_msg = ""
 	var from := _cam.global_position
 	var fwd := -_cam.global_transform.basis.z
-	var q := PhysicsRayQueryParameters3D.create(from, from + fwd * (REACH + 1.5), 1)
+	# layer 64: felled wood only the axe sees (limb bases, thin branches cut off)
+	var q := PhysicsRayQueryParameters3D.create(from, from + fwd * (REACH + 1.5), 1 | 64)
 	var hit := _cam.get_world_3d().direct_space_state.intersect_ray(q)
 	var ft: FellingTree = null
 	_target_piece = null
@@ -542,9 +543,51 @@ func _impact_piece() -> void:
 	if is_instance_valid(ft):
 		ft.call("add_litter", _locked_point, -_cam.global_transform.basis.z, power)
 	shake.emit(0.2 + power * 0.4)
-	if not piece.is_connected("split_done", _on_piece_split):
-		piece.connect("split_done", _on_piece_split.bind(sp))
-		piece.connect("chips_at", func(pt: Vector3) -> void: _burst_chips(pt, Vector3.DOWN, 0.6, sp))
+	_hook_piece(piece, sp)
+
+
+## The sounds and effects of a piece of felled wood (trunk piece or branch), connected once.
+func _hook_piece(p: Node, sp: String) -> void:
+	if not is_instance_valid(p) or p.is_connected("split_done", _on_piece_split):
+		return
+	p.connect("split_done", _on_piece_split.bind(sp))
+	p.connect("chips_at", func(pt: Vector3) -> void: _burst_chips(pt, Vector3.DOWN, 0.6, sp))
+	if p.has_signal("limb_off"):
+		p.connect("limb_off", _on_limb_off.bind(sp))
+	if p.has_signal("twigs_off"):
+		p.connect("twigs_off", _on_twigs_off.bind(sp))
+
+
+## A limb came off the trunk: a dry crack, the thud of the branch landing, leaves.
+func _on_limb_off(point: Vector3, radius: float, piece: Node, sp: String) -> void:
+	_play_snap(point, -2.0 + clampf(radius / 0.06, 0.3, 2.0) * 3.0)
+	get_tree().create_timer(0.35).timeout.connect(func() -> void:
+		_play("tree_thud", point, -10.0 + clampf(radius / 0.06, 0.3, 2.0) * 3.0, 12.0)
+		_play("leaves_rustle", point, -4.0, 20.0))
+	_burst_chips(point, Vector3.DOWN, 0.8, sp)
+	_leaf_burst(point + Vector3.UP * 0.3, int(30 + radius * 600.0), 1.0)
+	shake.emit(0.3)
+	_hook_piece(piece, sp)
+
+
+## Twigs struck off: a rustle and a few leaves.
+func _on_twigs_off(point: Vector3, count: int, _sp: String) -> void:
+	if count <= 0:
+		return
+	_play("leaves_rustle", point, -6.0 + minf(count, 4) * 1.5, 15.0)
+	_play_snap(point, -10.0)
+	_leaf_burst(point + Vector3.UP * 0.2, 20 + 15 * count, 0.8)
+
+
+## A handful of the tree's leaves shaken loose at a point.
+func _leaf_burst(at: Vector3, amount: int, radius: float) -> void:
+	var l := _leaves.duplicate() as CPUParticles3D
+	add_child(l)
+	l.global_position = at
+	l.emission_sphere_radius = radius
+	l.amount = maxi(amount, 8)
+	l.emitting = true
+	l.finished.connect(l.queue_free)
 
 
 ## The trunk parted under the axe: a dry crack and a thud, chips.
@@ -554,9 +597,7 @@ func _on_piece_split(point: Vector3, pieces: Array, sp: String) -> void:
 	_burst_chips(point, Vector3.DOWN, 1.0, sp)
 	shake.emit(0.5)
 	for p: Node in pieces:
-		if is_instance_valid(p) and not p.is_connected("split_done", _on_piece_split):
-			p.connect("split_done", _on_piece_split.bind(sp))
-			p.connect("chips_at", func(pt: Vector3) -> void: _burst_chips(pt, Vector3.DOWN, 0.6, sp))
+		_hook_piece(p, sp)
 
 
 func _on_hit_done(_info: Dictionary, _ft: FellingTree) -> void:

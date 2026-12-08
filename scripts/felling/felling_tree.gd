@@ -172,7 +172,8 @@ func _setup(tree: Dictionary, mesh: ArrayMesh, meta: Dictionary, terrain_node: N
 	visible = false
 	# the band comes from the cache (band_cache.gd), prepared by the forest in the background:
 	# ready now, or as soon as it is built (polled in _process)
-	_band_key = BandCache.key(str(tree.get("file", "")), _scale)
+	model_file = str(tree.get("file", ""))
+	_band_key = BandCache.key(model_file, _scale)
 	_bark_src = c["bark"]
 	BandCache.acquire(_band_key)
 	_using_cache = true
@@ -181,6 +182,7 @@ func _setup(tree: Dictionary, mesh: ArrayMesh, meta: Dictionary, terrain_node: N
 
 const BandCache := preload("res://scripts/felling/band_cache.gd")
 var _band_key := ""
+var model_file := "" ## "beech/beech_1.glb"
 var _bark_src: ShaderMaterial = null
 var _using_cache := false
 
@@ -205,6 +207,8 @@ func _release_band() -> void:
 
 func _exit_tree() -> void:
 	_release_band()
+	if _parts != null:
+		_parts.wait()
 
 
 ## The world's north (-Z) in the tree frame of the standing tree.
@@ -218,6 +222,7 @@ static var _cache := {}
 ## Drops the per-model caches (the forest is leaving: textures must go before the renderer does).
 static func clear_caches() -> void:
 	_cache.clear()
+	TreeParts.clear()
 
 
 ## For each tree file: the model with the trunk tube cut in the band
@@ -2016,12 +2021,144 @@ func _make_first_piece() -> void:
 	piece.call("_update_uniforms")
 	_stem = piece
 	old.queue_free()
+	parts() # its parts are indexed in the background, ready for limbing
 
 
-## The pieces of this felled tree.
+## The pieces of the felled trunk (tree_piece.gd).
 func pieces() -> Array:
 	var out: Array = []
 	for c in get_children():
-		if c.has_meta("tree_piece"):
+		if c.has_meta("tree_piece") and not c.has_meta("limb_piece"):
 			out.append(c)
 	return out
+
+
+## The branches cut off it, and their pieces (limb_piece.gd).
+func limb_pieces() -> Array:
+	var out: Array = []
+	for c in get_children():
+		if c.has_meta("limb_piece"):
+			out.append(c)
+	return out
+
+
+## Twigs struck off it, still on the ground (twig_item.gd).
+func twig_items() -> Array:
+	var out: Array = []
+	for c in get_children():
+		if c.is_in_group("twig"):
+			out.append(c)
+	return out
+
+
+# --- Limbing (docs/design/destructible_trees.md, M4 as built) ----------------------------------
+# A thick limb on the trunk is cut off near where it leaves it (tree_piece.gd): while the strokes
+# open its notch, the limb with everything growing on it leaves the shared model (its bits in
+# hidden_limbs) and is drawn by its own mesh (tree_parts.gd); when it parts it becomes a LimbPiece
+# and a stub stays on the trunk. Twig clusters struck off the trunk (`swept_twigs`, hidden_cl0/1) become
+# twig items on the ground.
+
+const TreeParts := preload("res://scripts/felling/tree_parts.gd")
+const LimbPieceScript := preload("res://scripts/felling/limb_piece.gd")
+const TwigItemScript := preload("res://scripts/felling/twig_item.gd")
+
+var limb_cuts := {} ## limb id -> the cut in progress on the trunk (tree_piece.gd)
+var limbed := {} ## limb id -> true: cut off the trunk
+var model_hidden := PackedInt32Array() ## limb ids the shared model no longer draws (cut or being cut)
+var swept_twigs := {} ## twig cluster id -> true: struck off the trunk
+var _parts: RefCounted = null
+var _limb_wood: ShaderMaterial = null
+
+
+## The model's parts (tree_parts.gd), indexed in the background from the first call.
+func parts() -> RefCounted:
+	if _parts == null and _model != null:
+		_parts = TreeParts.for_model(model_file, _model.multimesh.mesh)
+	return _parts
+
+
+## The wood material of the cut ends of limbs: grain per vertex, no trunk flare.
+func limb_wood_material() -> ShaderMaterial:
+	if _limb_wood == null:
+		_limb_wood = _wood_mat.duplicate() as ShaderMaterial
+		_limb_wood.set_shader_parameter("use_attrs", 1.0)
+		_limb_wood.set_shader_parameter("grain_custom", 1.0)
+		_limb_wood.set_shader_parameter("flare_a", Vector4(0.0, 5.0, 0.0, 0.45))
+		_limb_wood.set_shader_parameter("flare_b", Vector4(0.0, 0.0, 1.0, 0.6))
+		_limb_wood.set_shader_parameter("wood_to_tree", Projection.IDENTITY)
+	return _limb_wood
+
+
+## A mesh of parts of this tree drawn as the tree is (a one-instance MultiMesh with the tree's
+## instance data, no wind, the moss on its side). In tree space (the node itself unscaled).
+func make_part_visual(mesh: Mesh) -> MultiMeshInstance3D:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_custom_data = true
+	mm.mesh = mesh
+	mm.instance_count = 1
+	mm.set_instance_transform(0, Transform3D(Basis().scaled(Vector3.ONE * _scale), Vector3.ZERO))
+	mm.set_instance_custom_data(0, _custom)
+	var mmi := MultiMeshInstance3D.new()
+	mmi.name = "Parts"
+	mmi.multimesh = mm
+	mmi.set_instance_shader_parameter("wind_amount", 0.0)
+	var n := _north_in_tree()
+	mmi.set_instance_shader_parameter("moss_north", Vector4(n.x, n.y, n.z, 1.0))
+	return mmi
+
+
+## Bits of the limbs the model no longer draws (broken in the fall, cut off, being cut off).
+func hidden_limb_bits() -> Vector4:
+	var bits := Vector4.ZERO
+	var all := PackedInt32Array(_hidden)
+	all.append_array(model_hidden)
+	var seen := {}
+	for lid in all:
+		if seen.has(lid) or lid <= 0 or lid >= 96:
+			continue
+		seen[lid] = true
+		var comp := lid / 24
+		bits[comp] += float(1 << (lid - comp * 24))
+	return bits
+
+
+## Bits of the twig clusters struck off: [hidden_cl0, hidden_cl1].
+func swept_bits() -> Array:
+	var b := [Vector4.ZERO, Vector4.ZERO]
+	for cid: int in swept_twigs:
+		if cid <= 0 or cid >= 192:
+			continue
+		var comp := cid / 24
+		var v: Vector4 = b[comp / 4]
+		v[comp % 4] += float(1 << (cid - comp * 24))
+		b[comp / 4] = v
+	return b
+
+
+## True if the limb is no longer on the trunk (broken in the fall or cut off).
+func limb_gone(lid: int) -> bool:
+	return _hidden.has(lid) or limbed.has(lid)
+
+
+## Every piece of the trunk draws the model with the current hidden limbs and twigs.
+func refresh_pieces() -> void:
+	for p in pieces():
+		p.call("_update_uniforms")
+
+
+## A twig cluster struck off: a twig item where it grew (xf: the tree frame in the world), falling.
+func spawn_twig(cid: int, xf: Transform3D) -> Node3D:
+	var tw: Node3D = TwigItemScript.new()
+	tw.name = "Twig%d" % cid
+	add_child(tw)
+	tw.global_transform = xf
+	tw.call("init_twig", self, cid)
+	tw.call("settle")
+	return tw
+
+
+## The bark material of the sticks (bundles of brushwood made from this tree's twigs).
+func stick_material() -> Material:
+	_ensure_bark_mat()
+	return _bark_mat

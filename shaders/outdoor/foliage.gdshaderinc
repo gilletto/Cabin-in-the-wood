@@ -61,7 +61,7 @@ void vertex() {
 		VERTEX = vec3(0.0); // leaves of a branch broken in the fall
 	}
 #ifdef TREE_PIECE
-	if (piece_branch_gone(piece_root(COLOR))) {
+	if (piece_branch_gone(piece_root(COLOR)) || piece_cluster_gone(COLOR)) {
 		VERTEX = vec3(0.0); // leaves of another piece of a felled tree (tree_piece.gdshaderinc)
 	}
 #endif

@@ -59,7 +59,7 @@ void vertex() {
 	// a piece of a felled tree (tree_piece.gdshaderinc): branches of other pieces collapse; the
 	// tube far outside the piece's stretch too (two rings away at most 0.7 apart: whole triangles)
 	if (v_kind > 0.5) {
-		if (piece_branch_gone(piece_root(COLOR))) {
+		if (piece_branch_gone(piece_root(COLOR)) || piece_cluster_gone(COLOR)) {
 			VERTEX = vec3(0.0);
 		}
 	} else if (UV2.x < piece_s.x - 0.8 || UV2.x > piece_s.y + 0.8) {
