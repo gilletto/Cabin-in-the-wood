@@ -563,10 +563,11 @@ func _on_hit_done(_info: Dictionary, _ft: FellingTree) -> void:
 	pass
 
 
-func _on_creak(level: float, ft: FellingTree) -> void:
+## The last strokes before the fall: only the message (owner, 2026-12-08: the wood groans while it
+## moves, not under the strokes; see _fall_creak).
+func _on_creak(level: float, _ft: FellingTree) -> void:
 	if _creak_cool <= 0.0:
 		_creak_cool = 2.5 - level
-		_play("tree_creak", ft.global_position + Vector3.UP * 1.2, -4.0 + level * 4.0)
 		message.emit(tr("The tree creaks…") if level < 0.6 else tr("It's about to fall!"))
 
 
@@ -585,7 +586,7 @@ const FALL_CRASH_AT := {"tree_fall_01": 3.3, "tree_fall_02": 1.4, "tree_fall_03"
 ## fall is lined up so that its crash lands with the trunk, t_land seconds from now.
 func _on_fall_started(t_land: float, ft: FellingTree) -> void:
 	var base := ft.global_position + Vector3.UP * 1.2
-	_play("tree_creak", base, 5.0)
+	_fall_creak(base, t_land)
 	_play("leaves_rustle", ft.global_position + Vector3.UP * ft.tree_height * 0.6, 0.0, 30.0)
 	if not _sounds.has("tree_fall"):
 		return
@@ -604,6 +605,41 @@ func _on_fall_started(t_land: float, ft: FellingTree) -> void:
 		get_tree().create_timer(t_land - best_at).timeout.connect(func() -> void:
 			if is_instance_valid(ft):
 				_play_stream(best, ft.impact_point if ft.impact_point != Vector3.ZERO else base, 4.0, 40.0, 0.0))
+
+
+## Groans of the trunk (tree_creak_01 and _03; _02 is the dry snaps of _play_snap) from the
+## moment it leaves the vertical until just before it touches the ground, where the crash takes
+## over: a random clip, followed by the other one if the fall lasts longer, faded out at the end.
+func _fall_creak(at: Vector3, t_land: float) -> void:
+	var groans: Array = []
+	for st: AudioStream in _sounds.get("tree_creak", []):
+		if not st.resource_path.get_file().begins_with("tree_creak_02"):
+			groans.append(st)
+	if groans.is_empty():
+		return
+	groans.shuffle()
+	var stop_at := maxf(t_land - 0.15, 0.3)
+	var start := 0.0
+	var i := 0
+	while start < stop_at:
+		var st: AudioStream = groans[i % groans.size()]
+		var clip_len := st.get_length()
+		var delay := start
+		get_tree().create_timer(delay, false).timeout.connect(_creak_segment.bind(st, at, stop_at - delay))
+		start += maxf(clip_len - 0.4, 0.5) # a little overlap: no gap between the two clips
+		i += 1
+
+
+## One clip of the fall groan, cut off with a short fade `until` seconds after it starts.
+func _creak_segment(st: AudioStream, at: Vector3, until: float) -> void:
+	var p := _play_stream(st, at, 4.0, 12.0, 0.0)
+	if p == null:
+		return
+	if until < st.get_length():
+		var tw := p.create_tween()
+		tw.tween_interval(maxf(until - 0.25, 0.0))
+		tw.tween_property(p, "volume_db", -40.0, 0.25)
+		tw.tween_callback(p.queue_free)
 
 
 ## A branch the tree came down on snapped: a dry crack and a few leaves.
