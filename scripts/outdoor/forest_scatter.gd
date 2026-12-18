@@ -1182,7 +1182,11 @@ func tree_from_hit(collider: Object, shape_idx: int) -> int:
 ## Removes tree i from the drawing (near and far): the tree to fell replaces it.
 func hide_tree(i: int) -> void:
 	var t: Dictionary = trees[i]
-	var gone := Transform3D(Basis().scaled(Vector3.ONE * 0.0001), Vector3(0.0, -500.0, 0.0))
+	# shrunk where it stands, not moved away: a far-off instance would stretch the
+	# group's bounds, and Godot measures the near/far switch from their centre, so the
+	# whole patch around would stay as photos up close
+	var at: Vector3 = (t["xf"] as Transform3D).origin if t.has("xf") else Vector3.ZERO
+	var gone := Transform3D(Basis().scaled(Vector3.ONE * 0.0001), at)
 	var near: Array = t.get("near", [])
 	if not near.is_empty() and _groups.has(near[0]):
 		var mmi: MultiMeshInstance3D = _groups[near[0]].get("mmi")
