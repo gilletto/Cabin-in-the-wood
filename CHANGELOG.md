@@ -28,6 +28,7 @@ Short list per version. The readable story is in `docs/devlog/`.
 - Jump with Space; crouch holding C or Ctrl (slower, quieter steps; you stay down under low beams).
 - With the felling report the hinge creaks at once, then the fall: the creak goes down under the
   rustle of the fall and fades out just before the crash.
+- The felled tree starts moving sooner after the last stroke (the split takes ~0.8 s, was ~2.5 s).
 
 ## v0.1.0 — 2026-12-03
 - Carving bench: free-form carving, saw, sanding, guide shapes.

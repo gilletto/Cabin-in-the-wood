@@ -97,6 +97,8 @@ var _ny := 0
 var _nz := 0
 var _origin := Vector3.ZERO ## corner of the grid in the tree frame
 var _sdf := PackedFloat32Array()
+## The band grid before any stroke (shared, read only): the intact trunk, for the split.
+var _sdf0 := PackedFloat32Array()
 var _chunks := {} ## Vector3i -> MeshInstance3D
 var _band: Node3D
 var _busy := false
@@ -490,6 +492,7 @@ func _make_grid() -> void:
 					g[k0] = _trunk_sdf(_origin + Vector3(x, y, z) * VOXEL)
 					k0 += 1
 		_sdf = g
+		_sdf0 = g
 		return
 	# per row: the tube frame at that height and the tube's radius by angle (ANG samples of the
 	# exact ring polygons); per voxel: the angle around the row's pith and a table lookup.
@@ -525,6 +528,7 @@ func _make_grid() -> void:
 				var ia := mini(int(fa), ANG - 1)
 				g[k + x] = sqrt(qx * qx + qz * qz) - lerpf(tab[ia], tab[ia + 1], fa - ia)
 	_sdf = g
+	_sdf0 = g
 
 
 # --- Band worker (band_cache.gd) ------------------------------------------------------
@@ -598,6 +602,7 @@ func _use_band(b: Dictionary, bark: ShaderMaterial) -> void:
 	_origin = b["origin"]
 	# shared, read only: every hit works on its own copy (_job)
 	_sdf = b["sdf"]
+	_sdf0 = _sdf
 	_wood_mat = _make_wood_material(bark)
 	var meshes: Dictionary = b["meshes"]
 	for c: Vector3i in meshes:
@@ -1099,6 +1104,8 @@ func _split_job(g: PackedFloat32Array, split_y: float, _held_pts: Array, hinge3:
 	var back_floors: Array[float] = []
 	var amin := 1e9
 	var amax := -1e9
+	var g0 := _sdf0
+	var has_g0 := g0.size() == g.size()
 	# pass 1: for each vertical fibre, the cut gap (lo..hi) if any, and which side it is on
 	for z in _nz:
 		for x in _nx:
@@ -1106,10 +1113,13 @@ func _split_job(g: PackedFloat32Array, split_y: float, _held_pts: Array, hinge3:
 			var hi := -1
 			var wood := false
 			for y in range(maxi(y_from, 0), mini(y_to, _ny)):
-				var p := _origin + Vector3(x, y, z) * VOXEL
-				if _trunk_sdf(p) < -0.004:
+				var k := x + y * _nx + z * _nx * _ny
+				# the intact trunk: the band grid before any stroke (the same tube, far cheaper than
+				# asking the skeleton for each voxel); the skeleton only if it is not there
+				var in_trunk := g0[k] < -0.004 if has_g0 else _trunk_sdf(_origin + Vector3(x, y, z) * VOXEL) < -0.004
+				if in_trunk:
 					wood = true
-					if g[x + y * _nx + z * _nx * _ny] > 0.0:
+					if g[k] > 0.0:
 						if lo < 0:
 							lo = y
 						hi = y
