@@ -1140,7 +1140,7 @@ func _update_hints() -> void:
 			if _mouse_released:
 				hud.set_hints(tr("Click in the window to resume"))
 			else:
-				var t := tr("WASD: walk   Shift: run   Mouse: look around\nE: interact   Esc: release the mouse   F3: performance   F4: quality   F6: style   F7: time")
+				var t := tr("WASD: walk   Shift: run   Space: jump   C / Ctrl: crouch   Mouse: look around\nE: interact   Esc: release the mouse   F3: performance   F4: quality   F6: style   F7: time")
 				if holding_axe and axe != null:
 					t = axe.hint_text() + "\n" + t
 				hud.set_hints(t)

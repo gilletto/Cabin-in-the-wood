@@ -1,5 +1,6 @@
 extends CharacterBody3D
-## First-person player in the cabin: WASD to walk, Shift to run, mouse to
+## First-person player in the cabin: WASD to walk, Shift to run, Space to jump,
+## C or Ctrl (held) to crouch, mouse to
 ## look around. Soft acceleration, light head bob and recorded footsteps
 ## (assets/audio/footsteps/) that change with what is under the feet: wooden
 ## boards indoors, outside the terrain texture (leaves, grass, dirt, mud,
@@ -32,12 +33,17 @@ const WATER_REACH := 0.5
 @export var bob_amount := 0.018 ## metres, up and down at every step
 @export var step_length := 0.68 ## metres between one step and the next (walking)
 @export var gravity := 9.8
+@export var jump_height := 0.45 ## metres the feet rise (Space)
+@export var crouch_eye_height := 1.0 ## eyes when crouched (C or Ctrl, held)
+@export var crouch_speed := 1.0
+@export var crouch_body_height := 1.15 ## capsule when crouched (standing: the scene's)
 
 ## If false the player stays still and ignores keyboard and mouse (workbench, fireplace, chair).
 var active := true
 ## For tests: forced direction (x = right, y = forward) instead of the keys.
 var scripted_input := Vector2.ZERO
 var scripted_run := false
+var scripted_crouch := false
 
 var yaw := 0.0
 var pitch := 0.0
@@ -54,6 +60,16 @@ var _step_next := 0
 var _surface := "step_wood"
 var _last_step_side := 1.0
 var _ignore_motion_until := 0
+## Jump and crouch
+var _shape: CollisionShape3D
+var _stand_height := 1.75
+var _crouched := false
+var _crouch := 0.0 ## 0 standing .. 1 crouched, smoothed for the eyes
+var _jump_buffer := 0.0 ## Space pressed a moment before touching the ground still counts
+var _coyote := 0.0 ## just walked off an edge: the jump still works for a moment
+var _fall_speed := 0.0
+var _land_dip := 0.0 ## the knees give a little on landing: depth (metres)
+var _land_t := 1.0 ## 0..1 through the dip
 
 
 func _ready() -> void:
@@ -63,6 +79,10 @@ func _ready() -> void:
 	floor_snap_length = 0.12
 	yaw = rotation.y
 	rotation = Vector3(0.0, yaw, 0.0)
+	_shape = get_node_or_null("Shape") as CollisionShape3D
+	if _shape != null and _shape.shape is CapsuleShape3D:
+		_shape.shape = _shape.shape.duplicate() # its height changes when crouching
+		_stand_height = (_shape.shape as CapsuleShape3D).height
 	_apply_look()
 	_sounds = SoundBank.load_dir(STEP_DIR)
 	# two alternating voices: the tail of a step is not cut off by the next one
@@ -88,12 +108,16 @@ func place(pos: Vector3, yaw_rad: float, pitch_rad := 0.0) -> void:
 	rotation = Vector3(0.0, yaw, 0.0)
 	velocity = Vector3.ZERO
 	_bob_weight = 0.0
+	_jump_buffer = 0.0
+	_land_dip = 0.0
+	_set_crouched(false, true)
+	_crouch = 0.0
 	_apply_look()
 
 
 ## Turns towards a point in the world (for tests and when standing up).
 func look_toward(point: Vector3) -> void:
-	var eye := global_position + Vector3.UP * eye_height
+	var eye := global_position + Vector3.UP * _eye_now()
 	var d := point - eye
 	if d.length() < 0.01:
 		return
@@ -105,7 +129,46 @@ func look_toward(point: Vector3) -> void:
 ## camera transitions when going back to walking.
 func eye_transform() -> Transform3D:
 	var b := Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, pitch)
-	return Transform3D(b, global_position + Vector3.UP * eye_height)
+	return Transform3D(b, global_position + Vector3.UP * _eye_now())
+
+
+## Eye height now (between standing and crouched), without bob.
+func _eye_now() -> float:
+	return lerpf(eye_height, crouch_eye_height, _crouch)
+
+
+func is_crouched() -> bool:
+	return _crouched
+
+
+## Crouch or stand up: the capsule shortens at once; standing up only if there is
+## room above the head (under a trunk or a low beam you stay down).
+func _set_crouched(on: bool, force := false) -> void:
+	if on == _crouched or _shape == null or not (_shape.shape is CapsuleShape3D):
+		return
+	var h := crouch_body_height if on else _stand_height
+	if not on and not force and not _room_to_stand():
+		return
+	var cap := _shape.shape as CapsuleShape3D
+	cap.height = h
+	_shape.position.y = h * 0.5
+	_crouched = on
+
+
+func _room_to_stand() -> bool:
+	if not is_inside_tree():
+		return true
+	var q := PhysicsShapeQueryParameters3D.new()
+	var probe := CapsuleShape3D.new()
+	var cap := _shape.shape as CapsuleShape3D
+	probe.radius = cap.radius * 0.95
+	probe.height = _stand_height
+	q.shape = probe
+	# a little above the feet: the ground under the capsule does not count
+	q.transform = Transform3D(Basis(), global_position + Vector3.UP * (_stand_height * 0.5 + 0.06))
+	q.collision_mask = collision_mask
+	q.exclude = [get_rid()]
+	return get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty()
 
 
 ## Eye pose for any point and orientation (without moving).
@@ -126,6 +189,12 @@ func motion_ok() -> bool:
 func _unhandled_input(event: InputEvent) -> void:
 	if not active:
 		return
+	if event is InputEventKey and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		var k := event as InputEventKey
+		if k.pressed and not k.echo and k.physical_keycode == KEY_SPACE:
+			_jump_buffer = 0.12
+			get_viewport().set_input_as_handled()
+			return
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and motion_ok():
 		var mm := event as InputEventMouseMotion
 		yaw -= mm.relative.x * mouse_sensitivity
@@ -151,12 +220,20 @@ func _physics_process(delta: float) -> void:
 			if Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT):
 				dir2.x += 1.0
 			run = Input.is_physical_key_pressed(KEY_SHIFT)
+	# crouch while C or Ctrl is held (stands up again only with room above the head)
+	var want_crouch := active and scripted_crouch
+	if active and not want_crouch and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		want_crouch = Input.is_physical_key_pressed(KEY_C) or Input.is_physical_key_pressed(KEY_CTRL)
+	_set_crouched(want_crouch)
+	_crouch = move_toward(_crouch, 1.0 if _crouched else 0.0, delta * 5.0)
 	if dir2.length() > 1.0:
 		dir2 = dir2.normalized()
 	var fwd := Vector3(-sin(yaw), 0.0, -cos(yaw))
 	var right := Vector3(cos(yaw), 0.0, -sin(yaw))
 	# run only forward: backwards and sideways you keep walking pace
 	var speed := run_speed if run and dir2.y > 0.3 else walk_speed
+	if _crouched:
+		speed = crouch_speed
 	var want := (fwd * dir2.y + right * dir2.x) * speed
 	var horiz := Vector3(velocity.x, 0.0, velocity.z)
 	var rate := accel if want.length() > horiz.length() * 0.9 else decel
@@ -165,12 +242,41 @@ func _physics_process(delta: float) -> void:
 		horiz = Vector3.ZERO
 	velocity.x = horiz.x
 	velocity.z = horiz.z
-	if is_on_floor():
+	var grounded := is_on_floor()
+	_coyote = 0.12 if grounded else maxf(_coyote - delta, 0.0)
+	_jump_buffer = maxf(_jump_buffer - delta, 0.0) if active else 0.0
+	if grounded:
 		velocity.y = -0.1
 	else:
 		velocity.y -= gravity * delta
+	# no jumping while crouched (the key is held: let go of it first)
+	if _jump_buffer > 0.0 and _coyote > 0.0 and not _crouched:
+		velocity.y = sqrt(2.0 * gravity * jump_height)
+		_coyote = 0.0
+		_jump_buffer = 0.0
+	if not grounded:
+		_fall_speed = maxf(_fall_speed, -velocity.y)
 	move_and_slide()
+	if is_on_ceiling() and velocity.y > 0.0:
+		velocity.y = 0.0 # head against a beam: you fall back down
+	if is_on_floor() and not grounded:
+		_landed(_fall_speed)
+	if is_on_floor():
+		_fall_speed = 0.0
+	_land_t = minf(_land_t + delta / 0.32, 1.0)
 	_head_bob(delta)
+
+
+## Back on the ground after a jump or a drop: the knees give a bit and the
+## feet are heard (louder the harder you land). Small steps down are ignored.
+func _landed(speed: float) -> void:
+	if speed < 1.6:
+		return
+	var k := clampf((speed - 1.6) / 4.0, 0.0, 1.0)
+	_land_dip = 0.03 + 0.06 * k
+	_land_t = 0.0
+	_play_step(walk_speed + 0.8 + 1.2 * k)
+	_step_dist = 0.0
 
 
 # Head bob tied to the distance covered (not to time), so that the steps
@@ -197,7 +303,8 @@ func _apply_look() -> void:
 	var w := _bob_weight
 	var bob_y := -absf(sin(_bob_phase)) * bob_amount * w + bob_amount * 0.5 * w
 	var bob_x := sin(_bob_phase) * bob_amount * 0.45 * w
-	eyes.position = Vector3(bob_x, eye_height + bob_y, 0.0)
+	var dip := _land_dip * sin(PI * _land_t) # down and back up, smoothly
+	eyes.position = Vector3(bob_x, _eye_now() + bob_y - dip, 0.0)
 	# a touch of roll with the step: you feel the weight without getting nauseous
 	eyes.rotation = Vector3(pitch, 0.0, -sin(_bob_phase) * 0.0035 * w)
 
@@ -217,6 +324,8 @@ func _play_step(speed: float) -> void:
 	p.stream = SoundBank.pick(_sounds[group], group, _last_variant)
 	p.pitch_scale = randf_range(0.96, 1.04) * (1.0 + 0.015 * _last_step_side)
 	p.volume_db = float(STEP_DB.get(group, -20.0)) + clampf(speed - walk_speed, 0.0, 2.0) * 2.5 			+ randf_range(-1.5, 0.5)
+	if _crouched:
+		p.volume_db -= 6.0 # crouched you tread softly
 	p.play()
 	# every now and then a floor board creaks
 	if group == "step_wood" and randf() < 0.07 and _sounds.has("board_creak"):

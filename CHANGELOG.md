@@ -24,6 +24,8 @@ Short list per version. The readable story is in `docs/devlog/`.
 - Branches on the ground can be cut again: side branches off, cuts across, twigs struck off.
 - Twigs struck off fall to the ground; pick them up with E: 10 make a bundle of brushwood.
 - The trunk settles on what still holds it up, and lies down once bare.
+- Fixed: trees next to a felled one stayed flat photos up close.
+- Jump with Space; crouch holding C or Ctrl (slower, quieter steps; you stay down under low beams).
 
 ## v0.1.0 — 2026-12-03
 - Carving bench: free-form carving, saw, sanding, guide shapes.

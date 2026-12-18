@@ -167,9 +167,9 @@ Top,Top,Sopra
 V: vertical / horizontal saw,V: vertical / horizontal saw,V: sega verticale / orizzontale
 View,View,Vista
 Views: panel on the left or numeric keypad,Views: panel on the left or numeric keypad,Viste: pannello a sinistra o tastierino
-"WASD: walk   Shift: run   Mouse: look around
-E: interact   Esc: release the mouse   F3: performance   F4: quality   F6: style   F7: time","WASD: walk   Shift: run   Mouse: look around
-E: interact   Esc: release the mouse   F3: performance   F4: quality   F6: style   F7: time","WASD: cammina   Maiusc: corri   Mouse: guardati intorno
+"WASD: walk   Shift: run   Space: jump   C / Ctrl: crouch   Mouse: look around
+E: interact   Esc: release the mouse   F3: performance   F4: quality   F6: style   F7: time","WASD: walk   Shift: run   Space: jump   C / Ctrl: crouch   Mouse: look around
+E: interact   Esc: release the mouse   F3: performance   F4: quality   F6: style   F7: time","WASD: cammina   Maiusc: corri   Spazio: salta   C / Ctrl: accovacciati   Mouse: guardati intorno
 E: interagisci   Esc: libera il mouse   F3: prestazioni   F4: qualità   F6: stile   F7: ora"
 Warm semi-realistic,Warm semi-realistic,Semi-realistico caldo
 Wheel / Q E — rotate · Shift+wheel — tilt · R — straighten,Wheel / Q E — rotate · Shift+wheel — tilt · R — straighten,Rotella / Q E — gira · Maiusc+rotella — inclina · R — raddrizza
