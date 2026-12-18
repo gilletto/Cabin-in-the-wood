@@ -10,6 +10,7 @@
 *.exr binary
 *.hdr binary
 *.glb binary
+*.skel binary
 *.wav binary
 *.ogg binary
 *.mp3 binary

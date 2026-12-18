@@ -17,6 +17,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import { writeGLB, decodePNG, encodePNG } from './lib_glb_png.mjs';
+import { installSkeletonCapture, buildTree, checkCapture } from './skeleton.mjs';
 
 // ------------------------------------------------------------------ arguments
 const args = {};
@@ -43,52 +44,13 @@ const { Tree } = EZ;
 const LEAF_DIR = path.resolve(args.leaves || path.join(MODULES, '@dgreenheck/ez-tree/src/lib/assets/leaves'));
 
 // ------------------------------------------------------------------ patch EZ-Tree
-// 1) Bark UVs: EZ-Tree sets V = 0/1 alternating per section (mirrored texture).
-//    We recompute them: U goes around the branch (0..nU, nU = whole repetitions), V grows along
-//    the length in metres / width of one repetition => square texels, tileable texture.
-//    The "terminal" branches (continuation of the same axis) inherit V and scale from the parent.
-const BARK_TILE_M = 1.0; // one repetition of the texture covers ~1 m of bark
+// 1) Remembers the Branch class (used by the whorls below). The bark UVs of EZ-Tree are not
+//    used: skeleton.mjs gives every bark vertex the shared bark coordinates.
 const proto = Tree.prototype;
 const origGenerateBranch = proto.generateBranch;
 proto.generateBranch = function (branch) {
-  if (!this._uvCont) { this._uvCont = new Map(); this._mainTop = null; this._trunk = null; }
   this._BranchClass = branch.constructor;
-  const start = this.branches.verts.length / 3;
   origGenerateBranch.call(this, branch);
-  const V = this.branches.verts, UV = this.branches.uvs;
-  const seg = branch.segmentCount, N = seg + 1, rings = branch.sectionCount + 1;
-  const key = (x, y, z) => `${x.toFixed(3)},${y.toFixed(3)},${z.toFixed(3)}`;
-  const centers = [];
-  for (let i = 0; i < rings; i++) {
-    let cx = 0, cy = 0, cz = 0;
-    for (let j = 0; j < seg; j++) { const k = (start + i * N + j) * 3; cx += V[k]; cy += V[k + 1]; cz += V[k + 2]; }
-    centers.push([cx / seg, cy / seg, cz / seg]);
-  }
-  const o = branch.origin;
-  const inherited = this._uvCont.get(key(o.x, o.y, o.z));
-  let nU, w, v0, isMain;
-  if (inherited && inherited.seg === seg) ({ nU, w, v: v0, isMain } = inherited);
-  else {
-    const r0 = Math.max(branch.radius, 1e-4);
-    nU = Math.max(1, Math.round((2 * Math.PI * r0) / BARK_TILE_M));
-    w = (2 * Math.PI * r0) / nU;
-    w = Math.max(w, 0.02);
-    v0 = 0;
-    isMain = branch.level === 0;
-  }
-  let s = 0;
-  for (let i = 0; i < rings; i++) {
-    if (i > 0) { const a = centers[i], b = centers[i - 1]; s += Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]); }
-    for (let j = 0; j <= seg; j++) {
-      const k = (start + i * N + j) * 2;
-      UV[k] = (j / seg) * nU;
-      UV[k + 1] = v0 + s / w;
-    }
-  }
-  const last = centers[rings - 1];
-  this._uvCont.set(key(last[0], last[1], last[2]), { nU, w, v: v0 + s / w, seg, isMain });
-  if (branch.level === 0) this._trunk = { start, seg, rings };
-  if (isMain) this._mainTop = last;
 };
 
 // 2) Whorls for the spruce: the level-1 branches grow in groups at the same height,
@@ -130,6 +92,10 @@ proto.generateChildBranches = function (count, level, sections) {
     }
   }
 };
+
+// 3) Skeleton capture (skeleton.mjs): sections, parents and vertex ranges of every branch.
+//    Installed last, so it wraps the two patches above.
+installSkeletonCapture(proto, THREE);
 
 // ------------------------------------------------------------------ species
 // Units: metres. All the options are in the EZ-Tree schema (TreeOptions);
@@ -304,52 +270,23 @@ function generate(options, extra) {
   tree.options.copy(structuredClone(options));
   tree._whorl = extra.whorl || null;
   tree.generate();
-  const b = tree.branches, l = tree.leaves;
-  let pos = Array.from(b.verts), nor = Array.from(b.normals), uv = Array.from(b.uvs), idx = Array.from(b.indices);
-  const trunk = tree._trunk;
-  const N = trunk.seg + 1;
+  const l = tree.leaves;
 
-  // Flare at the base (root buttresses) only on the trunk vertices.
+  // Two draws, in this order, as before: flare phase, then lean direction.
   const rnd = mulberry(options.seed * 7 + 3);
   const phase = rnd() * Math.PI * 2;
-  const flareAt = (y, j) => {
-    const th = (j / trunk.seg) * Math.PI * 2;
-    const yy = Math.max(0, y);
-    return 1 + extra.flare * Math.exp(-yy / 0.45) * (1 + 0.6 * Math.cos(extra.lobes * th + phase)) + 0.04 * Math.cos(2 * th + phase * 1.7);
-  };
-  const ringCenter = (i) => {
-    let c = [0, 0, 0];
-    for (let j = 0; j < trunk.seg; j++) for (let a = 0; a < 3; a++) c[a] += pos[(trunk.start + i * N + j) * 3 + a];
-    return c.map((x) => x / trunk.seg);
-  };
-  const centers = [];
-  for (let i = 0; i < trunk.rings; i++) centers.push(ringCenter(i));
-  for (let i = 0; i < trunk.rings; i++) {
-    const c = centers[i];
-    for (let j = 0; j <= trunk.seg; j++) {
-      const k = (trunk.start + i * N + j) * 3;
-      const f = flareAt(pos[k + 1], j % trunk.seg);
-      pos[k] = c[0] + (pos[k] - c[0]) * f;
-      pos[k + 2] = c[2] + (pos[k + 2] - c[2]) * f;
-    }
+  let leanDir = 0, leanQuat = null;
+  if (extra.lean_deg) {
+    leanDir = rnd() * Math.PI * 2;
+    leanQuat = new THREE.Quaternion().setFromAxisAngle(
+      new THREE.Vector3(Math.cos(leanDir), 0, Math.sin(leanDir)), (extra.lean_deg * Math.PI) / 180);
   }
-  // Extends the trunk underground (for sloping terrain): one more ring at -underground.
-  if (extra.underground_m > 0) {
-    const baseIdx = pos.length / 3;
-    const d = extra.underground_m;
-    const vScale = (uv[(trunk.start + N) * 2 + 1] - uv[trunk.start * 2 + 1]) /
-      Math.max(1e-6, centers[1][1] - centers[0][1]);
-    for (let j = 0; j <= trunk.seg; j++) {
-      const k = (trunk.start + j) * 3;
-      pos.push(pos[k] * 1.05, pos[k + 1] - d, pos[k + 2] * 1.05);
-      nor.push(nor[k], nor[k + 1], nor[k + 2]);
-      uv.push(uv[(trunk.start + j) * 2], uv[(trunk.start + j) * 2 + 1] - d * vScale);
-    }
-    for (let j = 0; j < trunk.seg; j++) {
-      const v1 = baseIdx + j, v2 = baseIdx + j + 1, v3 = trunk.start + j, v4 = trunk.start + j + 1;
-      idx.push(v1, v3, v2, v2, v3, v4);
-    }
-  }
+
+  // Bark: the main chain becomes a round tube, every bark vertex gets the shared bark
+  // coordinates (skeleton.mjs). Lean already applied.
+  const built = buildTree(tree, { ...extra, _phase: phase }, options, THREE, leanQuat);
+  const captureErr = checkCapture(tree, built);
+  if (captureErr > 1e-4) throw new Error(`skeleton capture error ${captureErr}`);
 
   // Leaves: face normals for each card (EZ-Tree reuses the normal of the first card
   // also for the one rotated by 90 degrees) and V flipped for the glTF convention.
@@ -376,35 +313,30 @@ function generate(options, extra) {
     }
   }
   for (let i = 0; i < l.uvs.length; i += 2) luv.push(l.uvs[i], 1 - l.uvs[i + 1]);
-  // Bark: here too V downward for glTF (sign only, the texture is tileable).
-  for (let i = 1; i < uv.length; i += 2) uv[i] = -uv[i];
 
-  // Tilt of the whole tree around the base.
-  let leanDir = 0;
-  if (extra.lean_deg) {
-    leanDir = rnd() * Math.PI * 2;
-    const q = new THREE.Quaternion().setFromAxisAngle(
-      new THREE.Vector3(Math.cos(leanDir), 0, Math.sin(leanDir)), (extra.lean_deg * Math.PI) / 180);
+  if (leanQuat) {
     const v = new THREE.Vector3();
-    const rot = (arr, isPos) => {
+    const rot = (arr) => {
       for (let i = 0; i < arr.length; i += 3) {
-        v.set(arr[i], arr[i + 1], arr[i + 2]).applyQuaternion(q);
+        v.set(arr[i], arr[i + 1], arr[i + 2]).applyQuaternion(leanQuat);
         arr[i] = v.x; arr[i + 1] = v.y; arr[i + 2] = v.z;
       }
     };
-    rot(pos); rot(nor); rot(lpos); rot(lnor);
+    rot(lpos); rot(lnor);
   }
 
-  // Normalizes the bark normals (the flare does not recompute them, that is fine).
+  // Normalizes the bark normals.
+  const nor = built.bark.normals;
   for (let i = 0; i < nor.length; i += 3) {
     const n = norm([nor[i], nor[i + 1], nor[i + 2]]);
     nor[i] = n[0]; nor[i + 1] = n[1]; nor[i + 2] = n[2];
   }
 
   return {
-    bark: { positions: new Float32Array(pos), normals: new Float32Array(nor), uvs: new Float32Array(uv), indices: new Uint32Array(idx) },
-    leaves: { positions: new Float32Array(lpos), normals: new Float32Array(lnor), uvs: new Float32Array(luv), indices: new Uint32Array(lidx) },
-    trunk: { ...trunk, N },
+    bark: built.bark,
+    leaves: { positions: new Float32Array(lpos), normals: new Float32Array(lnor), uvs: new Float32Array(luv), indices: new Uint32Array(lidx), colors: built.leafColors },
+    tube: built.info,
+    skel: built.skelBuffer,
     leanDir,
   };
 }
@@ -418,19 +350,21 @@ const norm = (a) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] 
 
 // ------------------------------------------------------------------ measurements
 function measure(g, extra) {
-  const P = g.bark.positions, L = g.leaves.positions, t = g.trunk;
+  const P = g.bark.positions, L = g.leaves.positions, t = g.tube;
   let maxY = 0;
   for (let i = 1; i < P.length; i += 3) maxY = Math.max(maxY, P[i]);
   for (let i = 1; i < L.length; i += 3) maxY = Math.max(maxY, L[i]);
   // Trunk rings: mean radius (centre = mean of the vertices) at height y
+  // Main tube rings: mean radius (centre = mean of the vertices) at height y
   const rings = [];
   for (let i = 0; i < t.rings; i++) {
+    const st = t.ringStart[i], n = t.ringSides[i];
     let c = [0, 0, 0];
-    for (let j = 0; j < t.seg; j++) for (let a = 0; a < 3; a++) c[a] += P[(t.start + i * t.N + j) * 3 + a];
-    c = c.map((x) => x / t.seg);
+    for (let j = 0; j < n; j++) for (let a = 0; a < 3; a++) c[a] += P[(st + j) * 3 + a];
+    c = c.map((x) => x / n);
     let r = 0;
-    for (let j = 0; j < t.seg; j++) { const k = (t.start + i * t.N + j) * 3; r += Math.hypot(P[k] - c[0], P[k + 2] - c[2]); }
-    rings.push({ y: c[1], r: r / t.seg, c });
+    for (let j = 0; j < n; j++) { const k = (st + j) * 3; r += Math.hypot(P[k] - c[0], P[k + 2] - c[2]); }
+    rings.push({ y: c[1], r: r / n, c });
   }
   const radiusAt = (y) => {
     for (let i = 1; i < rings.length; i++) if (rings[i].y >= y) {
@@ -550,7 +484,7 @@ if (ONLY && fs.existsSync(prevJsonPath)) manifest = JSON.parse(fs.readFileSync(p
 manifest.generator = {
   tool: 'EZ-Tree @dgreenheck/ez-tree@1.1.0 (MIT) + tools/eztree/generate_trees.mjs',
   units: 'metres, trunk base at the origin, +Y up',
-  materials: { bark: 'UV: U around the branch (whole repetitions), V along the branch, ~1 m per repetition', leaves: 'cards with full 0..1 UVs, stalk at the bottom (v=1)' },
+  materials: { bark: 'shared bark coordinates: UV = (px, pz) around the pith, UV2 = (s, r_nom) along the chain, TANGENT around, COLOR_0 = (limb, cluster lo, cluster hi, kind); see skeleton.mjs', leaves: 'cards with full 0..1 UVs, stalk at the bottom (v=1); COLOR_0 ids as the bark' },
   underground: 'the trunk continues below y=0 by underground_m (see extra) for uneven terrain',
   measurement_notes: 'crown_radius_m = 95th percentile of the horizontal distance of the leaf vertices from the crown centre; crown_base_height_m = 2nd percentile of the height of the leaf vertices',
 };
@@ -578,6 +512,8 @@ for (const [sp, def] of Object.entries(SPECIES)) {
     });
     const rel = `${sp}/${it.name}.glb`;
     fs.writeFileSync(path.join(OUT, rel), glb);
+    // skeleton sidecar next to the model (read by scripts/felling/tree_skeleton.gd)
+    fs.writeFileSync(path.join(OUT, `${sp}/${it.name}.skel`), g.skel);
     manifest.trees[rel] = {
       species: def.name,
       young: it.young,
@@ -585,12 +521,14 @@ for (const [sp, def] of Object.entries(SPECIES)) {
       variant_scale: it.v.s,
       ...m,
       file_bytes: glb.length,
+      skel: `${sp}/${it.name}.skel`,
+      tube: { rings: g.tube.rings, verts: g.tube.tubeVerts, chains: g.tube.chains, limbs: g.tube.limbs, clusters: g.tube.clusters },
       eztree_leaf_texture_used_in_preview: `${options.leaves.type}_color.png`,
       extra,
       options,
     };
     if (PREV) renderPreview(g, options.leaves.type, it.name, path.join(PREV, `${it.name}.png`));
-    console.log(`${rel.padEnd(30)} h=${m.height_m}m crown_r=${m.crown_radius_m} base=${m.crown_base_height_m} r0.3=${m.trunk_base_radius_m} d1.3=${m.trunk_diameter_at_1_3m} bark=${m.bark_tris} leaf=${m.leaf_tris} ${(glb.length / 1024).toFixed(0)}KB`);
+    console.log(`${rel.padEnd(30)} h=${m.height_m}m crown_r=${m.crown_radius_m} base=${m.crown_base_height_m} r0.3=${m.trunk_base_radius_m} d1.3=${m.trunk_diameter_at_1_3m} bark=${m.bark_tris} leaf=${m.leaf_tris} rings=${g.tube.rings} limbs=${g.tube.limbs} clusters=${g.tube.clusters} ${(glb.length / 1024).toFixed(0)}KB skel=${(g.skel.length / 1024).toFixed(0)}KB`);
   }
 }
 fs.writeFileSync(prevJsonPath, JSON.stringify(manifest, null, 2));

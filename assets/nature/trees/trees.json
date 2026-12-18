@@ -3,8 +3,8 @@
     "tool": "EZ-Tree @dgreenheck/ez-tree@1.1.0 (MIT) + tools/eztree/generate_trees.mjs",
     "units": "metres, trunk base at the origin, +Y up",
     "materials": {
-      "bark": "UV: U around the branch (whole repetitions), V along the branch, ~1 m per repetition",
-      "leaves": "cards with full 0..1 UVs, stalk at the bottom (v=1)"
+      "bark": "shared bark coordinates: UV = (px, pz) around the pith, UV2 = (s, r_nom) along the chain, TANGENT around, COLOR_0 = (limb, cluster lo, cluster hi, kind); see skeleton.mjs",
+      "leaves": "cards with full 0..1 UVs, stalk at the bottom (v=1); COLOR_0 ids as the bark"
     },
     "underground": "the trunk continues below y=0 by underground_m (see extra) for uneven terrain",
     "measurement_notes": "crown_radius_m = 95th percentile of the horizontal distance of the leaf vertices from the crown centre; crown_base_height_m = 2nd percentile of the height of the leaf vertices"
@@ -23,9 +23,9 @@
         0.14
       ],
       "crown_base_height_m": 7.72,
-      "trunk_base_radius_m": 0.248,
-      "trunk_radius_at_1_3m": 0.201,
-      "trunk_diameter_at_1_3m": 0.402,
+      "trunk_base_radius_m": 0.239,
+      "trunk_radius_at_1_3m": 0.2,
+      "trunk_diameter_at_1_3m": 0.401,
       "lean": {
         "deg": 0,
         "direction_deg": 0
@@ -40,12 +40,20 @@
         20.32,
         8.41
       ],
-      "bark_tris": 10612,
+      "bark_tris": 11416,
       "leaf_tris": 6000,
-      "bark_verts": 8252,
+      "bark_verts": 8622,
       "leaf_verts": 12000,
       "leaf_cards": 3000,
-      "file_bytes": 749940,
+      "file_bytes": 1056640,
+      "skel": "beech/beech_1.skel",
+      "tube": {
+        "rings": 49,
+        "verts": 1041,
+        "chains": 300,
+        "limbs": 25,
+        "clusters": 138
+      },
       "eztree_leaf_texture_used_in_preview": "aspen_color.png",
       "extra": {
         "flare": 0.3,
@@ -163,9 +171,9 @@
         0.46
       ],
       "crown_base_height_m": 7.62,
-      "trunk_base_radius_m": 0.255,
-      "trunk_radius_at_1_3m": 0.207,
-      "trunk_diameter_at_1_3m": 0.414,
+      "trunk_base_radius_m": 0.245,
+      "trunk_radius_at_1_3m": 0.206,
+      "trunk_diameter_at_1_3m": 0.412,
       "lean": {
         "deg": 0,
         "direction_deg": 0
@@ -180,12 +188,20 @@
         21.47,
         9.78
       ],
-      "bark_tris": 10612,
+      "bark_tris": 11464,
       "leaf_tris": 6000,
-      "bark_verts": 8252,
+      "bark_verts": 8648,
       "leaf_verts": 12000,
       "leaf_cards": 3000,
-      "file_bytes": 749936,
+      "file_bytes": 1058484,
+      "skel": "beech/beech_2.skel",
+      "tube": {
+        "rings": 51,
+        "verts": 1067,
+        "chains": 300,
+        "limbs": 32,
+        "clusters": 159
+      },
       "eztree_leaf_texture_used_in_preview": "aspen_color.png",
       "extra": {
         "flare": 0.3,
@@ -303,7 +319,7 @@
         0.22
       ],
       "crown_base_height_m": 6.78,
-      "trunk_base_radius_m": 0.237,
+      "trunk_base_radius_m": 0.229,
       "trunk_radius_at_1_3m": 0.191,
       "trunk_diameter_at_1_3m": 0.382,
       "lean": {
@@ -320,12 +336,20 @@
         18.87,
         8.48
       ],
-      "bark_tris": 10612,
+      "bark_tris": 11352,
       "leaf_tris": 6000,
-      "bark_verts": 8252,
+      "bark_verts": 8588,
       "leaf_verts": 12000,
       "leaf_cards": 3000,
-      "file_bytes": 749940,
+      "file_bytes": 1054212,
+      "skel": "beech/beech_3.skel",
+      "tube": {
+        "rings": 47,
+        "verts": 1007,
+        "chains": 300,
+        "limbs": 18,
+        "clusters": 117
+      },
       "eztree_leaf_texture_used_in_preview": "aspen_color.png",
       "extra": {
         "flare": 0.3,
@@ -443,7 +467,7 @@
         0.1
       ],
       "crown_base_height_m": 1.16,
-      "trunk_base_radius_m": 0.046,
+      "trunk_base_radius_m": 0.045,
       "trunk_radius_at_1_3m": 0.033,
       "trunk_diameter_at_1_3m": 0.067,
       "lean": {
@@ -460,12 +484,20 @@
         5.63,
         2.76
       ],
-      "bark_tris": 2880,
+      "bark_tris": 3004,
       "leaf_tris": 2240,
-      "bark_verts": 2479,
+      "bark_verts": 2521,
       "leaf_verts": 4480,
       "leaf_cards": 1120,
-      "file_bytes": 255628,
+      "file_bytes": 346832,
+      "skel": "beech/beech_young_1.skel",
+      "tube": {
+        "rings": 29,
+        "verts": 301,
+        "chains": 112,
+        "limbs": 0,
+        "clusters": 12
+      },
       "eztree_leaf_texture_used_in_preview": "aspen_color.png",
       "extra": {
         "flare": 0.15,
@@ -600,12 +632,20 @@
         4.35,
         2.41
       ],
-      "bark_tris": 2880,
+      "bark_tris": 2884,
       "leaf_tris": 2240,
-      "bark_verts": 2479,
+      "bark_verts": 2454,
       "leaf_verts": 4480,
       "leaf_cards": 1120,
-      "file_bytes": 255632,
+      "file_bytes": 342092,
+      "skel": "beech/beech_young_2.skel",
+      "tube": {
+        "rings": 26,
+        "verts": 234,
+        "chains": 112,
+        "limbs": 0,
+        "clusters": 12
+      },
       "eztree_leaf_texture_used_in_preview": "aspen_color.png",
       "extra": {
         "flare": 0.15,
@@ -723,9 +763,9 @@
         0.3
       ],
       "crown_base_height_m": 3.82,
-      "trunk_base_radius_m": 0.348,
+      "trunk_base_radius_m": 0.339,
       "trunk_radius_at_1_3m": 0.267,
-      "trunk_diameter_at_1_3m": 0.535,
+      "trunk_diameter_at_1_3m": 0.534,
       "lean": {
         "deg": 2.5,
         "direction_deg": 179
@@ -740,12 +780,20 @@
         18.39,
         8.56
       ],
-      "bark_tris": 8660,
+      "bark_tris": 9432,
       "leaf_tris": 4800,
-      "bark_verts": 6698,
+      "bark_verts": 7051,
       "leaf_verts": 9600,
       "leaf_cards": 2400,
-      "file_bytes": 604500,
+      "file_bytes": 856856,
+      "skel": "oak/oak_1.skel",
+      "tube": {
+        "rings": 48,
+        "verts": 1024,
+        "chains": 240,
+        "limbs": 57,
+        "clusters": 182
+      },
       "eztree_leaf_texture_used_in_preview": "oak_color.png",
       "extra": {
         "flare": 0.45,
@@ -863,9 +911,9 @@
         1.4
       ],
       "crown_base_height_m": 3.14,
-      "trunk_base_radius_m": 0.364,
+      "trunk_base_radius_m": 0.353,
       "trunk_radius_at_1_3m": 0.279,
-      "trunk_diameter_at_1_3m": 0.559,
+      "trunk_diameter_at_1_3m": 0.557,
       "lean": {
         "deg": 2.5,
         "direction_deg": 278
@@ -880,12 +928,20 @@
         18.22,
         13.95
       ],
-      "bark_tris": 8660,
+      "bark_tris": 9496,
       "leaf_tris": 4800,
-      "bark_verts": 6698,
+      "bark_verts": 7085,
       "leaf_verts": 9600,
       "leaf_cards": 2400,
-      "file_bytes": 604500,
+      "file_bytes": 859284,
+      "skel": "oak/oak_2.skel",
+      "tube": {
+        "rings": 50,
+        "verts": 1058,
+        "chains": 240,
+        "limbs": 64,
+        "clusters": 175
+      },
       "eztree_leaf_texture_used_in_preview": "oak_color.png",
       "extra": {
         "flare": 0.45,
@@ -1003,9 +1059,9 @@
         -0.63
       ],
       "crown_base_height_m": 4.16,
-      "trunk_base_radius_m": 0.327,
+      "trunk_base_radius_m": 0.321,
       "trunk_radius_at_1_3m": 0.249,
-      "trunk_diameter_at_1_3m": 0.497,
+      "trunk_diameter_at_1_3m": 0.498,
       "lean": {
         "deg": 2.5,
         "direction_deg": 142
@@ -1020,12 +1076,20 @@
         14.67,
         7.9
       ],
-      "bark_tris": 8660,
+      "bark_tris": 9352,
       "leaf_tris": 4800,
-      "bark_verts": 6698,
+      "bark_verts": 7008,
       "leaf_verts": 9600,
       "leaf_cards": 2400,
-      "file_bytes": 604500,
+      "file_bytes": 853796,
+      "skel": "oak/oak_3.skel",
+      "tube": {
+        "rings": 45,
+        "verts": 981,
+        "chains": 240,
+        "limbs": 52,
+        "clusters": 171
+      },
       "eztree_leaf_texture_used_in_preview": "oak_color.png",
       "extra": {
         "flare": 0.45,
@@ -1143,7 +1207,7 @@
         0.41
       ],
       "crown_base_height_m": 0.5,
-      "trunk_base_radius_m": 0.051,
+      "trunk_base_radius_m": 0.052,
       "trunk_radius_at_1_3m": 0.036,
       "trunk_diameter_at_1_3m": 0.072,
       "lean": {
@@ -1160,12 +1224,20 @@
         4.37,
         2.67
       ],
-      "bark_tris": 2508,
+      "bark_tris": 2664,
       "leaf_tris": 1920,
-      "bark_verts": 2149,
+      "bark_verts": 2206,
       "leaf_verts": 3840,
       "leaf_cards": 960,
-      "file_bytes": 220444,
+      "file_bytes": 300928,
+      "skel": "oak/oak_young_1.skel",
+      "tube": {
+        "rings": 28,
+        "verts": 316,
+        "chains": 96,
+        "limbs": 0,
+        "clusters": 11
+      },
       "eztree_leaf_texture_used_in_preview": "oak_color.png",
       "extra": {
         "flare": 0.2,
@@ -1285,7 +1357,7 @@
       "crown_base_height_m": 0.54,
       "trunk_base_radius_m": 0.043,
       "trunk_radius_at_1_3m": 0.025,
-      "trunk_diameter_at_1_3m": 0.051,
+      "trunk_diameter_at_1_3m": 0.05,
       "lean": {
         "deg": 2.5,
         "direction_deg": 316
@@ -1300,12 +1372,20 @@
         3.55,
         2.27
       ],
-      "bark_tris": 2508,
+      "bark_tris": 2568,
       "leaf_tris": 1920,
-      "bark_verts": 2149,
+      "bark_verts": 2155,
       "leaf_verts": 3840,
       "leaf_cards": 960,
-      "file_bytes": 220444,
+      "file_bytes": 297288,
+      "skel": "oak/oak_young_2.skel",
+      "tube": {
+        "rings": 25,
+        "verts": 265,
+        "chains": 96,
+        "limbs": 0,
+        "clusters": 11
+      },
       "eztree_leaf_texture_used_in_preview": "oak_color.png",
       "extra": {
         "flare": 0.2,
@@ -1423,7 +1503,7 @@
         -0.8
       ],
       "crown_base_height_m": 5.29,
-      "trunk_base_radius_m": 0.141,
+      "trunk_base_radius_m": 0.138,
       "trunk_radius_at_1_3m": 0.123,
       "trunk_diameter_at_1_3m": 0.246,
       "lean": {
@@ -1440,12 +1520,20 @@
         16.16,
         3.97
       ],
-      "bark_tris": 11368,
+      "bark_tris": 11884,
       "leaf_tris": 6000,
-      "bark_verts": 8811,
+      "bark_verts": 9026,
       "leaf_verts": 12000,
       "leaf_cards": 3000,
-      "file_bytes": 772372,
+      "file_bytes": 1083688,
+      "skel": "birch/birch_1.skel",
+      "tube": {
+        "rings": 46,
+        "verts": 974,
+        "chains": 300,
+        "limbs": 15,
+        "clusters": 107
+      },
       "eztree_leaf_texture_used_in_preview": "aspen_color.png",
       "extra": {
         "flare": 0.15,
@@ -1563,9 +1651,9 @@
         1.66
       ],
       "crown_base_height_m": 5.43,
-      "trunk_base_radius_m": 0.146,
+      "trunk_base_radius_m": 0.143,
       "trunk_radius_at_1_3m": 0.128,
-      "trunk_diameter_at_1_3m": 0.256,
+      "trunk_diameter_at_1_3m": 0.255,
       "lean": {
         "deg": 4,
         "direction_deg": 0
@@ -1580,12 +1668,20 @@
         17.65,
         6.56
       ],
-      "bark_tris": 11368,
+      "bark_tris": 11932,
       "leaf_tris": 6000,
-      "bark_verts": 8811,
+      "bark_verts": 9051,
       "leaf_verts": 12000,
       "leaf_cards": 3000,
-      "file_bytes": 772372,
+      "file_bytes": 1085476,
+      "skel": "birch/birch_2.skel",
+      "tube": {
+        "rings": 47,
+        "verts": 999,
+        "chains": 300,
+        "limbs": 15,
+        "clusters": 107
+      },
       "eztree_leaf_texture_used_in_preview": "aspen_color.png",
       "extra": {
         "flare": 0.15,
@@ -1703,8 +1799,8 @@
         -0.83
       ],
       "crown_base_height_m": 5.84,
-      "trunk_base_radius_m": 0.131,
-      "trunk_radius_at_1_3m": 0.115,
+      "trunk_base_radius_m": 0.129,
+      "trunk_radius_at_1_3m": 0.114,
       "trunk_diameter_at_1_3m": 0.229,
       "lean": {
         "deg": 4,
@@ -1720,12 +1816,20 @@
         14.23,
         3.11
       ],
-      "bark_tris": 11368,
+      "bark_tris": 11772,
       "leaf_tris": 6000,
-      "bark_verts": 8811,
+      "bark_verts": 8967,
       "leaf_verts": 12000,
       "leaf_cards": 3000,
-      "file_bytes": 772376,
+      "file_bytes": 1079476,
+      "skel": "birch/birch_3.skel",
+      "tube": {
+        "rings": 43,
+        "verts": 915,
+        "chains": 300,
+        "limbs": 15,
+        "clusters": 103
+      },
       "eztree_leaf_texture_used_in_preview": "aspen_color.png",
       "extra": {
         "flare": 0.15,
@@ -1860,12 +1964,20 @@
         5.25,
         2.13
       ],
-      "bark_tris": 3192,
+      "bark_tris": 3244,
       "leaf_tris": 2160,
-      "bark_verts": 2707,
+      "bark_verts": 2709,
       "leaf_verts": 4320,
       "leaf_cards": 1080,
-      "file_bytes": 259200,
+      "file_bytes": 353312,
+      "skel": "birch/birch_young_1.skel",
+      "tube": {
+        "rings": 29,
+        "verts": 261,
+        "chains": 108,
+        "limbs": 0,
+        "clusters": 13
+      },
       "eztree_leaf_texture_used_in_preview": "aspen_color.png",
       "extra": {
         "flare": 0.08,
@@ -1983,7 +2095,7 @@
         -0.47
       ],
       "crown_base_height_m": 1.24,
-      "trunk_base_radius_m": 0.029,
+      "trunk_base_radius_m": 0.03,
       "trunk_radius_at_1_3m": 0.022,
       "trunk_diameter_at_1_3m": 0.044,
       "lean": {
@@ -2000,12 +2112,20 @@
         3.67,
         1.16
       ],
-      "bark_tris": 3192,
+      "bark_tris": 3196,
       "leaf_tris": 2160,
-      "bark_verts": 2707,
+      "bark_verts": 2682,
       "leaf_verts": 4320,
       "leaf_cards": 1080,
-      "file_bytes": 259204,
+      "file_bytes": 351408,
+      "skel": "birch/birch_young_2.skel",
+      "tube": {
+        "rings": 26,
+        "verts": 234,
+        "chains": 108,
+        "limbs": 0,
+        "clusters": 13
+      },
       "eztree_leaf_texture_used_in_preview": "aspen_color.png",
       "extra": {
         "flare": 0.08,
@@ -2123,9 +2243,9 @@
         0.09
       ],
       "crown_base_height_m": 0.97,
-      "trunk_base_radius_m": 0.268,
+      "trunk_base_radius_m": 0.25,
       "trunk_radius_at_1_3m": 0.211,
-      "trunk_diameter_at_1_3m": 0.422,
+      "trunk_diameter_at_1_3m": 0.421,
       "lean": {
         "deg": 0,
         "direction_deg": 0
@@ -2140,12 +2260,20 @@
         22,
         5.87
       ],
-      "bark_tris": 2300,
+      "bark_tris": 3960,
       "leaf_tris": 3520,
-      "bark_verts": 1820,
+      "bark_verts": 2693,
       "leaf_verts": 7040,
       "leaf_cards": 1760,
-      "file_bytes": 320632,
+      "file_bytes": 462712,
+      "skel": "spruce/spruce_1.skel",
+      "tube": {
+        "rings": 53,
+        "verts": 1093,
+        "chains": 81,
+        "limbs": 0,
+        "clusters": 80
+      },
       "eztree_leaf_texture_used_in_preview": "pine_color.png",
       "extra": {
         "flare": 0.3,
@@ -2269,9 +2397,9 @@
         0.11
       ],
       "crown_base_height_m": 1.42,
-      "trunk_base_radius_m": 0.282,
-      "trunk_radius_at_1_3m": 0.224,
-      "trunk_diameter_at_1_3m": 0.448,
+      "trunk_base_radius_m": 0.263,
+      "trunk_radius_at_1_3m": 0.222,
+      "trunk_diameter_at_1_3m": 0.444,
       "lean": {
         "deg": 0,
         "direction_deg": 0
@@ -2286,12 +2414,20 @@
         24.2,
         5.8
       ],
-      "bark_tris": 2276,
+      "bark_tris": 4032,
       "leaf_tris": 3476,
-      "bark_verts": 1800,
+      "bark_verts": 2724,
       "leaf_verts": 6952,
       "leaf_cards": 1738,
-      "file_bytes": 316768,
+      "file_bytes": 461572,
+      "skel": "spruce/spruce_2.skel",
+      "tube": {
+        "rings": 56,
+        "verts": 1144,
+        "chains": 80,
+        "limbs": 0,
+        "clusters": 79
+      },
       "eztree_leaf_texture_used_in_preview": "pine_color.png",
       "extra": {
         "flare": 0.3,
@@ -2415,9 +2551,9 @@
         0.07
       ],
       "crown_base_height_m": 1.26,
-      "trunk_base_radius_m": 0.249,
-      "trunk_radius_at_1_3m": 0.197,
-      "trunk_diameter_at_1_3m": 0.394,
+      "trunk_base_radius_m": 0.234,
+      "trunk_radius_at_1_3m": 0.196,
+      "trunk_diameter_at_1_3m": 0.392,
       "lean": {
         "deg": 0,
         "direction_deg": 0
@@ -2432,12 +2568,20 @@
         19.77,
         4.72
       ],
-      "bark_tris": 2228,
+      "bark_tris": 3776,
       "leaf_tris": 3388,
-      "bark_verts": 1760,
+      "bark_verts": 2573,
       "leaf_verts": 6776,
       "leaf_cards": 1694,
-      "file_bytes": 309044,
+      "file_bytes": 444116,
+      "skel": "spruce/spruce_3.skel",
+      "tube": {
+        "rings": 49,
+        "verts": 1033,
+        "chains": 78,
+        "limbs": 0,
+        "clusters": 77
+      },
       "eztree_leaf_texture_used_in_preview": "pine_color.png",
       "extra": {
         "flare": 0.3,

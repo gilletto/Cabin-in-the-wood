@@ -167,9 +167,9 @@ Top,Top,Sopra
 V: vertical / horizontal saw,V: vertical / horizontal saw,V: sega verticale / orizzontale
 View,View,Vista
 Views: panel on the left or numeric keypad,Views: panel on the left or numeric keypad,Viste: pannello a sinistra o tastierino
-"WASD: walk   Shift: run   Mouse: look around
-E: interact   Esc: release the mouse   F3: performance   F4: quality   F6: style   F7: time","WASD: walk   Shift: run   Mouse: look around
-E: interact   Esc: release the mouse   F3: performance   F4: quality   F6: style   F7: time","WASD: cammina   Maiusc: corri   Mouse: guardati intorno
+"WASD: walk   Shift: run   Space: jump   C / Ctrl: crouch   Mouse: look around
+E: interact   Esc: release the mouse   F3: performance   F4: quality   F6: style   F7: time","WASD: walk   Shift: run   Space: jump   C / Ctrl: crouch   Mouse: look around
+E: interact   Esc: release the mouse   F3: performance   F4: quality   F6: style   F7: time","WASD: cammina   Maiusc: corri   Spazio: salta   C / Ctrl: accovacciati   Mouse: guardati intorno
 E: interagisci   Esc: libera il mouse   F3: prestazioni   F4: qualità   F6: stile   F7: ora"
 Warm semi-realistic,Warm semi-realistic,Semi-realistico caldo
 Wheel / Q E — rotate · Shift+wheel — tilt · R — straighten,Wheel / Q E — rotate · Shift+wheel — tilt · R — straighten,Rotella / Q E — gira · Maiusc+rotella — inclina · R — raddrizza
@@ -244,3 +244,15 @@ Leaves settle on the ground,Leaves settle on the ground,Le foglie si posano a te
 Forest seed: %d,Forest seed: %d,Seed del bosco: %d
 Opening the cabin door,Opening the cabin door,Si apre la porta della casetta
 Language,Language,Lingua
+Finish the cut you started,Finish the cut you started,Finisci il taglio che hai iniziato
+Too thin for the axe here,Too thin for the axe here,Qui è troppo sottile per l’ascia
+Too close to the end,Too close to the end,Troppo vicino alla fine
+Too close to another cut,Too close to another cut,Troppo vicino a un altro taglio
+Cut off the branch first,Cut off the branch first,Prima taglia via il ramo
+Cut off the branch,Cut off the branch,Taglia via il ramo
+Cut it off closer to the trunk,Cut it off closer to the trunk,Taglialo più vicino al tronco
+Strike off the twigs,Strike off the twigs,Stacca i rametti
+E — Pick up the twigs (%d/%d),E — Pick up the twigs (%d/%d),E — Raccogli i rametti (%d/%d)
+A bundle of brushwood (carrying it comes later),A bundle of brushwood (carrying it comes later),Una fascina (potrai portarla più avanti)
+A bundle of brushwood! (%d twigs),A bundle of brushwood! (%d twigs),Una fascina! (%d rametti)
+Twigs: %d/%d,Twigs: %d/%d,Rametti: %d/%d
