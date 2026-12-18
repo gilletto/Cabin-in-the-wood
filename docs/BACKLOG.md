@@ -135,10 +135,20 @@ must stay cheap on the laptop, and every change is a parameter of the F4 presets
   2. Likely candidates: the felling bands at load (25-30 s of the ~50-60 s, see the cache item in
      Polish), surface_nets.gd and the SDF edits of wood_piece.gd (carving speed and resolution on
      the bench), the CPU part of combustion.gd, chip_system.gd, forest layout and scatter at world
-     generation.
+     generation, the meshing of the trunk/stump split (next item).
   3. Before porting, try the cheaper fixes: the disk cache, PackedArrays instead of Arrays, work in
      threads; compute shaders where the data already lives on the GPU.
   4. Keep the GDScript version as a fallback and reference: same results, checked by a test.
+- **Speed: the split of trunk and stump after the last stroke** (felling_tree.gd `_split_job`).
+  The creak covers it, so it is not urgent: do it only if the wait still feels long in game.
+  Measured with `-- --fell` on 2026-12-18: it was 2.4-3.1 s. Pass 1 now reads the intact trunk from
+  the band grid (`_sdf0`) instead of the skeleton, so it is ~0.8-0.9 s now (beech 45x89x45 grid:
+  pass 1 19 ms, pass 2 25 ms, keep_connected 65 ms, **meshing 560 ms**, plus ~100 ms of thread
+  start and the call back to the main thread).
+  1. Mesh only the chunks around the cut. Above the highest touched voxel (plus 2 for Surface
+     Nets) the trunk chunks are the band meshes already on screen: reparent them, and the stump has
+     nothing there. Below the cut it is the other way round. Expected ~0.3 s.
+  2. Then the meshing itself in C++ (surface_nets, see the item above): 10-50x faster.
 
 ## Known issues (with the planned fix)
 - **Bark: streaks on trunk sides and a change of scale at 2.4-3 m.** Two causes, seen on
