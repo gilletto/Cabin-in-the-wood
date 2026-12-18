@@ -26,6 +26,8 @@ Short list per version. The readable story is in `docs/devlog/`.
 - The trunk settles on what still holds it up, and lies down once bare.
 - Fixed: trees next to a felled one stayed flat photos up close.
 - Jump with Space; crouch holding C or Ctrl (slower, quieter steps; you stay down under low beams).
+- With the felling report the hinge creaks at once, then the fall: the creak goes down under the
+  rustle of the fall and fades out just before the crash.
 
 ## v0.1.0 — 2026-12-03
 - Carving bench: free-form carving, saw, sanding, guide shapes.

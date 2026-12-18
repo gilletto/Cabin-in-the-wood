@@ -1606,6 +1606,8 @@ func _fell_test() -> void:
 	print("FELL: tree %d (%s) at %.1f m, grid ready in %d ms, radius %.2f-%.2f m, lean %s" % [best,
 		ft.get("species"), bd, ready_ms, ft.get("radius_base"), ft.get("radius_top"), ft.get("lean")])
 	holding_axe = true
+	if axe != null:
+		axe.hook_tree(ft as FellingTreeScript) # the sounds of the fall, as with real strokes
 	# timing of the fall and the branches it breaks (the sound of the fall lines up with these)
 	var fall_t := [0.0, 0.0]
 	ft.connect("fall_started", func(t_land: float) -> void:

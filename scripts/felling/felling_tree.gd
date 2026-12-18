@@ -118,6 +118,10 @@ var _impacts := 0
 var _roll := 0.0
 var _roll_goal := 0.0
 var impact_point := Vector3.ZERO ## where the crown touched the ground (world)
+## At `fell`: about how long the trunk will take from the vertical to the ground (s), before
+## the split is ready and fall_started gives the exact time (the sounds plan on it).
+var fall_estimate := 4.0
+var _fell_msec := 0
 var _bark_mat: StandardMaterial3D
 var _rest_t := 0.0
 
@@ -1018,7 +1022,25 @@ func _start_fall(an: Dictionary) -> void:
 	# array and the tree stayed half-fallen). The split works on its own snapshot.
 	_queue.clear()
 	WorkerThreadPool.add_task(_split_job.bind(_sdf, split_y, pts, hinge3, dir))
+	fall_estimate = _estimate_fall_time(tree_height - split_y)
+	_fell_msec = Time.get_ticks_msec()
 	fell.emit(report)
+
+
+## The fall of _predict_landing_time on a flat ground, without branches: the same lever
+## and inertia, so it is close to the real one (the branches only slow it a little).
+func _estimate_fall_time(length: float) -> float:
+	var lever := length * 0.38
+	var inertia := lever * lever + length * length / 12.0
+	var th := 0.015
+	var om := 0.02
+	var t := 0.0
+	while th < 1.5 and t < 20.0:
+		var acc := 9.81 * 1.3 * lever * sin(th) / inertia
+		om += (acc - 0.6 * exp(-th * 6.0) * om) * TRAJ_DT
+		th += om * TRAJ_DT
+		t += TRAJ_DT
+	return t
 
 
 ## Depth and opening of the notch, measured on the grid along the direction
@@ -1505,7 +1527,10 @@ func _split_done(m_stem: Dictionary, m_stump: Dictionary, hinge3: Vector3, loose
 	_plan_fall(hinge3)
 	_bounced = false
 	set_process(true)
-	fall_started.emit(_predict_landing_time())
+	var t_land := _predict_landing_time()
+	print("FELL: %s, split %d ms, fall %.2f s (estimated %.2f)" % [species, Time.get_ticks_msec() - _fell_msec,
+		t_land, fall_estimate])
+	fall_started.emit(t_land)
 
 
 func _add_meshes(parent: Node3D, meshes: Dictionary, offset: Vector3) -> void:
